@@ -8,7 +8,7 @@ It isn't made or approved by Nocebo, Nova, or Google. It is an adapted copy of [
 
 ## Features
 
-- **Two feeds:** Discover and Google News, with tabs at the top. Google News works without signing in.
+- **Two feeds:** Discover and Google News, with tabs at the top that hide while you scroll. Google News works without signing in.
 - **Two other ways to open Discover:** a swipe can open the Google app or your browser instead.
 - **AMOLED black** by default, with light and system themes.
 - **Short swipe** with three lengths to choose from.
@@ -67,8 +67,8 @@ The app has no tracking, no analytics, and no server of its own. The feed loads 
 
 ## What has been tested
 
-- **On a real phone:** earlier versions, up to 7, ran on one Samsung phone. The swipe works there, and so does Discover in the black feed. Version 8 hasn't been tried on a phone yet, so how its new motion feels is unknown.
-- **In a simulated Android 15:** 30 tests cover connecting to Nocebo, swiping, refusing other apps, links, sharing, hiding, options, and the bounce at the ends of the feed.
+- **On a real phone:** it works on one Samsung phone, including the swipe, Discover in the black feed, and the tab bar.
+- **In a simulated Android 15:** 33 tests cover connecting to Nocebo, swiping, refusing other apps, links, sharing, hiding, options, the tab bar, and the bounce at the ends of the feed.
 - **On sample pages:** separate checks cover the page scripts, such as layout, ads, and loading more stories.
 - **Not seen yet:** a real ad card from Google, so the ad filter is based on how such cards are usually labeled.
 
