@@ -48,6 +48,9 @@ class PullToRefreshLayout @JvmOverloads constructor(
 
     private enum class Mode { NONE, PULLING, BOTTOM }
 
+    /** Room at the top that a bar covers. The spinner comes out below it. */
+    var coveredTop = 0
+
     private var refreshListener: (() -> Unit)? = null
     private var canScrollUp: () -> Boolean = { false }
     private var canScrollDown: () -> Boolean = { true }
@@ -285,7 +288,7 @@ class PullToRefreshLayout @JvmOverloads constructor(
         spinner.alpha = fraction
         spinner.scaleX = 0.6f + 0.4f * fraction
         spinner.scaleY = 0.6f + 0.4f * fraction
-        spinner.translationY = min(pulled, triggerDistance * 1.3f).coerceAtLeast(0f) - spinnerSize / 2f
+        spinner.translationY = min(pulled, triggerDistance * 1.3f).coerceAtLeast(0f) - spinnerSize / 2f + coveredTop
     }
 
     private fun hideSpinner() {

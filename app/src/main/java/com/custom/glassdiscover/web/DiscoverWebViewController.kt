@@ -23,6 +23,17 @@ import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
 import com.custom.glassdiscover.theme.ThemePreferences
 
+/** What the page and a tab bar that lies over it tell each other. */
+interface TabBarRoom {
+    /** Height in pixels of the room that the page must keep free at its top, or 0 for none. */
+    fun height(): Int
+
+    /** The page keeps that room free, or could not make it. */
+    fun onRoom(ready: Boolean)
+    fun onScrolled(place: Int)
+    fun onTyping(typing: Boolean)
+}
+
 /**
  * Shared WebView configuration and lifecycle controller used by both
  * MainActivity (for first-time Google sign-in & preview) and DiscoverOverlayService.
@@ -35,7 +46,8 @@ class DiscoverWebViewController(
     private val onOpeningExternalArticle: (() -> Unit)? = null,
     private val onPageStateChanged: ((url: String?, isLoading: Boolean) -> Unit)? = null,
     private val onFeedReadyChanged: ((ready: Boolean) -> Unit)? = null,
-    private val onDiscoverCardCountChanged: ((count: Int) -> Unit)? = null
+    private val onDiscoverCardCountChanged: ((count: Int) -> Unit)? = null,
+    private val tabBar: TabBarRoom? = null
 ) {
 
     private val glassScript: String by lazy {
@@ -56,7 +68,14 @@ class DiscoverWebViewController(
     private val moreScript: String by lazy {
         context.assets.open("feed_more.js").bufferedReader().use { it.readText() }
     }
+    private val barScript: String by lazy {
+        context.assets.open("feed_bar.js").bufferedReader().use { it.readText() }
+    }
     private val moreStories = MoreStories(context, webView)
+
+    fun tellTabBarShown(shown: Boolean) {
+        webView.evaluateJavascript("window.__feedBar && window.__feedBar.shown($shown)", null)
+    }
 
     /** Asked for by the page near its end. The answer goes back to the page, which adds it below. */
     private fun loadMoreStories(knownStyles: String?) {
@@ -125,6 +144,22 @@ class DiscoverWebViewController(
                 scrolledInside = above
                 moreInside = below
             }
+        }
+
+        @JavascriptInterface
+        fun setBarRoom(ready: Boolean) {
+            webView.post { if (isStoryPage(webView.url)) tabBar?.onRoom(ready) }
+        }
+
+        /** For pages whose stories scroll in a box: its place, in pixels of the screen. */
+        @JavascriptInterface
+        fun boxScrolledTo(place: Int) {
+            webView.post { tabBar?.onScrolled(place) }
+        }
+
+        @JavascriptInterface
+        fun setTyping(typing: Boolean) {
+            webView.post { tabBar?.onTyping(typing) }
         }
 
         @JavascriptInterface
@@ -209,6 +244,7 @@ class DiscoverWebViewController(
         webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             swipeRefreshLayout?.isEnabled = (scrollY == 0)
             swipeRefreshLayout?.onPageScrolled(scrollY)
+            tabBar?.onScrolled(scrollY)
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -293,6 +329,7 @@ class DiscoverWebViewController(
                 horizontalZones = emptyList()
                 scrolledInside = false
                 moreInside = false
+                tabBar?.onRoom(false)
                 swipeRefreshLayout?.rest()
                 moreStories.stop()
                 if (shouldInjectGlassTheme(url) || shouldInjectNewsEnhance(url)) {
@@ -419,13 +456,13 @@ class DiscoverWebViewController(
         if (!glassThemeEnabled || ThemePreferences.getFeedSource(context) != FeedSource.DISCOVER) return
         injectBlackTheme()
         val desired = if (ThemePreferences.isDarkResolved(context)) "dark" else "light"
-        webView.evaluateJavascript("window.__glassDesiredTheme = '$desired';\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$moreScript\n$glassScript\n$toolsScript", null)
+        webView.evaluateJavascript("window.__glassDesiredTheme = '$desired';\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$moreScript\n$glassScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
     }
 
     fun injectNewsEnhance() {
         if (ThemePreferences.getFeedSource(context) != FeedSource.NEWS) return
         injectBlackTheme()
-        webView.evaluateJavascript("window.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$newsEnhanceScript\n$toolsScript", null)
+        webView.evaluateJavascript("window.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$newsEnhanceScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
     }
 
     private fun shouldInjectNewsEnhance(url: String?): Boolean {

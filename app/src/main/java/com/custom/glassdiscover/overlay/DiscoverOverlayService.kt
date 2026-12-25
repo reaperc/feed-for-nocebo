@@ -26,6 +26,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.view.animation.PathInterpolator
 import android.webkit.WebView
 import android.graphics.Insets
@@ -47,6 +48,7 @@ import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
 import com.custom.glassdiscover.theme.ThemePreferences
 import com.custom.glassdiscover.web.DiscoverWebViewController
+import com.custom.glassdiscover.web.TabBarRoom
 import com.custom.glassdiscover.web.FeedOpener
 import kotlin.math.roundToInt
 
@@ -71,6 +73,10 @@ class DiscoverOverlayService : Service() {
     private var loadingVeil: View? = null
     private var loadingSpinner: ProgressBar? = null
     private var tabBar: View? = null
+    private var tabBarHider: TabBarHider? = null
+
+    /** True once the page has made room at its top for the bar, which then lies over it. */
+    private var pageHasRoom = false
     private var tabDiscover: TextView? = null
     private var tabNews: TextView? = null
     private var barInsets: Insets = Insets.NONE
@@ -605,15 +611,35 @@ class DiscoverOverlayService : Service() {
                         banner.visibility = View.GONE
                     }
                 }
+            },
+            tabBar = object : TabBarRoom {
+                override fun height() = if (tabsHide()) tabHeight() else 0
+                override fun onRoom(ready: Boolean) {
+                    if (pageHasRoom == ready) return
+                    pageHasRoom = ready
+                    placeTabs()
+                }
+                override fun onScrolled(place: Int) { tabBarHider?.scrolledTo(place) }
+                override fun onTyping(typing: Boolean) { tabBarHider?.held = typing && pageHasRoom }
             }
         )
         rootView = root
+        pageHasRoom = false
         statusScrim = sScrim
         navScrim = nScrim
         loadingVeil = veil
         loadingSpinner = spinner
         noCardsBanner = banner
-        tabBar = root.requireViewById(R.id.overlay_tabs)
+        val bar = root.requireViewById<View>(R.id.overlay_tabs)
+        tabBar = bar
+        val touchHelp = getSystemService(AccessibilityManager::class.java)
+        tabBarHider = TabBarHider(
+            bar,
+            animate = { FeedOptions.animate(this) },
+            // With TalkBack a bar that comes and goes is hard to find
+            mayHide = { touchHelp?.isTouchExplorationEnabled != true },
+            onChange = { shown -> webViewController?.tellTabBarShown(shown) }
+        )
         tabDiscover = root.requireViewById(R.id.tab_discover)
         tabNews = root.requireViewById(R.id.tab_news)
         tabDiscover?.setOnClickListener { chooseTab(FeedSource.DISCOVER) }
@@ -768,13 +794,21 @@ class DiscoverOverlayService : Service() {
         reloadFeed("tab")
     }
 
-    /** Keeps the page below the tabs, or right below the status bar when there are none. */
+    private fun tabHeight() = (TAB_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
+
+    private fun tabsHide() = FeedOptions.isOn(this, FeedOptions.TABS) && !ThemePreferences.getFeedSource(this).opensOtherApp
+
+    /**
+     * Keeps the page below the tabs, or right below the status bar when there are none. A page that
+     * left room for the bar at its own top goes under it, so that the bar can slide away.
+     */
     private fun placeTabs() {
         val refresh = swipeRefreshLayout ?: return
         val bar = tabBar ?: return
-        val show = FeedOptions.isOn(this, FeedOptions.TABS) && !ThemePreferences.getFeedSource(this).opensOtherApp
+        val show = FeedOptions.hasTabs(this) && !ThemePreferences.getFeedSource(this).opensOtherApp
         bar.visibility = if (show) View.VISIBLE else View.GONE
-        val height = if (show) (TAB_HEIGHT_DP * resources.displayMetrics.density).roundToInt() else 0
+        val over = show && tabsHide() && pageHasRoom
+        val height = if (show && !over) tabHeight() else 0
         (bar.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
             if (it.topMargin != barInsets.top) {
                 it.topMargin = barInsets.top
@@ -782,6 +816,11 @@ class DiscoverOverlayService : Service() {
             }
         }
         refresh.setPadding(barInsets.left, barInsets.top + height, barInsets.right, barInsets.bottom)
+        refresh.coveredTop = if (over) tabHeight() else 0
+        tabBarHider?.height = tabHeight()
+        if (tabBarHider?.enabled != over) tabBarHider?.enabled = over
+        val how = if (!show) "off" else if (!tabsHide()) "always" else if (over) "hides" else "stays, no room in page"
+        OverlayDiagnostics.recordTabBar(this, how)
         styleTabs()
     }
 
@@ -811,6 +850,7 @@ class DiscoverOverlayService : Service() {
 
     private fun reloadFeed(reason: String = "opened") {
         webViewController?.loadReason = reason
+        tabBarHider?.reset()
         placeTabs()
         lastAppliedWebChanges = ThemePreferences.getWebChanges(this)
         lastFeedLoadMs = SystemClock.elapsedRealtime()
@@ -950,6 +990,7 @@ class DiscoverOverlayService : Service() {
         val target = if (visible) View.VISIBLE else View.INVISIBLE
         if (rootView?.visibility != target) {
             rootView?.visibility = target
+            if (visible) tabBarHider?.show(atOnce = true)
         }
         // Swiping away Google's settings counts as leaving them
         if (!visible) swipeRefreshLayout?.rest()
@@ -1006,6 +1047,7 @@ class DiscoverOverlayService : Service() {
             statusScrim = null
             navScrim = null
             tabBar = null
+            tabBarHider = null
             tabDiscover = null
             tabNews = null
             loadingVeil = null

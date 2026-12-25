@@ -36,7 +36,12 @@ object FeedOptions {
     )
     private val REFRESH_MINUTES = longArrayOf(0, 15, 60, 180)
 
-    val TABS = Option("opt_tabs", R.string.option_tabs, SHOWN_HIDDEN, 0)
+    /** The order keeps what version 8 stored: 0 was shown and 1 was hidden. */
+    val TABS = Option(
+        "opt_tabs", R.string.option_tabs,
+        intArrayOf(R.string.tabs_auto, R.string.option_hidden, R.string.tabs_always), 0
+    )
+    private const val TABS_NONE = 1
     val SWIPE = Option(
         "opt_swipe", R.string.option_swipe,
         intArrayOf(R.string.swipe_shortest, R.string.swipe_short, R.string.swipe_long), 1
@@ -73,6 +78,7 @@ object FeedOptions {
     }
 
     fun isOn(context: Context, option: Option): Boolean = get(context, option) == 0
+    fun hasTabs(context: Context): Boolean = get(context, TABS) != TABS_NONE
     fun textZoom(context: Context): Int = TEXT_ZOOM[get(context, TEXT_SIZE)]
     /** Also off when the phone itself is set to remove animations. */
     fun animate(context: Context): Boolean = isOn(context, ANIMATIONS) && ValueAnimator.areAnimatorsEnabled()

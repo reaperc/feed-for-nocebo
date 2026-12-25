@@ -120,6 +120,10 @@ object OverlayDiagnostics {
         prefs(context).edit().putString("loads", (old + "$now $reason").takeLast(6).joinToString("; ")).apply()
     }
 
+    fun recordTabBar(context: Context, state: String) {
+        prefs(context).edit().putString("tab_bar", state.take(40)).apply()
+    }
+
     fun recordMorePage(context: Context, result: String) {
         prefs(context).edit().putString("more_page", result.take(40)).apply()
     }
@@ -205,6 +209,7 @@ object OverlayDiagnostics {
             appendLine("Last Discover cards: $cardsText")
             appendLine("Story buttons: ${prefs(context).getString("story_tools", null) ?: "none yet"}")
             appendLine("Options: ${FeedOptions.ALL.joinToString(" ") { it.key.removePrefix("opt_") + "=" + FeedOptions.get(context, it) }} hidden_list=${FeedOptions.hidden(context).size}")
+            appendLine("Tab bar: ${prefs(context).getString("tab_bar", null) ?: "not yet"}")
             appendLine("More stories: ${prefs(context).getString("more_stories", null) ?: "not yet"} (page: ${prefs(context).getString("more_page", null) ?: "none"})")
             appendLine("Last page loads: ${prefs(context).getString("loads", null) ?: "none"}")
             appendLine("Last page: ${prefs(context).getString(KEY_LAST_PAGE, null) ?: "none"}")

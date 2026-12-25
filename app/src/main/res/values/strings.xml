@@ -113,4 +113,6 @@
     <string name="action_undo">Undo</string>
     <string name="option_more">Load more near the end</string>
     <string name="option_animations">Animations</string>
+    <string name="tabs_auto">Hide while scrolling</string>
+    <string name="tabs_always">Always shown</string>
 </resources>
