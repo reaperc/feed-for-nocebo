@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Feed for Nocebo (unofficial)</string>
+    <string name="setup_subtitle">Unofficial helper for Nocebo Launcher. Set it up once, then swipe right on your home screen.</string>
+    <string name="setup_footer_hint">Based on Nova Rediscovery Companion (MIT license). Not made by Nocebo, Nova, or Google.</string>
+
+    <string name="step_overlay_title">1. Display over other apps</string>
+    <string name="step_overlay_ok">Permission granted</string>
+    <string name="step_overlay_needed">Required so the feed can slide over your home screen.</string>
+    <string name="action_allow">Allow</string>
+
+    <string name="step_google_title">2. Google account</string>
+    <string name="step_google_ok">Signed in. Your feed is personal.</string>
+    <string name="step_google_needed">Optional for Google News. Needed for Discover and personal stories.</string>
+    <string name="action_sign_in">Sign In</string>
+
+    <string name="step_launcher_title">3. Nocebo Launcher</string>
+    <string name="step_launcher_ok">Connected and working. Last swipe detected.</string>
+    <string name="step_launcher_connected_hint">Connected to Nocebo. Swipe right on your home screen.</string>
+    <string name="step_launcher_waiting">Waiting for Nocebo. In Nocebo, turn on Settings → Home Screen → Google Feed. If it stays like this, force stop Nocebo once.</string>
+    <string name="step_launcher_not_installed">Nocebo Launcher is not installed on this phone.</string>
+    <string name="step_launcher_need_overlay">Complete step 1 first so the feed can be drawn.</string>
+    <string name="step_launcher_attach_error">The feed could not open: %1$s. Check step 1 and Battery → Unrestricted, then force stop Nocebo.</string>
+    <string name="step_launcher_missing">Android does not see the feed service. Reinstall this app.</string>
+    <string name="action_open_app_info">Battery Settings</string>
+    <string name="step_battery_title">Tip: Battery unrestricted</string>
+    <string name="step_battery_hint">Samsung may put the feed to sleep unless Battery is set to Unrestricted.</string>
+    <string name="action_copy_diagnostics">Copy Diagnostics</string>
+    <string name="diagnostics_copied">Diagnostics copied to clipboard</string>
+    <string name="action_open_launcher">Open Nocebo</string>
+
+    <string name="step_theme_title">4. Theme</string>
+    <string name="step_theme_system">Following system theme</string>
+    <string name="step_theme_system_dark">Following system theme (Black)</string>
+    <string name="step_theme_system_light">Following system theme (Light)</string>
+    <string name="step_theme_light">Always light</string>
+    <string name="step_theme_dark">Always AMOLED black</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Black</string>
+
+    <string name="step_feed_source_title">5. Feed source</string>
+    <string name="feed_source_discover">Discover here</string>
+    <string name="feed_source_news">Google News</string>
+    <string name="step_feed_source_discover_status">Google\'s Discover web page, in the feed itself. Needs sign-in.</string>
+    <string name="step_feed_source_news_status">Google News, with category tabs. Works without sign-in.</string>
+    <string name="step_feed_source_intl_note">Google doesn\'t show Discover on its web page for everyone. If it stays empty, tap the button above and look for “Show Discover on home page”. If that isn\'t listed, choose Google app or Browser.</string>
+
+    <string name="no_cards_title">No Discover stories here</string>
+    <string name="no_cards_body">In Google Settings, look for “Show Discover on home page”, turn it on and go back. If it isn\'t listed, open the Feed for Nocebo app and choose Google app or Browser in step 5.</string>
+    <string name="action_switch_to_news">Google News</string>
+    <string name="action_google_settings">Google Settings</string>
+
+    <string name="action_preview_feed">Preview Feed</string>
+    <string name="action_done">Done</string>
+    <string name="preview_title_sign_in">Google Sign-In</string>
+    <string name="preview_title_feed">Feed Preview</string>
+    <string name="preview_title_news">Google News Preview</string>
+    <string name="mode_clean_on">Clean: ON</string>
+    <string name="mode_clean_off">Clean: OFF</string>
+    <string name="status_ready_badge">Ready</string>
+    <string name="action_discover_switch">Turn on Discover in Google Settings</string>
+    <string name="preview_title_google_settings">Google Settings</string>
+    <string name="feed_source_google_app">Google app</string>
+    <string name="feed_source_browser">Browser</string>
+    <string name="step_feed_source_google_app_status">A swipe opens the Google app, where Discover is on the home screen.</string>
+    <string name="step_feed_source_browser_status">A swipe opens google.com in %1$s, with your sign-in there.</string>
+    <string name="other_app_missing">That app is not installed, or it is turned off.</string>
+    <string name="tab_discover">Discover</string>
+    <string name="share_story">Share story</string>
+    <string name="options_looks_title">6. Looks</string>
+    <string name="options_stories_title">7. Stories</string>
+    <string name="options_moving_title">8. Tabs, swipe, and motion</string>
+    <string name="option_on">On</string>
+    <string name="option_off">Off</string>
+    <string name="option_shown">Shown</string>
+    <string name="option_hidden">Hidden</string>
+    <string name="option_usual">Usual</string>
+    <string name="option_text_size">Text size</string>
+    <string name="text_small">Small</string>
+    <string name="text_large">Large</string>
+    <string name="text_larger">Larger</string>
+    <string name="text_largest">Largest</string>
+    <string name="option_pictures">Pictures</string>
+    <string name="option_spacing">Space between Discover stories</string>
+    <string name="spacing_wide">Wide</string>
+    <string name="option_full_width">Full-width Discover stories</string>
+    <string name="option_google_top">Google logo and search</string>
+    <string name="option_ads">Ads</string>
+    <string name="option_share">Share button</string>
+    <string name="option_refresh">New stories by themselves</string>
+    <string name="refresh_off">Off</string>
+    <string name="refresh_15">After 15 min</string>
+    <string name="refresh_60">After 1 hour</string>
+    <string name="refresh_180">After 3 hours</string>
+    <string name="option_tabs">Discover and News tabs</string>
+    <string name="option_swipe">Swipe to open</string>
+    <string name="swipe_shortest">Shortest</string>
+    <string name="swipe_short">Short (usual)</string>
+    <string name="swipe_long">Long</string>
+    <string name="option_hidden_words">Hidden words and sites</string>
+    <string name="hidden_none">None</string>
+    <string name="hidden_hint">spoiler\nexample.com</string>
+    <string name="hidden_help">One word, name, or site on each line. Stories with it disappear from both tabs. The hide button on a story adds lines here too, like site:CNN for a source\'s name. The list stays on this phone.</string>
+    <string name="action_save">Save</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_reset_options">Back to the usual options</string>
+    <string name="reset_question">Set 6, 7, and 8 back to the usual options? Your hidden words stay.</string>
+    <string name="option_hide_button">Hide-site button</string>
+    <string name="option_small">Small-picture Discover stories</string>
+    <string name="hide_site">Hide this site</string>
+    <string name="site_hidden" formatted="false">Hidden: %s</string>
+    <string name="action_undo">Undo</string>
+    <string name="option_more">Load more near the end</string>
+    <string name="option_animations">Animations</string>
+</resources>

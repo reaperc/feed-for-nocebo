@@ -1,0 +1,27 @@
+# Build output
+/build/
+/out/
+*.apk
+*.dex
+*.class
+*.zip
+
+# Signing keys and secrets
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keypass*
+keystore.properties
+.env
+
+# Local files
+local.properties
+node_modules/
+.gradle/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

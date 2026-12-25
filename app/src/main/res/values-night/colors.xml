@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#000000</color>
+    <color name="toolbar_background">#000000</color>
+    <color name="card_surface">#141414</color>
+    <color name="card_stroke">#2EFFFFFF</color>
+    <color name="pill_surface">#30FFFFFF</color>
+    <color name="pill_stroke">#40FFFFFF</color>
+    <color name="pill_ripple">#33FFFFFF</color>
+    <color name="pill_selected_surface">#8AB4F8</color>
+    <color name="pill_selected_stroke">#8AB4F8</color>
+    <color name="pill_selected_text">#202124</color>
+    <color name="glass_text_primary">#F5F5F7</color>
+    <color name="glass_text_secondary">#B3F5F5F7</color>
+    <color name="status_ready">#34C759</color>
+    <color name="status_warn">#FFD60A</color>
+</resources>
