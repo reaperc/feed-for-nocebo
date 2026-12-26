@@ -1,0 +1,14 @@
+# Known limits
+
+[Back to the main page](../README.md)
+
+- Google doesn't show Discover on its web page in every country or language. If it stays empty, look for "Show Discover on home page" in Google's settings (there's a button under **Tabs and swipes**), or use News, the Google app, or Browser.
+- Google gives about ten stories per load and often repeats them, so sometimes there are no new ones to add. The app also limits how often it asks.
+- Google's three-dot menu is missing on stories that were added later.
+- The ad filter only knows cards that Google labels as ads in English or Japanese, or that link through Google's ad servers.
+- Some websites have no feed of their own (RSS or Atom), and then they can't be added. Reddit can't be added either.
+- Some videos only play on YouTube itself, because their owner chose that. YouTube's ads stay in its player.
+- The reading view doesn't get around paywalls or sites that refuse it.
+- Keep a backup of your lists. In an earlier version, one phone lost its sites and options once, and the cause was never found. Since version 18 the app keeps a spare copy of the site list.
+- Android decides when the app may look for new videos and episodes, so an alert can come hours late.
+- The app depends on Google's page layout and on how Nocebo finds its companion. An update to either can break it.

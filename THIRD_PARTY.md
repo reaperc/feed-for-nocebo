@@ -21,3 +21,5 @@ None of this is in the source code or the APK. The app loads it while you use it
 - **Videos:** YouTube's own player, unchanged.
 
 Stories, videos, and episodes belong to the people who published them.
+
+The pictures in `docs/pictures` were drawn for this project. Their letters are drawn from [Inter](https://rsms.me/inter/), under the SIL Open Font License 1.1.
