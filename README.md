@@ -51,12 +51,26 @@ YouTube videos play right in the feed. Podcasts go on when you leave it.
   <img src="docs/pictures/styles.svg" width="100%" alt="Twenty-one small sample feeds, each in the colors of one of the app's styles.">
 </p>
 
-AMOLED black from the start. These are 21 of the 26 styles, and the other five take their colors from your wallpaper. Or pick your own.
+AMOLED black from the start. These are 21 of the 26 color styles, and the other five take their colors from your wallpaper. Or pick your own.
+
+<br>
+
+## Glass. Or six other shapes.
+
+<p align="center">
+  <img src="docs/pictures/shapes.svg" width="100%" alt="One sample feed that changes through seven feed styles: Cards, Outlined, Bubbles, Glass, Big pictures, Tight list, and Lines between.">
+</p>
+
+Seven feed styles change the shape of your stories, and each one goes with every color. Switch them in the quick settings, right in the feed.
+
+Glass goes to the edges of the screen. Your stories blur behind the tabs, the clock, and the bar at the bottom.
 
 <br>
 
 ## The small things.
 
+- **Links open from the feed.** It stays in view until the page is there, so your home screen shouldn't flash by.
+- **A soft touch.** Buttons glow under your finger, and pictures and panels fade.
 - **Snow and rain** fall behind the stories when they fall in your town.
 - **Shake the phone** for a story you haven't opened.
 - **Countdowns,** a picture of the day from NASA, and a monthly recap that stays on your phone.
@@ -105,7 +119,7 @@ If you'd rather not sign in here, choose **Google app** or **Browser** under **T
 
 It runs on one Samsung phone. The swipe, Discover, the tab bar, the weather, My feed with its stories, and YouTube videos have been seen working there.
 
-The rest, such as podcasts, alerts, story swipes, groups, and backups, has only passed tests in a simulated Android. [More about the tests](docs/testing.md). Reports from other phones are welcome.
+The rest has only passed tests in a simulated Android. That includes what's new in versions 26 and 27, the feed styles, Glass at the edges, and the way links open, and also podcasts, alerts, story swipes, groups, and backups. [More about the tests](docs/testing.md). Reports from other phones are welcome.
 
 ## More
 

@@ -13,6 +13,8 @@
 
 The app doesn't ask for your location. Only Nocebo Launcher can connect to the feed.
 
+While a link opens, the app shows a picture of the feed in its place. It stays in the phone's memory and is gone once you're back.
+
 ## What the app connects to
 
 The app has no tracking, no analytics, and no server of its own. Your lists, hidden words, and reading recap stay on your phone. Any site it loads from sees your phone's internet address, like in a browser.

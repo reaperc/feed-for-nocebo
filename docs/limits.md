@@ -5,6 +5,7 @@
 - Google doesn't show Discover on its web page in every country or language. If it stays empty, look for "Show Discover on home page" in Google's settings (there's a button under **Tabs and swipes**), or use News, the Google app, or Browser.
 - Google gives about ten stories per load and often repeats them, so sometimes there are no new ones to add. The app also limits how often it asks.
 - Google's three-dot menu is missing on stories that were added later.
+- On Discover, **Big pictures** and **Tight list** change the height of Google's own pictures, and only where the stories below can move along. On News they change little.
 - The ad filter only knows cards that Google labels as ads in English or Japanese, or that link through Google's ad servers.
 - Some websites have no feed of their own (RSS or Atom), and then they can't be added. Reddit can't be added either.
 - Some videos only play on YouTube itself, because their owner chose that. YouTube's ads stay in its player.
