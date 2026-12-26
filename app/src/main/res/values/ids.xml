@@ -1,4 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="edit_hidden_words" type="id" />
+    <item name="color_role" type="id" />
+    <item name="styles_dark" type="id" />
+    <item name="styles_light" type="id" />
+    <item name="row_accent" type="id" />
+    <item name="edit_color_code" type="id" />
+    <item name="reader_panel" type="id" />
+    <item name="reader_close" type="id" />
+    <item name="reader_smaller" type="id" />
+    <item name="reader_larger" type="id" />
+    <item name="reader_save" type="id" />
+    <item name="reader_share" type="id" />
+    <item name="reader_page" type="id" />
+    <item name="reader_listen" type="id" />
+    <item name="listen_row" type="id" />
+    <item name="listen_play" type="id" />
+    <item name="listen_stop" type="id" />
+    <item name="listen_speed" type="id" />
+    <item name="listen_words" type="id" />
+    <item name="update_notice" type="id" />
+    <item name="update_open" type="id" />
+    <item name="update_pass" type="id" />
+    <item name="video_panel" type="id" />
+    <item name="video_web" type="id" />
+    <item name="video_words" type="id" />
+    <item name="video_share" type="id" />
+    <item name="video_outside" type="id" />
+    <item name="video_close" type="id" />
+    <item name="video_full" type="id" />
+    <item name="quick_panel" type="id" />
+    <item name="quick_smaller" type="id" />
+    <item name="quick_larger" type="id" />
+    <item name="quick_done" type="id" />
+    <item name="quick_all" type="id" />
+    <item name="quick_surprise" type="id" />
+    <item name="hidden_game" type="id" />
+    <item name="row_tab_order" type="id" />
+    <item name="podcast_bar" type="id" />
+    <item name="podcast_words" type="id" />
+    <item name="podcast_page" type="id" />
+    <item name="podcast_back" type="id" />
+    <item name="podcast_play" type="id" />
+    <item name="podcast_on" type="id" />
+    <item name="podcast_close" type="id" />
+    <item name="podcast_line" type="id" />
+    <item name="podcast_speed" type="id" />
+    <item name="row_hidden_words" type="id" />
+    <item name="btn_copy_diagnostics" type="id" />
+    <item name="btn_preview_feed" type="id" />
+    <item name="btn_reset_options" type="id" />
+    <item name="quick_style_more" type="id" />
+    <item name="quick_videos_more" type="id" />
 </resources>

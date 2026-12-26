@@ -1,0 +1,11 @@
+// The page around YouTube's player, with a stand-in for YouTube's script.
+const fs=require('fs'),{JSDOM,VirtualConsole}=require('jsdom');
+const k=fs.readFileSync(process.argv[2]||__dirname+'/../app/src/main/java/com/custom/glassdiscover/watch/VideoPanel.kt','utf8'),html=k.slice(k.indexOf('"""')+3,k.lastIndexOf('"""')).replace(/\$SAYS/g,'[Video] ').replace(/\$\{if \(quiet\) 0 else 1\}/,'1').replace(/\$\{if \(quiet\) 1 else 0\}/,'0').replace('${quiet}','false').replace('${video.id}','abcDEF_-123').replace('${video.start}','65');
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log((c?'ok   ':'FAIL ')+n,c?'':x)};
+const logs=[],v=new VirtualConsole();v.on('log',t=>logs.push(t));v.on('jsdomError',e=>{if(!/Could not load|Not implemented/.test(e.message))logs.push('ERR '+e.message)});
+const w=new JSDOM(html,{url:'https://boo.noce.companion/',runScripts:'dangerously',virtualConsole:v}).window;
+let got;w.eval('window.YT={Player:function(id,o){window.__got=[id,o];this.getVideoData=()=>({title:"A title"});this.pauseVideo=()=>{window.__paused=1}}};onYouTubeIframeAPIReady()');got=w.__got;
+ok('fills the box',got[0]==='player'&&!!w.document.getElementById('player'));ok('the right video, from the right second',got[1].videoId==='abcDEF_-123'&&got[1].playerVars.start===65&&got[1].playerVars.autoplay===1,JSON.stringify(got[1]));ok('names itself',got[1].playerVars.origin==='https://boo.noce.companion'&&/strict-origin/.test(html)&&!/noreferrer|no-referrer/.test(html));ok('YouTube’s own hosts',got[1].host==='https://www.youtube-nocookie.com'&&!!w.document.querySelector('script[src="https://www.youtube.com/iframe_api"]'));
+got[1].events.onReady({});got[1].events.onStateChange({data:1});got[1].events.onError({data:150});ok('tells the app',JSON.stringify(logs)==='["[Video] ready","[Video] title A title","[Video] state 1","[Video] title A title","[Video] error 150"]',JSON.stringify(logs));
+w.eval('window.player && player.pauseVideo && player.pauseVideo()');ok('can be paused',w.__paused===1);w.eval(w.document.querySelector('script[src]').getAttribute('onerror'));ok('says when there is no connection',logs.pop()==='[Video] error offline');
+console.log(bad?bad+' FAILED':'all passed');process.exit();

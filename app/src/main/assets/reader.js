@@ -1,0 +1,147 @@
+// Takes an article out of a page that the app has fetched. The page is only parsed here, in a document that
+// never runs scripts, loads anything, or is shown. What comes out is plain data: text, links and picture addresses.
+((html, address) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const all = (q, of) => Array.from((of || doc).querySelectorAll(q));
+  const clean = t => (t || '').replace(/[\s\u00a0\u200b\ufeff]+/g, ' ').trim();
+  const meta = (...names) => { for (const n of names) { const m = doc.querySelector(`meta[property="${n}"], meta[name="${n}"]`), v = m && clean(m.getAttribute('content')); if (v) return v; } return ''; };
+  let base = address;
+  try { const b = doc.querySelector('base[href]'); if (b) base = new URL(b.getAttribute('href'), address).href; } catch (_) {}
+  const web = u => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (_) { return ''; } };
+
+  // ---- not for everyone -------------------------------------------------------------------
+  // A site that says its article is for subscribers gets its way, also when the text came along.
+  let locked = /^(locked|metered)$/i.test(meta('article:content_tier')), known = 0;
+  const walk = (x, deep) => {
+    if (!x || typeof x !== 'object' || deep > 6 || known++ > 4000) return;
+    if (Array.isArray(x)) { x.forEach(y => walk(y, deep + 1)); return; }
+    if (/^false$/i.test(String(x.isAccessibleForFree))) locked = true;
+    Object.values(x).forEach(y => walk(y, deep + 1));
+  };
+  all('script[type="application/ld+json"]').forEach(s => { try { walk(JSON.parse(s.textContent), 0); } catch (_) {} });
+  if (all('[itemprop="isAccessibleForFree"]').some(e => /^false$/i.test(clean(e.getAttribute('content') || e.textContent)))) locked = true;
+  if (locked) return JSON.stringify({ why: 'subscribers' });
+  const WALL = '[class*="paywall" i], [id*="paywall" i], [class*="regwall" i], [class*="subscriber-only" i], [class*="subscribers-only" i]';
+  const walled = all(WALL).some(e => e !== doc.body && e.tagName !== 'HTML' && e.tagName !== 'SCRIPT' && e.tagName !== 'STYLE');
+
+  const title = meta('og:title', 'twitter:title') || clean((doc.querySelector('h1') || {}).textContent) || clean(doc.title);
+  const byline = [meta('author', 'article:author', 'parsely-author'), clean((doc.querySelector('[rel="author"], [itemprop="author"] [itemprop="name"]') || {}).textContent)].find(x => x && !/^https?:/.test(x) && x.length < 90) || '';
+  const time = doc.querySelector('time[datetime]');
+  const when = Date.parse(meta('article:published_time', 'datePublished', 'date') || (time && time.getAttribute('datetime')) || '') || 0;
+  const site = meta('og:site_name');
+  const lead = web(meta('og:image:secure_url', 'og:image', 'twitter:image') || 'about:');
+  const keep = !/\bnoarchive\b|^\s*none\s*$/i.test(meta('robots'));
+
+  // ---- away with what isn't the article ------------------------------------------------------
+  all('script, style, template, svg, canvas, form, button, input, select, textarea, iframe, object, embed, audio, video, nav, aside, footer, dialog, [hidden], [aria-hidden="true"], [role="navigation"], [role="complementary"], [role="dialog"], [role="banner"]').forEach(e => e.remove());
+  all('[style]').forEach(e => { if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(e.getAttribute('style'))) e.remove(); });
+  const size = e => clean(e.textContent).length;
+  const whole = size(doc.body) || 1;
+  const JUNK = /(^|[-_ ])(comments?|disqus|related|recirc\w*|recommended|share|sharing|social|newsletter|signup|subscribe|promo\w*|advert\w*|ads?|adslot|sponsor\w*|breadcrumbs?|cookies?|consent|popup|modal|outbrain|taboola|widget|sidebar|toolbar|pagination|author-bio|read-more|most-popular|trending)([-_ ]|$)/i;
+  all('div, section, ul, ol, p, header, figure, span, a').forEach(e => {
+    if (e.isConnected && JUNK.test(e.className + ' ' + e.id) && size(e) < whole * 0.35) e.remove();
+  });
+
+  // ---- which box holds the article -----------------------------------------------------------
+  const own = e => clean(Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.nodeValue).join(' ')).length;
+  const linked = e => all('a', e).reduce((n, a) => n + size(a), 0) / (size(e) || 1);
+  const scores = new Map();
+  all('p, pre, blockquote, div').forEach(e => {
+    if (e.tagName === 'DIV' && own(e) < 80) return;
+    const n = size(e);
+    if (n < 25 || linked(e) > 0.6) return;
+    const worth = 1 + (clean(e.textContent).match(/[,、。，]/g) || []).length * 0.5 + Math.min(n / 100, 4);
+    let up = e.tagName === 'DIV' ? e : e.parentElement;
+    for (const part of [1, 0.6, 0.3]) {
+      if (!up || up === doc.documentElement) break;
+      scores.set(up, (scores.get(up) || 0) + worth * part);
+      up = up.parentElement;
+    }
+  });
+  let root = null, best = 0;
+  scores.forEach((s, e) => { const v = s * (1 - linked(e)); if (v > best) { best = v; root = e; } });
+  if (!root) return JSON.stringify({ why: walled ? 'subscribers' : 'short' });
+  // An article in several sections: take the box around them
+  for (let i = 0; i < 4 && root.parentElement && root.parentElement !== doc.documentElement && root.tagName !== 'ARTICLE' && root.tagName !== 'BODY'; i++) {
+    const p = root.parentElement;
+    if (size(p) > size(root) * 1.3 && linked(p) < 0.3) root = p; else break;
+  }
+  const marked = all('[itemprop="articleBody"]').sort((a, b) => size(b) - size(a))[0];
+  if (marked && size(marked) > size(root) * 0.5) root = marked;
+
+  // ---- its text, links and pictures ----------------------------------------------------------
+  const blocks = [], pictures = new Set();
+  let run = [], kind = 'p', chars = 0;
+  const flush = () => {
+    let r = run;
+    run = [];
+    if (kind !== 'pre') {
+      r = r.map(x => [x[0].replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n'), x[1], x[2]]).filter(x => x[0]);
+      while (r.length && !r[0][0].trim()) r.shift();
+      while (r.length && !r[r.length - 1][0].trim()) r.pop();
+      if (r.length) { r[0][0] = r[0][0].trimStart(); r[r.length - 1][0] = r[r.length - 1][0].trimEnd(); }
+    }
+    const text = r.map(x => x[0]).join('');
+    if (!text.trim() || blocks.length > 700 || chars > 250000) return;
+    chars += text.length;
+    blocks.push({ k: kind, r });
+  };
+  const largest = set => (set || '').split(/,\s+/).map(x => x.trim().split(/\s+/)).filter(x => x[0]).map(x => [x[0], parseFloat(x[1]) || 1]).filter(x => x[1] <= 1700).sort((a, b) => b[1] - a[1]).map(x => x[0])[0];
+  const pictureOf = img => {
+    if (+img.getAttribute('width') && +img.getAttribute('width') < 120) return '';
+    const from = ['data-src', 'data-lazy-src', 'data-original', 'data-image'].map(n => img.getAttribute(n)).find(Boolean) || largest(img.getAttribute('data-srcset') || img.getAttribute('srcset')) || img.getAttribute('src') || '';
+    return /^data:/.test(from) ? '' : web(from);
+  };
+  const picture = (img, words) => {
+    const u = pictureOf(img);
+    if (!u) return;
+    const key = u.replace(/[?#].*$/, '');
+    if (pictures.has(key) || pictures.size > 60) return;
+    pictures.add(key);
+    flush();
+    blocks.push({ k: 'img', u: u.replace(/^http:/, 'https:'), c: clean(words).slice(0, 400), a: clean(img.getAttribute('alt')).slice(0, 300) });
+  };
+  const BOX = /^(P|DIV|SECTION|ARTICLE|MAIN|HEADER|UL|OL|DL|DT|DD|TABLE|TBODY|THEAD|TR|HR|ADDRESS|DETAILS|SUMMARY|FIGCAPTION|C-WIZ)$/;
+  const go = (node, flags, href, deep) => {
+    if (deep > 200) return;
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) { if (n.nodeValue) run.push([n.nodeValue, flags, href]); continue; }
+      if (n.nodeType !== 1) continue;
+      const t = n.tagName;
+      if (t === 'BR') { run.push(['\n', flags, href]); continue; }
+      if (t === 'IMG') { picture(n, ''); continue; }
+      if (t === 'FIGURE') {
+        const imgs = all('img', n), cap = n.querySelector('figcaption');
+        if (imgs.length) { flush(); imgs.forEach((i, k) => picture(i, k === imgs.length - 1 && cap ? cap.textContent : '')); continue; }
+      }
+      const inside = (k) => { flush(); const was = kind; kind = k; go(n, flags, href, deep + 1); flush(); kind = was; };
+      if (/^H[1-6]$/.test(t)) inside('h');
+      else if (t === 'LI') inside('li');
+      else if (t === 'BLOCKQUOTE') inside('q');
+      else if (t === 'PRE') inside('pre');
+      else if (t === 'TD' || t === 'TH') { go(n, flags, href, deep + 1); run.push(['  ', flags, '']); }
+      else if (BOX.test(t)) inside(kind);
+      else if (t === 'A') go(n, flags, /^#/.test(n.getAttribute('href') || '#') ? href : web(n.getAttribute('href')), deep + 1);
+      else go(n, flags | (/^(B|STRONG)$/.test(t) ? 1 : /^(I|EM|CITE)$/.test(t) ? 2 : /^(CODE|KBD|SAMP|TT)$/.test(t) ? 4 : 0), href, deep + 1);
+    }
+  };
+  go(root, 0, '', 0);
+  flush();
+
+  const words = b => (b.r || []).map(x => x[0]).join('');
+  const plain = t => clean(t).toLowerCase();
+  let out = blocks.filter((b, i) => {
+    if (b.k === 'h' && i < 4 && plain(words(b)) === plain(title)) return false;
+    // "Read also: …" lines that only lead to other articles
+    const linkText = (b.r || []).filter(x => x[2]).map(x => x[0]).join('');
+    return !(b.k !== 'img' && b.k !== 'h' && linkText.length > words(b).length * 0.6 && words(b).length < 160 && /^(read|see|also|related|more|next|watch|関連|あわせて)\b/i.test(words(b)));
+  });
+  while (out.length && out[out.length - 1].k === 'h') out.pop();
+  const text = out.reduce((n, b) => n + (b.k === 'p' || b.k === 'li' || b.k === 'q' ? words(b).length : 0), 0);
+  const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(out.map(words).join('').slice(0, 2000));
+  if (walled && text < (cjk ? 900 : 1800)) return JSON.stringify({ why: 'subscribers' });
+  if (text < (cjk ? 200 : 500)) return JSON.stringify({ why: 'short' });
+  if (lead && !out.slice(0, 3).some(b => b.k === 'img') && !pictures.has(lead.replace(/[?#].*$/, ''))) out.unshift({ k: 'img', u: lead.replace(/^http:/, 'https:'), c: '', a: '' });
+  const html0 = doc.documentElement;
+  return JSON.stringify({ title: title.slice(0, 300), by: byline, site: site.slice(0, 80), when, keep, lang: /^[a-zA-Z-]{2,20}$/.test(html0.lang) ? html0.lang : '', rtl: (html0.dir || doc.body.dir || '').toLowerCase() === 'rtl', blocks: out });
+})

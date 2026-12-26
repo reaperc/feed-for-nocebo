@@ -54,18 +54,24 @@
       const r = img.getBoundingClientRect();
       return r.width > 150 && r.height > 80;
     });
-    // One big picture is Google's logo of the day, not a feed
-    if (feedImgs.length < 2) {
-      return { firstCard: null, feedList: null, totalCards: cards.length };
+    // The logo of the day is a big picture too. So a list is only a box with several tall parts that each
+    // lead to an article, and the first picture inside such a box counts
+    for (const [several, tall] of [[3, 60], [2, 150]]) {
+      for (const img of feedImgs) {
+        for (let node = img; node.parentElement && node.parentElement !== document.documentElement; node = node.parentElement) {
+          const parts = Array.from(node.parentElement.children).filter(c => c.getBoundingClientRect().height > tall && linkIn(c));
+          if (parts.length >= several && parts.includes(node)) return { firstCard: parts[0], feedList: node.parentElement, totalCards: cards.length };
+        }
+      }
     }
-
-    let node = feedImgs[0];
-    while (node.parentElement && node.parentElement !== document.body) {
-      const bigSibs = Array.from(node.parentElement.children).filter(c => c.getBoundingClientRect().height > 150);
-      if (bigSibs.length >= 3) break;
+    // Stories without a link that this script can read: go by the last big picture, which is never the logo
+    let node = feedImgs[feedImgs.length - 1];
+    while (feedImgs.length > 1 && node.parentElement && node.parentElement !== document.body) {
+      const big = Array.from(node.parentElement.children).filter(c => c.getBoundingClientRect().height > 150);
+      if (big.length >= 3) return { firstCard: big.find(c => c.querySelector('img')) || big[0], feedList: node.parentElement, totalCards: cards.length };
       node = node.parentElement;
     }
-    return { firstCard: node, feedList: node.parentElement, totalCards: cards.length };
+    return { firstCard: null, feedList: null, totalCards: cards.length };
   };
 
   // The same story under two addresses still counts once
@@ -79,7 +85,11 @@
     }
     return null;
   };
-  window.__feedShared = { googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean };
+  // The colors of the chosen look, or Google's own when none was given
+  const colors = (dark) => Object.assign(dark
+    ? { page: '#000', card: '#141414', line: '#2c2d30', ink: '#e8eaed', soft: '#9aa0a6', accent: '#8ab4f8', onAccent: '#000' }
+    : { page: '#fff', card: '#f1f3f4', line: '#dadce0', ink: '#202124', soft: '#5f6368', accent: '#1a73e8', onAccent: '#fff' }, { box: '', corners: -1, font: '', tone: '' }, window.__feedLook);
+  window.__feedShared = { colors, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean };
 
   // Tell the app when a box inside the page is scrolled down, so that pulling down there scrolls
   // up and doesn't refresh the feed

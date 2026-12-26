@@ -31,6 +31,8 @@ import android.view.animation.PathInterpolator
 import android.webkit.WebView
 import android.graphics.Insets
 import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -42,12 +44,17 @@ import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
 import com.custom.glassdiscover.BuildConfig
 import com.custom.glassdiscover.bridge.CallerGuard
 import com.custom.glassdiscover.compat.PullToRefreshLayout
+import com.custom.glassdiscover.listen.PodcastBar
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
+import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Palette
 import com.custom.glassdiscover.theme.ThemePreferences
+import com.custom.glassdiscover.theme.Tones
 import com.custom.glassdiscover.web.DiscoverWebViewController
+import com.custom.glassdiscover.web.Updates
 import com.custom.glassdiscover.web.TabBarRoom
 import com.custom.glassdiscover.web.FeedOpener
 import kotlin.math.roundToInt
@@ -77,8 +84,29 @@ class DiscoverOverlayService : Service() {
 
     /** True once the page has made room at its top for the bar, which then lies over it. */
     private var pageHasRoom = false
+
+    /** What a playing video takes from the feed's top. */
+    private var videoRoom = 0
     private var tabDiscover: TextView? = null
     private var tabNews: TextView? = null
+    private var tabMine: TextView? = null
+    private var tabLater: TextView? = null
+    private var updateNotice: View? = null
+    private var btnQuick: android.widget.ImageView? = null
+    private var quick: QuickPanel? = null
+    private var podcast: PodcastBar? = null
+    private var fall: FallView? = null
+    private var shake: Shake? = null
+    private var game: com.custom.glassdiscover.play.PlayView? = null
+    private var tabTaps = 0
+    private var lastTabTap = 0L
+    private var openedAt = 0L
+    private var pagePlace = 0
+    private var podcastRoom = 0
+
+    /** Whether the web view was made for a dark feed, which it can't change later. */
+    private var madeDark = true
+    private var tabWeather: TextView? = null
     private var barInsets: Insets = Insets.NONE
     private var noCardsBanner: View? = null
     private var noCardsTitle: TextView? = null
@@ -89,6 +117,7 @@ class DiscoverOverlayService : Service() {
     private var swipeRefreshLayout: PullToRefreshLayout? = null
     private var webViewController: DiscoverWebViewController? = null
     private var lastAppliedDark: Boolean? = null
+    private var lastAppliedLook: String? = null
     private var lastAppliedFeedSource: FeedSource? = null
     private var lastAppliedWebChanges = 0
     private var lastFeedLoadMs = 0L
@@ -97,7 +126,7 @@ class DiscoverOverlayService : Service() {
     private val showNoCardsBannerRunnable = Runnable {
         if (!noCardsDismissed &&
             ThemePreferences.getFeedSource(this) == FeedSource.DISCOVER &&
-            lastObservedCardCount <= 0
+            lastObservedCardCount <= 0 && webViewController?.canStandIn() != true
         ) {
             noCardsBanner?.visibility = View.VISIBLE
         }
@@ -111,7 +140,22 @@ class DiscoverOverlayService : Service() {
     private var currentProgress = 0f
     private var isDragging = false
     private val swipe = SwipeTracker()
+    private var podcastLook = ""
     private var reopenOnResume = false
+
+    /** A while after the feed has closed, so that the tab chosen to open first is ready for the next time. */
+    private val goToFirstTab = Runnable {
+        val first = FeedOptions.firstTab(this) ?: return@Runnable
+        val now = ThemePreferences.getFeedSource(this)
+        if (currentProgress > 0f || reopenOnResume || now.opensOtherApp || now == first || webViewController == null) return@Runnable
+        ThemePreferences.setFeedSource(this, first)
+        lastAppliedFeedSource = first
+        noCardsDismissed = false
+        reloadFeed("opens first")
+    }
+
+    /** The stories have become old while the feed was closed. */
+    private var refreshWhenShown = false
     /** Takes the cover away if the other app never came to the front. */
     private val coverTimeout = Runnable {
         if (ThemePreferences.getFeedSource(this).opensOtherApp && currentProgress > 0f) {
@@ -363,6 +407,7 @@ class DiscoverOverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         screenWidthPx = computeScreenWidth()
+        com.custom.glassdiscover.mine.Alerts.schedule(this)
         if (!screenOffReceiverRegistered) {
             registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
             screenOffReceiverRegistered = true
@@ -426,7 +471,10 @@ class DiscoverOverlayService : Service() {
             return
         }
 
-        val view = rootView ?: inflateOverlayView().also { rootView = it }
+        val view = rootView ?: run {
+            FeedOptions.firstTab(this)?.let { if (!ThemePreferences.getFeedSource(this).opensOtherApp) ThemePreferences.setFeedSource(this, it) }
+            inflateOverlayView().also { rootView = it }
+        }
 
         val params = buildWindowLayoutParams(launcherLp)
         val attachError = tryAddView(view, params, launcherLp)
@@ -436,7 +484,8 @@ class DiscoverOverlayService : Service() {
             isInteractive = false
             applyScrollProgress(0f, notifyLauncher = false)
             view.visibility = View.INVISIBLE
-            applyOverlayThemeColors(ThemePreferences.isDarkResolved(this))
+            webViewController?.shown(false)
+            applyOverlayThemeColors()
             OverlayDiagnostics.recordAttachResult(
                 this,
                 method = method,
@@ -536,8 +585,9 @@ class DiscoverOverlayService : Service() {
         return android.view.ContextThemeWrapper(configContext, R.style.Theme_GlassDiscover)
     }
 
-    private fun inflateOverlayView(): OverlayRootLayout {
+    private fun inflateOverlayView(place: Int = 0): OverlayRootLayout {
         val isDark = ThemePreferences.isDarkResolved(this)
+        madeDark = isDark
         val themedContext = createThemedContext(isDark)
         val inflater = LayoutInflater.from(themedContext)
         val root = inflater.inflate(R.layout.overlay_discover, null) as OverlayRootLayout
@@ -619,10 +669,23 @@ class DiscoverOverlayService : Service() {
                     pageHasRoom = ready
                     placeTabs()
                 }
-                override fun onScrolled(place: Int) { tabBarHider?.scrolledTo(place) }
+                override fun onScrolled(place: Int) {
+                    tabBarHider?.scrolledTo(place)
+                    fall?.scrolled((place - pagePlace).takeIf { kotlin.math.abs(it) < 3_000 } ?: 0)
+                    pagePlace = place
+                }
                 override fun onTyping(typing: Boolean) { tabBarHider?.held = typing && pageHasRoom }
+            },
+            onWeather = { showWeather() },
+            onGone = { rebuildOverlay(closed = true) },
+            readerHost = root,
+            readerInsets = { intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom) },
+            onVideoRoom = {
+                videoRoom = it
+                placeTabs()
             }
         )
+        videoRoom = 0
         rootView = root
         pageHasRoom = false
         statusScrim = sScrim
@@ -644,6 +707,17 @@ class DiscoverOverlayService : Service() {
         tabNews = root.requireViewById(R.id.tab_news)
         tabDiscover?.setOnClickListener { chooseTab(FeedSource.DISCOVER) }
         tabNews?.setOnClickListener { chooseTab(FeedSource.NEWS) }
+        tabMine = root.requireViewById(R.id.tab_mine)
+        tabMine?.setOnClickListener { chooseTab(FeedSource.MINE) }
+        tabLater = root.requireViewById(R.id.tab_later)
+        tabLater?.setOnClickListener { chooseTab(FeedSource.LATER) }
+        tabWeather = root.requireViewById(R.id.tab_weather)
+        tabWeather?.setOnClickListener {
+            webViewController?.showForecast()
+            chooseTab(FeedSource.MINE)
+        }
+        btnQuick = root.requireViewById(R.id.tab_quick)
+        btnQuick?.setOnClickListener { openQuick() }
         noCardsTitle = bannerTitle
         noCardsBody = bannerBody
         btnNoCardsDismiss = bannerDismiss
@@ -662,7 +736,7 @@ class DiscoverOverlayService : Service() {
             lastAppliedFeedSource = FeedSource.NEWS
             mainHandler.removeCallbacks(showNoCardsBannerRunnable)
             banner.visibility = View.GONE
-            reloadFeed()
+            reloadFeed(byHand = true)
         }
         googleSettingsBtn.setOnClickListener {
             mainHandler.removeCallbacks(showNoCardsBannerRunnable)
@@ -672,14 +746,38 @@ class DiscoverOverlayService : Service() {
 
         lastAppliedFeedSource = ThemePreferences.getFeedSource(this)
         swipe.length = FeedOptions.get(this, FeedOptions.SWIPE)
-        applyOverlayThemeColors(ThemePreferences.isDarkResolved(this))
+        applyOverlayThemeColors()
         controller.configure()
         reloadFeed()
+        controller.startAt(place)
+        // Right over the page, and under everything else
+        fall = FallView(themedContext) { game != null || controller.isReading || ThemePreferences.getFeedSource(this).opensOtherApp }.also {
+            root.addView(it, 1, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        showFall()
+        shake = if (FeedOptions.isOn(this, FeedOptions.SURPRISE)) Shake(this) { if (quick == null && game == null && currentProgress > 0.99f) surprise() } else null
+        podcastRoom = 0
+        podcast = PodcastBar(
+            themedContext, root, { intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom) },
+            room = {
+                podcastRoom = it
+                placeTabs()
+            },
+            openPage = { controller.openStoryPage(it) }
+        ).also { it.start() }
 
         root.onBackPressed = {
-            if (controller.inGoogleSettings) {
+            if (closeGame()) {
+                // Back to the feed, which never moved
+            } else if (quick?.close() == true) {
+                // Back to the feed, with what was chosen
+            } else if (controller.closeReader()) {
+                // Back to the feed, which stayed as it was
+            } else if (controller.closeVideo()) {
+                // Out of the whole screen, or without the video
+            } else if (controller.inGoogleSettings) {
                 // Load the feed again, so a switch changed there shows right away
-                reloadFeed()
+                reloadFeed(byHand = true)
             } else if (controller.canGoBackInsideFeed()) {
                 webView.goBack()
             } else {
@@ -689,7 +787,11 @@ class DiscoverOverlayService : Service() {
         }
 
         var dragStartProgress = 1f
-        root.blockSwipeCloseForTouch = { rawY -> controller.isYInHorizontalZone(rawY) }
+        root.blockSwipeCloseForTouch = { rawY -> quick != null || game?.steers(rawY) == true || game == null && (podcast?.holds(rawY) == true || controller.isYInHorizontalZone(rawY) || controller.videoHolds(rawY)) }
+        root.storySwipeFor = { _, rawY -> quick == null && game == null && currentProgress > 0.99f && !isOnTabs(rawY) && podcast?.holds(rawY) != true && controller.takesStorySwipe(rawY) }
+        root.onStorySwipeStart = { x, y -> controller.storySwipe(x, y) }
+        root.onStorySwipeMove = { controller.storySwipeTo(it) }
+        root.onStorySwipeEnd = { controller.storySwipeEnd(it) }
         root.onSwipeCloseStart = {
             progressAnimator?.cancel()
             isDragging = true
@@ -710,10 +812,86 @@ class DiscoverOverlayService : Service() {
         return root
     }
 
-    private fun applyOverlayThemeColors(isDark: Boolean) {
+    private fun isOnTabs(rawY: Float): Boolean {
+        val bar = tabBar ?: return false
+        if (bar.visibility != View.VISIBLE || tabBarHider?.shown == false) return false
+        val at = IntArray(2)
+        bar.getLocationOnScreen(at)
+        return rawY < at[1] + bar.height
+    }
+
+    // ---- quick settings ------------------------------------------------------------------------
+
+    /** Seven quick taps on the name of the tab that is open. */
+    private fun startGame() {
+        if (game != null || quick != null || currentProgress < 0.99f) return
+        webViewController?.gameStories { stories, page ->
+            val root = rootView ?: return@gameStories
+            if (game != null || root.visibility != View.VISIBLE) return@gameStories
+            game = com.custom.glassdiscover.play.PlayView(
+                root.context, intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom), stories, page, 0.5f,
+                onSound = { if (com.custom.glassdiscover.listen.Podcast.state == com.custom.glassdiscover.listen.Podcast.State.PLAYING) com.custom.glassdiscover.listen.Podcast.pause() },
+                onClosed = { closeGame() }
+            ).also { root.addView(it, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)) }
+        }
+    }
+
+    private fun closeGame(): Boolean {
+        val now = game ?: return false
+        game = null
+        rootView?.removeView(now)
+        now.end()
+        webViewController?.gameOver()
+        return true
+    }
+
+    private fun surprise() {
+        webViewController?.surprise { found ->
+            if (found) rootView?.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            else android.widget.Toast.makeText(this, R.string.surprise_none, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openQuick() {
+        val root = rootView ?: return
+        if (quick != null) return
+        quick = QuickPanel(
+            root.context, root, intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom),
+            onChange = { what ->
+                when (what) {
+                    QuickPanel.What.TEXT -> webViewController?.textSizeChanged()
+                    QuickPanel.What.VIDEOS -> webViewController?.videosChanged()
+                    QuickPanel.What.FALL -> showFall()
+                    QuickPanel.What.LOOK -> {
+                        applyOverlayThemeColors()
+                        lastAppliedLook = Looks.current(this).key
+                        quick?.later = webViewController?.lookChanged(asMade = Looks.current(this).dark == madeDark) == false
+                    }
+                }
+                // Done here already, so the feed needn't load again for it
+                lastAppliedWebChanges = ThemePreferences.getWebChanges(this)
+            },
+            onAll = { page ->
+                reopenOnResume = true
+                runCatching { startActivity(Intent(this, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            },
+            onClosed = {
+                quick = null
+                // From dark to light or back: Google's pages only follow in a new web view
+                if (Looks.current(this).dark != madeDark) mainHandler.post { if (Looks.current(this).dark != madeDark) rebuildOverlay(closed = false) }
+            },
+            fallNote = { fallNote() },
+            onSurprise = { surprise() }
+        ).also { it.open() }
+    }
+
+    private fun applyOverlayThemeColors() {
+        val look = Looks.current(this)
+        val isDark = look.dark
         lastAppliedDark = isDark
-        val bg = Color.parseColor(if (isDark) "#000000" else "#FFFFFF")
-        val tint = Color.parseColor(if (isDark) "#8AB4F8" else "#1A73E8")
+        lastAppliedLook = look.key
+        val bg = look.page
+        val tint = look.accent
         rootView?.let { root ->
             root.setBackgroundColor(bg)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -737,22 +915,26 @@ class DiscoverOverlayService : Service() {
         navScrim?.setBackgroundColor(scrimColor)
         loadingVeil?.setBackgroundColor(bg)
         loadingSpinner?.indeterminateTintList = ColorStateList.valueOf(tint)
-        styleNoCardsBanner(isDark)
+        styleNoCardsBanner(look)
         styleTabs()
+        if (podcastLook != look.key) {
+            podcastLook = look.key
+            podcast?.redraw()
+        }
         webViewController?.applyWebViewTheme()
         webViewController?.applySwipeRefreshColors()
     }
 
-    private fun styleNoCardsBanner(isDark: Boolean) {
+    private fun styleNoCardsBanner(look: Palette) {
         val density = resources.displayMetrics.density
-        val cardBg = Color.parseColor(if (isDark) "#141414" else "#FFFFFF")
-        val cardBorder = Color.parseColor(if (isDark) "#5F6368" else "#DADCE0")
-        val titleCol = Color.parseColor(if (isDark) "#E8EAED" else "#202124")
-        val bodyCol = Color.parseColor(if (isDark) "#BDC1C6" else "#5F6368")
-        val primaryBg = Color.parseColor(if (isDark) "#8AB4F8" else "#1A73E8")
-        val primaryText = Color.parseColor(if (isDark) "#000000" else "#FFFFFF")
-        val secondaryBg = Color.parseColor(if (isDark) "#3C4043" else "#F1F3F4")
-        val secondaryText = Color.parseColor(if (isDark) "#E8EAED" else "#202124")
+        val cardBg = look.card
+        val cardBorder = Tones.mix(look.line, look.soft, 0.4)
+        val titleCol = look.ink
+        val bodyCol = look.soft
+        val primaryBg = look.accent
+        val primaryText = look.onAccent
+        val secondaryBg = look.page
+        val secondaryText = look.ink
 
         noCardsBanner?.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -785,6 +967,13 @@ class DiscoverOverlayService : Service() {
     private fun chooseTab(source: FeedSource) {
         val settingsOpen = webViewController?.inGoogleSettings == true
         if (ThemePreferences.getFeedSource(this) == source && !settingsOpen) {
+            val now = android.os.SystemClock.uptimeMillis()
+            tabTaps = if (now - lastTabTap < 700) tabTaps + 1 else 1
+            lastTabTap = now
+            if (tabTaps == 7) {
+                tabTaps = 0
+                return startGame()
+            }
             webViewController?.webView?.evaluateJavascript("window.scrollTo({top: 0, behavior: '${if (FeedOptions.animate(this)) "smooth" else "auto"}'})", null)
             return
         }
@@ -807,15 +996,22 @@ class DiscoverOverlayService : Service() {
         val bar = tabBar ?: return
         val show = FeedOptions.hasTabs(this) && !ThemePreferences.getFeedSource(this).opensOtherApp
         bar.visibility = if (show) View.VISIBLE else View.GONE
+        // Also there while it is the chosen one, so that the open tab always has its name
+        val mine = FeedOptions.isOn(this, FeedOptions.MY_TAB) || ThemePreferences.getFeedSource(this) == FeedSource.MINE
+        tabMine?.visibility = if (mine) View.VISIBLE else View.GONE
+        val later = FeedOptions.isOn(this, FeedOptions.LATER_TAB) || ThemePreferences.getFeedSource(this) == FeedSource.LATER
+        tabLater?.visibility = if (later) View.VISIBLE else View.GONE
+        orderTabs(bar as android.view.ViewGroup)
         val over = show && tabsHide() && pageHasRoom
         val height = if (show && !over) tabHeight() else 0
         (bar.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
-            if (it.topMargin != barInsets.top) {
-                it.topMargin = barInsets.top
+            if (it.topMargin != barInsets.top + videoRoom) {
+                it.topMargin = barInsets.top + videoRoom
                 bar.layoutParams = it
             }
         }
-        refresh.setPadding(barInsets.left, barInsets.top + height, barInsets.right, barInsets.bottom)
+        refresh.setPadding(barInsets.left, barInsets.top + videoRoom + height, barInsets.right, barInsets.bottom + podcastRoom)
+        podcast?.place()
         refresh.coveredTop = if (over) tabHeight() else 0
         tabBarHider?.height = tabHeight()
         if (tabBarHider?.enabled != over) tabBarHider?.enabled = over
@@ -824,22 +1020,78 @@ class DiscoverOverlayService : Service() {
         styleTabs()
     }
 
+    /** The tabs in the person's own order, before the weather and the quick settings. */
+    private fun orderTabs(bar: android.view.ViewGroup) {
+        val views = FeedOptions.tabOrder(this).mapNotNull {
+            when (it) {
+                FeedSource.DISCOVER -> tabDiscover
+                FeedSource.NEWS -> tabNews
+                FeedSource.MINE -> tabMine
+                else -> tabLater
+            }
+        }
+        if (views.withIndex().all { (i, view) -> bar.getChildAt(i) === view }) return
+        views.forEach { bar.removeView(it) }
+        views.forEachIndexed { i, view -> bar.addView(view, i) }
+    }
+
+    /** Snow or rain, as it is in the town or as the person chose. */
+    private fun showFall() {
+        val view = fall ?: return
+        val how = FeedOptions.get(this, FeedOptions.FALL)
+        val now = when {
+            how == 3 || !FeedOptions.animate(this) -> null
+            how == 0 -> webViewController?.falling()
+            else -> (how == 1) to 1
+        }
+        view.show(now?.let { if (it.first) FallView.Kind.SNOW else FallView.Kind.RAIN }, now?.second ?: 0, Looks.current(this))
+        view.awake = rootView?.visibility == View.VISIBLE
+    }
+
+    private fun fallNote(): String {
+        val town = webViewController?.townName().orEmpty()
+        return when {
+            town.isEmpty() -> getString(R.string.fall_no_town)
+            !FeedOptions.animate(this) -> getString(R.string.fall_still)
+            webViewController?.falling() == null -> getString(R.string.fall_nothing, town)
+            else -> ""
+        }
+    }
+
+    /** The weather for the chosen town, at the end of the bar on every tab. */
+    private fun showWeather() {
+        showFall()
+        val view = tabWeather ?: return
+        val now = if (FeedOptions.isOn(this, FeedOptions.WEATHER)) webViewController?.weatherGlance() else null
+        view.visibility = if (now == null) View.GONE else View.VISIBLE
+        view.text = now?.first.orEmpty()
+        view.contentDescription = now?.let { getString(R.string.weather_in, it.second, it.first) }
+    }
+
     private fun styleTabs() {
-        val dark = ThemePreferences.isDarkResolved(this)
+        val look = Looks.current(this)
+        val mark = FeedOptions.get(this, FeedOptions.TAB_MARK)
+        val face = Typeface.create(Looks.font(this).ifEmpty { "sans-serif" }, Typeface.BOLD)
         val source = ThemePreferences.getFeedSource(this)
         val density = resources.displayMetrics.density
-        tabBar?.setBackgroundColor(Color.parseColor(if (dark) "#000000" else "#FFFFFF"))
-        listOf(tabDiscover to FeedSource.DISCOVER, tabNews to FeedSource.NEWS).forEach { (tab, of) ->
+        tabBar?.setBackgroundColor(look.page)
+        tabWeather?.setTextColor(look.ink)
+        btnQuick?.imageTintList = ColorStateList.valueOf(look.soft)
+        showWeather()
+        listOf(tabDiscover to FeedSource.DISCOVER, tabNews to FeedSource.NEWS, tabMine to FeedSource.MINE, tabLater to FeedSource.LATER).forEach { (tab, of) ->
             val chosen = source == of
             tab?.isSelected = chosen
-            tab?.setTextColor(
-                Color.parseColor(if (chosen) (if (dark) "#8AB4F8" else "#1A73E8") else (if (dark) "#9AA0A6" else "#5F6368"))
-            )
-            // A short line under the chosen tab
-            tab?.background = if (!chosen) null else LayerDrawable(
+            tab?.typeface = face
+            tab?.setTextColor(if (!chosen) look.soft else if (mark == 1) look.onAccent else look.accent)
+            tab?.background = if (!chosen || mark == 2) null else if (mark == 1) InsetDrawable(
+                GradientDrawable().apply {
+                    cornerRadius = 999f * density
+                    setColor(look.accent)
+                }, (6 * density).roundToInt()
+            ) else LayerDrawable( // a short line under the chosen tab
                 arrayOf(GradientDrawable().apply {
                     cornerRadius = 2f * density
-                    setColor(Color.parseColor(if (dark) "#8AB4F8" else "#1A73E8"))
+                    setColor(look.accent)
                 })
             ).apply {
                 setLayerGravity(0, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -848,7 +1100,59 @@ class DiscoverOverlayService : Service() {
         }
     }
 
-    private fun reloadFeed(reason: String = "opened") {
+    /** One line at the bottom when GitHub has a newer version. It only opens that version's page. */
+    private fun showUpdateNotice() {
+        val root = rootView ?: return
+        updateNotice?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        updateNotice = null
+        val new = Updates.toShow(this) ?: return
+        val look = Looks.current(this)
+        val density = resources.displayMetrics.density
+        fun px(dp: Int) = (dp * density).roundToInt()
+        fun words(id: Int, text: String, color: Int, press: (() -> Unit)?) = TextView(root.context).apply {
+            this.id = id
+            this.text = text
+            textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(color)
+            if (press != null) {
+                typeface = Typeface.create(typeface, Typeface.BOLD)
+                setPadding(px(12), 0, px(12), 0)
+                minHeight = px(48)
+                isFocusable = true
+                setOnClickListener { press() }
+            }
+        }
+        fun done() {
+            Updates.pass(this, new.version)
+            showUpdateNotice()
+        }
+        val bar = android.widget.LinearLayout(root.context).apply {
+            id = R.id.update_notice
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(4), px(4), px(4))
+            elevation = 6 * density
+            isClickable = true
+            background = GradientDrawable().apply {
+                cornerRadius = 14 * density
+                setColor(look.card)
+                setStroke(px(1).coerceAtLeast(1), Tones.mix(look.line, look.soft, 0.4))
+            }
+            addView(words(View.NO_ID, getString(R.string.update_out, new.version, BuildConfig.VERSION_CODE), look.ink, null), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(words(R.id.update_pass, getString(R.string.update_not_now), look.soft) { done() })
+            addView(words(R.id.update_open, getString(R.string.update_see), look.accent) {
+                webViewController?.openStoryPage(android.net.Uri.parse(new.page))
+                done()
+            })
+        }
+        root.addView(bar, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            setMargins(barInsets.left + px(12), 0, barInsets.right + px(12), barInsets.bottom + podcastRoom + px(16))
+        })
+        updateNotice = bar
+    }
+
+    private fun reloadFeed(reason: String = "opened", byHand: Boolean = false) {
+        refreshWhenShown = false
         webViewController?.loadReason = reason
         tabBarHider?.reset()
         placeTabs()
@@ -857,7 +1161,7 @@ class DiscoverOverlayService : Service() {
         lastObservedCardCount = -1
         mainHandler.removeCallbacks(showNoCardsBannerRunnable)
         noCardsBanner?.visibility = View.GONE
-        webViewController?.loadFeed()
+        webViewController?.loadFeed(byHand)
     }
 
     private fun syncThemeIfChanged(forceReload: Boolean) {
@@ -865,42 +1169,54 @@ class DiscoverOverlayService : Service() {
         val desiredSource = ThemePreferences.getFeedSource(this)
         val themeChanged = lastAppliedDark != null && lastAppliedDark != desiredDark
         val sourceChanged = lastAppliedFeedSource != null && lastAppliedFeedSource != desiredSource
-        val webChanged = webViewController != null &&
-            lastAppliedWebChanges != ThemePreferences.getWebChanges(this)
+        // The phone's own colors change with its wallpaper, without anything changed in this app
+        val webChanged = webViewController != null && (lastAppliedWebChanges != ThemePreferences.getWebChanges(this) ||
+            lastAppliedLook != null && lastAppliedLook != Looks.current(this).key)
         val hidden = currentProgress < 0.001f
         val emptyAndOld = hidden && desiredSource == FeedSource.DISCOVER && lastObservedCardCount == 0 &&
-            SystemClock.elapsedRealtime() - lastFeedLoadMs > EMPTY_FEED_RETRY_MS
+            SystemClock.elapsedRealtime() - lastFeedLoadMs > EMPTY_FEED_RETRY_MS &&
+            com.custom.glassdiscover.web.MoreStories.pace(this).resting(com.custom.glassdiscover.web.Now.ms()) == 0L
         lastAppliedFeedSource = desiredSource
         swipe.length = FeedOptions.get(this, FeedOptions.SWIPE)
         val refreshAfter = FeedOptions.refreshAfterMs(this)
         val stale = hidden && refreshAfter > 0 && !desiredSource.opensOtherApp &&
             SystemClock.elapsedRealtime() - lastFeedLoadMs > refreshAfter
-        applyOverlayThemeColors(desiredDark)
-        if (sourceChanged || webChanged || emptyAndOld || stale) {
+        applyOverlayThemeColors()
+        if (stale && !themeChanged && !sourceChanged && !webChanged && desiredSource == FeedSource.DISCOVER && lastObservedCardCount > 1) {
+            // Its stories stay. New ones go on top once the feed is on the screen, where a page can load
+            refreshWhenShown = true
+            lastFeedLoadMs = SystemClock.elapsedRealtime()
+        } else if (!(themeChanged && forceReload && isWindowAttached) && (sourceChanged || webChanged || emptyAndOld || stale)) {
             if (sourceChanged || webChanged) noCardsDismissed = false
             reloadFeed(if (stale) "new stories by themselves" else if (emptyAndOld) "was empty" else "option changed")
         } else if (themeChanged && forceReload) {
             // Recreate the overlay WebView with a fresh UI_MODE_NIGHT_* context so
             // prefers-color-scheme matches System / Light / Dark on Google News natively.
-            val wasAttached = isWindowAttached
-            val savedLp = overlayLayoutParams
-            val savedScrollCallback = onScrollCallback
-            val savedStatusCallback = onStatusCallback
-            if (wasAttached) {
-                detachOverlayWindow(destroyWebView = true)
-                val newView = inflateOverlayView().also { rootView = it }
-                val params = savedLp ?: buildWindowLayoutParams(null)
-                if (tryAddView(newView, params, null) == null) {
-                    overlayLayoutParams = params
-                    isWindowAttached = true
-                    onScrollCallback = savedScrollCallback
-                    onStatusCallback = savedStatusCallback
-                    applyScrollProgress(currentProgress, notifyLauncher = false)
-                    newView.visibility = if (currentProgress > 0.001f) View.VISIBLE else View.INVISIBLE
-                }
-            }
+            rebuildOverlay(closed = false)
         } else {
             webViewController?.injectGlassTheme()
+        }
+    }
+
+    /** A new view and a new web view in the same window place. [closed]: the feed slides away with it. */
+    private fun rebuildOverlay(closed: Boolean) {
+        if (!isWindowAttached) return
+        if (closed) closeImmediately()
+        val savedLp = overlayLayoutParams
+        val savedScrollCallback = onScrollCallback
+        val savedStatusCallback = onStatusCallback
+        val place = webViewController?.placeNow() ?: 0
+        detachOverlayWindow(destroyWebView = true)
+        val newView = inflateOverlayView(place).also { rootView = it }
+        val params = savedLp ?: buildWindowLayoutParams(null)
+        if (tryAddView(newView, params, null) == null) {
+            overlayLayoutParams = params
+            isWindowAttached = true
+            onScrollCallback = savedScrollCallback
+            onStatusCallback = savedStatusCallback
+            applyScrollProgress(currentProgress, notifyLauncher = false)
+            newView.visibility = if (currentProgress > 0.001f) View.VISIBLE else View.INVISIBLE
+            webViewController?.shown(currentProgress > 0.001f)
         }
     }
 
@@ -990,11 +1306,34 @@ class DiscoverOverlayService : Service() {
         val target = if (visible) View.VISIBLE else View.INVISIBLE
         if (rootView?.visibility != target) {
             rootView?.visibility = target
-            if (visible) tabBarHider?.show(atOnce = true)
+            mainHandler.removeCallbacks(goToFirstTab)
+            if (!visible) {
+                quick?.close(atOnce = true)
+                mainHandler.postDelayed(goToFirstTab, FIRST_TAB_MS)
+            }
+            if (visible) tabBarHider?.show(atOnce = true) else com.custom.glassdiscover.theme.Backup.keepUp(this)
+            if (visible) webViewController?.lookForNews()
+            if (visible) {
+                showUpdateNotice()
+                Updates.check(this) { mainHandler.post { showUpdateNotice() } }
+            }
+            webViewController?.shown(visible)
+            fall?.awake = visible
+            if (visible) openedAt = android.os.SystemClock.elapsedRealtime()
+            else {
+                game?.pause()
+                if (openedAt > 0) webViewController?.feedWasOpen(android.os.SystemClock.elapsedRealtime() - openedAt)
+                openedAt = 0
+            }
+            shake?.awake = visible
+            if (visible && refreshWhenShown) {
+                refreshWhenShown = false
+                webViewController?.refreshStories(byHand = false)
+            }
         }
         // Swiping away Google's settings counts as leaving them
         if (!visible) swipeRefreshLayout?.rest()
-        if (!visible && webViewController?.inGoogleSettings == true) reloadFeed()
+        if (!visible && webViewController?.inGoogleSettings == true) reloadFeed(byHand = true)
     }
 
     private fun setOverlayInteractive(interactive: Boolean) {
@@ -1017,7 +1356,7 @@ class DiscoverOverlayService : Service() {
             windowManager.updateViewLayout(view, params)
             isInteractive = interactive
             if (interactive) {
-                applyOverlayThemeColors(ThemePreferences.isDarkResolved(this))
+                applyOverlayThemeColors()
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed updating overlay interactivity", e)
@@ -1041,6 +1380,7 @@ class DiscoverOverlayService : Service() {
         overlayLayoutParams = null
 
         if (destroyWebView) {
+            closeGame()
             webViewController?.destroy()
             webViewController = null
             rootView = null
@@ -1050,6 +1390,17 @@ class DiscoverOverlayService : Service() {
             tabBarHider = null
             tabDiscover = null
             tabNews = null
+            tabMine = null
+            tabWeather = null
+            btnQuick = null
+            podcast?.stop()
+            podcast = null
+            fall?.awake = false
+            shake?.awake = false
+            shake = null
+            fall = null
+            quick = null
+            mainHandler.removeCallbacks(goToFirstTab)
             loadingVeil = null
             loadingSpinner = null
             swipeRefreshLayout = null
@@ -1092,6 +1443,7 @@ class DiscoverOverlayService : Service() {
         private const val ACTIVITY_STATE_RESUMED = 1 shl 1
         private const val FLING_CLOSE_VELOCITY = 600f
         private const val ANIMATION_MAX_DURATION_MS = 170
+        private const val FIRST_TAB_MS = 600L
         private const val TAB_HEIGHT_DP = 44
         private const val COVER_TIMEOUT_MS = 2_500L
         private const val EMPTY_FEED_RETRY_MS = 60_000L

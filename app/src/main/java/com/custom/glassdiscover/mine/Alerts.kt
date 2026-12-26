@@ -1,0 +1,153 @@
+package com.custom.glassdiscover.mine
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import com.custom.glassdiscover.R
+import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
+import com.custom.glassdiscover.listen.Podcast
+import com.custom.glassdiscover.listen.PodcastService
+import com.custom.glassdiscover.theme.FeedOptions
+import com.custom.glassdiscover.theme.ThemePreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Notices about new videos and episodes, only for the channels and shows that the person turned them on for. The phone
+ * looks every few hours, when Android finds it a good moment. With none turned on, nothing ever runs.
+ */
+object Alerts {
+    private const val KEY = "alerts"
+    private const val WAITING = "alert_waiting"
+    private const val CHANNEL = "new_videos"
+    private const val JOB = 22
+    private const val MOST_KNOWN = 80
+    private const val RECENT_MS = 4 * 86_400_000L
+    private val LOCK = Any()
+
+    fun allowed(context: Context): Boolean =
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            context.getSystemService(NotificationManager::class.java)!!.areNotificationsEnabled()
+
+    private fun read(context: Context): JSONObject =
+        runCatching { JSONObject(ThemePreferences.prefs(context).getString(KEY, null).orEmpty()) }.getOrDefault(JSONObject())
+
+    private fun write(context: Context, all: JSONObject) = ThemePreferences.prefs(context).edit().putString(KEY, all.toString()).commit()
+
+    fun on(context: Context): Set<String> = synchronized(LOCK) { read(context).keys().asSequence().toSet() }
+
+    /** The site whose alerts wait for the person's answer about notifications. */
+    fun waitFor(context: Context, id: String) = ThemePreferences.prefs(context).edit().putString(WAITING, id).apply()
+    fun waiting(context: Context): String? = ThemePreferences.prefs(context).getString(WAITING, null)
+    fun doneWaiting(context: Context) = ThemePreferences.prefs(context).edit().remove(WAITING).apply()
+
+    /** Everything that is here now counts as known, so the first notice is about something new. */
+    fun set(context: Context, id: String, on: Boolean) {
+        synchronized(LOCK) {
+            val all = read(context)
+            if (on) all.put(id, JSONArray(links(MySites(context), id))) else all.remove(id)
+            write(context, all)
+        }
+        schedule(context)
+    }
+
+    private fun links(sites: MySites, id: String): List<String> = sites.of(id).map { it.optString("u") }.take(MOST_KNOWN)
+
+    /** My feed was on the screen with all of this, so none of it is news any more. */
+    fun seen(context: Context, sites: MySites) = synchronized(LOCK) {
+        val all = read(context)
+        if (all.length() == 0) return@synchronized
+        val here = sites.list().mapTo(HashSet()) { it.id }
+        val now = JSONObject()
+        all.keys().forEach { id -> if (id in here) now.put(id, JSONArray((links(sites, id) + strings(all.optJSONArray(id))).distinct().take(MOST_KNOWN * 2))) }
+        write(context, now)
+        if (now.length() == 0) schedule(context)
+    }
+
+    private fun strings(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+
+    // ---- looking -----------------------------------------------------------------------------
+
+    private val HOURS = longArrayOf(1, 3, 6, 12)
+
+    /** Asks Android for a look every few hours, or for none at all. Android loses this at a restart, and the feed asks again. */
+    fun schedule(context: Context) {
+        val app = context.applicationContext ?: context
+        val jobs = app.getSystemService(JobScheduler::class.java) ?: return
+        if (on(app).isEmpty() || !allowed(app)) return jobs.cancel(JOB)
+        val every = HOURS[FeedOptions.get(app, FeedOptions.ALERTS)] * 3_600_000L
+        if (jobs.getPendingJob(JOB)?.intervalMillis == every) return
+        jobs.schedule(JobInfo.Builder(JOB, ComponentName(app, Look::class.java)).setPeriodic(every).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+    }
+
+    class Look : JobService() {
+        @Volatile private var stopped = false
+
+        override fun onStartJob(params: JobParameters): Boolean {
+            Thread {
+                runCatching { look(applicationContext) { stopped } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
+                jobFinished(params, false)
+            }.start()
+            return true
+        }
+
+        override fun onStopJob(params: JobParameters): Boolean {
+            stopped = true
+            return false
+        }
+    }
+
+    /** One request for each channel, one after the other. */
+    fun look(context: Context, stop: () -> Boolean = { false }) {
+        val sites = MySites(context)
+        val on = on(context)
+        val now = System.currentTimeMillis()
+        var failed = 0
+        var told = 0
+        sites.list().filter { it.id in on }.forEach { site ->
+            if (stop()) return@forEach
+            if (!sites.refresh(site, force = false)) { failed++; return@forEach }
+            val new = synchronized(LOCK) {
+                val all = read(context)
+                val known = strings(all.optJSONArray(site.id) ?: return@forEach)
+                val stories = sites.of(site.id)
+                val fresh = stories.filter { it.optString("u") !in known }
+                if (fresh.isNotEmpty()) write(context, all.put(site.id, JSONArray((stories.map { it.optString("u") } + known).distinct().take(MOST_KNOWN * 2))))
+                fresh.filter { it.optLong("d") > now - RECENT_MS }
+            }
+            if (new.isNotEmpty()) { tell(context, site, new); told += new.size }
+        }
+        OverlayDiagnostics.recordAlerts(context, "looked at ${on.size}, new=$told, no answer=$failed, ${java.time.Instant.ofEpochMilli(now)}")
+    }
+
+    private fun tell(context: Context, site: MySites.Site, new: List<JSONObject>) {
+        if (!allowed(context)) return
+        val manager = context.getSystemService(NotificationManager::class.java)!!
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.alerts_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        val first = new.first()
+        val sound = MySites.episode(first, site.title)
+        val press = if (sound != null) PodcastService.press(context, PodcastService.PLAY, sound.json())
+        else {
+            val link = Uri.parse(first.optString("u"))
+            if (link.scheme != "https" && link.scheme != "http") return
+            // Android picks the app for it, like for any other link
+            PendingIntent.getActivity(context, site.id.hashCode(), Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        val more = if (new.size > 1) context.resources.getQuantityString(R.plurals.alerts_more, new.size - 1, new.size - 1) else ""
+        manager.notify(site.id, 1, Notification.Builder(context, CHANNEL).setSmallIcon(if (sound != null) R.drawable.ic_podcast else R.drawable.ic_play)
+            .setContentTitle(site.title).setContentText(first.optString("t") + more).setStyle(Notification.BigTextStyle().bigText(first.optString("t") + more))
+            .setWhen(first.optLong("d")).setShowWhen(true).setAutoCancel(true).setContentIntent(press).build())
+    }
+}

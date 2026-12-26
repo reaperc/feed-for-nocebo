@@ -4,10 +4,9 @@
   const ensureDiscoverStyle = () => {
     const desired = getDesiredTheme();
     const isDark = desired === 'dark';
-    const bg = isDark ? '#000000' : '#FFFFFF';
-    const btnBg = isDark ? '#141414' : '#F1F3F4';
-    const btnBorder = isDark ? '#5F6368' : '#DADCE0';
-    const btnText = isDark ? '#E8EAED' : '#202124';
+    const look = window.__feedShared.colors(isDark);
+    const bg = look.page, btnBg = look.card, btnText = look.ink;
+    const btnBorder = window.__feedLook ? look.line : isDark ? '#5F6368' : '#DADCE0';
 
     let style = document.getElementById('glass-discover-style');
     if (!style) {
@@ -15,8 +14,9 @@
       style.id = 'glass-discover-style';
       document.head.appendChild(style);
     }
-    if (style.dataset.theme === desired) return;
-    style.dataset.theme = desired;
+    const drawn = desired + (look.key || '');
+    if (style.dataset.theme === drawn) return;
+    style.dataset.theme = drawn;
     style.textContent = `
       :root {
         color-scheme: ${desired} !important;
@@ -111,6 +111,7 @@
   const signalReady = () => {
     if (window.__glassReadySent) return;
     window.__glassReadySent = true;
+    if (window.__feedMore) window.__feedMore.check();
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         console.log('[GlassDiscover] READY');
@@ -371,7 +372,7 @@
 
     if (firstCard && feedList) {
       visibleCount = Array.from(feedList.children).filter(c =>
-        c.id !== 'glass-discover-refresh' &&
+        c.id !== 'glass-discover-refresh' && !c.classList.contains('feed-tool') &&
         window.getComputedStyle(c).display !== 'none' &&
         c.getBoundingClientRect().height > 80
       ).length + feedList.querySelectorAll('[data-feed-hidden]').length;
@@ -392,20 +393,19 @@
       // Hide promo pills/spacers strictly before firstCard inside feedList
       let prevSibling = firstCard.previousElementSibling;
       while (prevSibling) {
-        prevSibling.style.setProperty('display', 'none', 'important');
+        if (!prevSibling.matches('.feed-tool, [data-feed-added]')) prevSibling.style.setProperty('display', 'none', 'important');
         prevSibling = prevSibling.previousElementSibling;
       }
 
       // Hide Google logo, search bar, and top tabs strictly above the first card
       const cutoffY = firstCard.getBoundingClientRect().top + window.scrollY - 4;
-      document.querySelectorAll('body *').forEach(el => {
-        if (el.tagName === 'STYLE' || el.tagName === 'SCRIPT' || el.tagName === 'LINK') return;
-        if (el.contains(firstCard) || el.contains(feedList) || el.closest('[data-tweed-card]') || el.closest('g-bottom-sheet')) return;
+      // All places are read before anything goes: hiding the top moves the stories up, past the line
+      Array.from(document.querySelectorAll('body *')).filter(el => {
+        if (el.tagName === 'STYLE' || el.tagName === 'SCRIPT' || el.tagName === 'LINK') return false;
+        if (el.contains(firstCard) || el.contains(feedList) || feedList.contains(el) || el.closest('[data-tweed-card], .feed-tool, [data-feed-added], g-bottom-sheet')) return false;
         const r = el.getBoundingClientRect();
-        if (r.height > 0 && (r.bottom + window.scrollY) <= cutoffY) {
-          el.style.setProperty('display', 'none', 'important');
-        }
-      });
+        return r.height > 0 && r.bottom + window.scrollY <= cutoffY;
+      }).forEach(el => el.style.setProperty('display', 'none', 'important'));
 
       }
 

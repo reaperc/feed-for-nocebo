@@ -1,20 +1,27 @@
 // Adds more Discover stories below the ones already there, without moving the reader.
 (() => {
-  if (window.__feedMore) return;
+  if (window.__feedMore) { window.__feedMore.restyle(); return; }
   const S = window.__feedShared;
   const opts = () => window.__feedOptions || {};
   const list = () => window.__feedList;
-  const TRIES = 3;     // Google repeats stories, so one new page may bring nothing new
+  const SHORT = 20000; // a wait for the next turn, not a sign that Google has nothing
   const ENOUGH = 3;
+  const REST = [120000, 300000, 600000]; // after Google had nothing new, or gave no answer
+  // Screens of stories to keep below the reader: the least, the most, and more for each screen a
+  // second that the reader has scrolled lately
+  const AHEAD = { auto: [5, 14, 2], less: [3, 6, 1], most: [10, 20, 3], metered: [3, 8, 1] };
   let fresh = [], tapped = 0;
-  let busy = false, byHand = false, tries = 0, gained = 0, endedAt = 0, text = 'Load More Stories', nothing = false;
+  let busy = false, byHand = false, tries = 0, gained = 0, text = 'Load More Stories', nothing = false, dry = 0, restUntil = 0, turnAt = 0;
+  let asked = false, began = 0, spent = 0, total = 0, kept = 0, filled = 0, caught = 0, stuck = false, speed = 0, speedAt = 0;
 
   const animate = () => opts().animate !== false;
+
+  let C = S.colors(!!window.__feedBlack);
 
   // Everything moves by transform and opacity only, so no motion can shift the page
   const style = document.createElement('style');
   style.id = 'feed-motion-style';
-  style.textContent = `
+  const restyle = () => { C = S.colors(!!window.__feedBlack); style.textContent = `
     @keyframes feed-turn { to { transform: rotate(360deg) } }
     @keyframes feed-breathe { 50% { opacity: .55 } }
     @keyframes feed-word { from { opacity: 0; transform: translateY(6px) } }
@@ -27,7 +34,26 @@
     .feed-motion #glass-discover-refresh span.feed-new { animation: feed-word .22s ease-out }
     .feed-motion .feed-rise { animation: feed-rise .42s cubic-bezier(.2,.9,.25,1.12) both }
     .feed-motion #feed-undo { animation: feed-rise .26s ease-out }
+    .feed-wait { padding: 0 0 22px; pointer-events: none }
+    .feed-wait i { display: block; background: ${C.card}; border-radius: 6px; margin: 12px 16px 0; height: 16px }
+    .feed-wait i:first-child { margin: 0; height: 52vw; border-radius: ${C.corners < 0 ? 0 : C.corners}px }
+    .feed-wait i:nth-child(3) { width: 60% } .feed-wait i:last-child { width: 32%; height: 11px }
+    .feed-motion .feed-wait { animation: feed-breathe 1.6s ease-in-out infinite }
+    .feed-fill { position: relative; padding: 0 0 12px; font-family: ${C.font || 'Roboto, system-ui, sans-serif'}; color: ${C.ink} }
+    .feed-fill a { display: block; color: inherit; text-decoration: none }
+    .feed-fill .feed-fill-pic { height: 52vw; background: ${C.card}; overflow: hidden }
+    .feed-fill .feed-fill-pic img { display: block; width: 100%; height: 100%; object-fit: cover }
+    .feed-fill h3 { margin: 0; padding: 12px 16px 0; font-size: 18px; line-height: 1.35; font-weight: 500 }
+    .feed-fill .feed-fill-by { display: flex; gap: 6px; align-items: center; height: 34px; padding: 6px 108px 0 16px; font-size: 13px; color: ${C.soft}; white-space: nowrap; overflow: hidden }
+    .feed-from { color: ${C.accent}; font-weight: 600 }
+    #feed-kept-note { display: flex; align-items: center; gap: 12px; margin: 12px 16px 16px; padding: 12px 8px 12px 16px; border-radius: 14px; background: ${C.card}; color: ${C.ink}; font: 14px/1.4 ${C.font || 'Roboto, system-ui, sans-serif'} }
+    #feed-kept-note span { flex: 1 }
+    #feed-kept-note button, #feed-news button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: ${C.accent}; font: inherit; font-weight: 600 }
+    #feed-news { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 9999; display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 2px 8px 2px 16px; border-radius: 12px; border: 1px solid ${C.soft}; background: ${C.card}; color: ${C.ink}; font: 14px/1.4 Roboto, system-ui, sans-serif }
+    .feed-motion #feed-news { animation: feed-rise .26s ease-out }
   `;
+  };
+  restyle();
   document.head.appendChild(style);
 
   const label = (t) => {
@@ -70,7 +96,8 @@
   const seen = window.IntersectionObserver && new IntersectionObserver(entries => {
     entries.filter(e => e.isIntersecting).forEach((e, i) => {
       seen.unobserve(e.target);
-      if (e.boundingClientRect.top > window.innerHeight * 0.6) rising(e.target, i);
+      // Not when the reader rushes by: a story that is still fading in then looks like an empty place
+      if (quickness() < 0.7 && e.boundingClientRect.top > window.innerHeight * 0.6) rising(e.target, i);
     });
   });
   const rise = (nodes) => {
@@ -94,10 +121,13 @@
       !stories().some(s => s.contains(el)) && !!(last.compareDocumentPosition(el) & 4) && el.getBoundingClientRect().height > 0) || null;
   };
 
-  const ask = () => {
+  // The page's own styles, and those that came with added stories, by their numbers
+  const texts = {}, scopes = {};
+  const own = () => Array.from(document.querySelectorAll('style')).map(s => S.styleKey(s.textContent || ''));
+  const ask = (more) => {
     tries++;
-    const known = Array.from(document.querySelectorAll('style')).map(s => S.styleKey(s.textContent || ''));
-    window.GlassBridge.loadMore(JSON.stringify(known));
+    window.GlassBridge.loadMore(JSON.stringify({ styles: own().concat(Object.keys(texts).map(Number)), first: !asked, ...more }));
+    asked = true;
   };
 
   const show = () => {
@@ -107,31 +137,44 @@
     requestAnimationFrame(() => reveal(nodes));
   };
 
-  const finish = (failed) => {
+  const finish = (failed, wait) => {
     const tap = byHand;
     busy = false;
+    spent += Date.now() - began;
+    total += gained;
     show();
-    endedAt = Date.now();
-    nothing = !failed && gained === 0;
-    if (gained > 0) label('Load More Stories');
-    else if (nothing) label('No new stories right now');
+    nothing = !failed && !wait && gained === 0;
+    // Not this app's turn yet is no answer from Google, so nothing changes but the time of the next one
+    const turn = wait && wait <= SHORT && !failed;
+    turnAt = turn ? Date.now() + wait : 0;
+    if (!turn) {
+      dry = gained > 0 ? 0 : dry + 1;
+      restUntil = gained > 0 ? 0 : Date.now() + (wait || REST[Math.min(dry, REST.length) - 1]);
+    }
+    if (gained > 0 || (turn && !tap)) label('Load More Stories');
+    else if (turn) label('More in a moment');
+    else if (nothing || (wait && !failed)) label('No new stories right now');
     else label(tap ? 'Could not load more. Tap to try again' : 'Load More Stories');
-    console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : gained ? 'ok' : 'nothing new'}`);
+    console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : turn ? 'its turn comes' : wait ? 'resting' : gained ? 'ok' : 'nothing new'} reserve=${Math.max(0, left()).toFixed(1)} rate=${(total / Math.max(1, spent / 1000)).toFixed(1)} speed=${speed.toFixed(1)} kept=${kept} filled=${filled} caught=${caught}`);
+    later(gained > 0 ? 60 : Math.max(60, restUntil - Date.now(), turnAt - Date.now()));
+    places();
+    if (restUntil) fillUp();
+    if (wants) { const w = wants; wants = null; refresh(w.byHand); }
   };
 
   const start = (auto) => {
     if (!auto && stories().length) tapped = S.scrollerOf(stories()[0]).scrollTop;
     if (busy) { if (!auto) byHand = true; return; }
     if (!window.GlassBridge || !window.GlassBridge.loadMore || !stories().length) return;
-    busy = true; byHand = !auto; tries = 0; gained = 0; fresh = [];
+    busy = true; byHand = !auto; began = Date.now(); tries = 0; gained = 0; fresh = [];
     label('Loading more stories…');
     const own = ownButton();
-    if (!own) { ask(); return; }
+    if (!own) { ask({ byHand }); return; }
     const before = stories().length;
     own.click();
     setTimeout(() => {
       const more = stories().length - before;
-      if (more > 0) { gained = more; fresh = stories().slice(before); finish(false); } else ask();
+      if (more > 0) { gained = more; fresh = stories().slice(before); finish(false); } else ask({ byHand });
     }, 3000);
   };
 
@@ -145,28 +188,39 @@
     return document.importNode(holder.content, true).firstElementChild;
   };
 
-  const add = (batch) => {
-    const here = stories();
-    const last = here[here.length - 1];
-    if (!last) return 0;
-    const keys = new Set(here.map(s => S.linkIn(s)).filter(Boolean).map(l => S.storyKey(l.url.href)));
+  // Right after the last story, in the same box as it
+  const putLast = (parts) => {
+    const here = stories(), last = here[here.length - 1], end = endMark();
+    if (last.parentElement === list() && end && end.parentElement === list()) list().insertBefore(parts, end);
+    else last.after(parts);
+  };
+
+  // Styles that this page doesn't have go with the stories that need them, and reach only those.
+  // Stories with the same styles share them.
+  const scopeFor = (ids, mine) => {
+    const need = (ids || []).filter(id => !mine.has(id) && texts[id]);
+    if (!need.length) return '';
+    const key = need.join();
+    if (!scopes[key]) {
+      scopes[key] = 'b' + Object.keys(scopes).length;
+      const el = document.createElement('style');
+      el.className = 'feed-more-style';
+      // On our own page there is nothing else that they could change
+      el.textContent = kept0 ? need.filter(id => !scopes['t' + id] && (scopes['t' + id] = 1)).map(id => texts[id]).join('\n') : `[data-feed-added="${scopes[key]}"]{\n${need.map(id => texts[id]).join('\n')}\n}`;
+      document.head.appendChild(el);
+    }
+    return scopes[key];
+  };
+
+  // The stories of a batch that aren't on the page yet, ready to be put in
+  const make = (batch) => {
+    const keys = new Set(stories().map(s => S.linkIn(s)).filter(Boolean).map(l => S.storyKey(l.url.href)));
     const unseen = batch.stories.filter(s => {
       const k = S.storyKey(s.url);
       return !keys.has(k) && keys.add(k);
     });
-    if (!unseen.length) return 0;
-    const styles = (batch.styles || []).join('\n');
-    let boxed = false;
-    if (styles) {
-      // The new page came with other styles. Keep them to the new stories only.
-      const el = document.createElement('style');
-      el.className = 'feed-more-style';
-      const mark = 'b' + document.querySelectorAll('.feed-more-style').length;
-      el.textContent = `[data-feed-added="${mark}"]{\n${styles}\n}`;
-      document.head.appendChild(el);
-      boxed = mark;
-    }
-    const parts = document.createDocumentFragment();
+    Object.assign(texts, batch.styles || {});
+    const parts = document.createDocumentFragment(), mine = new Set(own());
     unseen.forEach(s => {
       let node = toNode(s.html);
       if (!node) return;
@@ -174,9 +228,9 @@
       // Google's three-dot menu can't work on a copy, so it goes
       if (L && L.menu) node.querySelectorAll(L.menu).forEach(m => m.remove());
       node.querySelectorAll('[aria-haspopup]').forEach(m => { if (!S.clean(m.textContent) || m.textContent.length < 3) m.remove(); });
-      const box = document.createElement('div');
-      if (boxed) { box.appendChild(node); node = box; }
-      node.setAttribute('data-feed-added', boxed || '');
+      const scope = scopeFor(s.s, mine);
+      if (scope) { const box = document.createElement('div'); box.appendChild(node); node = box; }
+      node.setAttribute('data-feed-added', scope);
       node.__feedAdded = true;
       node.addEventListener('click', e => {
         if (e.defaultPrevented || e.target.closest('a[href], button')) return;
@@ -185,39 +239,265 @@
       parts.appendChild(node);
       gained++;
     });
-    const nodes = Array.from(parts.childNodes);
+    return parts;
+  };
+
+  const add = (batch) => {
+    if (!stories().length) return 0;
+    const parts = make(batch), nodes = Array.from(parts.childNodes);
+    if (!nodes.length) return 0;
     fresh = fresh.concat(nodes);
-    const pill = document.getElementById('glass-discover-refresh');
-    // Right after the last story, in the same box as it
-    if (last.parentElement === list() && pill) list().insertBefore(parts, pill);
-    else last.after(parts);
+    putLast(parts);
     rise(nodes);
     return nodes.length;
   };
 
-  // The app's answer: a batch, or null when the hidden page brought nothing usable
-  const receive = (batch) => {
-    if (!busy) return;
-    if (!batch) { finish(gained === 0); return; }
-    add(batch);
-    show();
-    if (gained < ENOUGH && tries < TRIES) ask(); else finish(false);
+  // ---- new stories on top, without loading the page again ------------------------------------
+
+  // The stories that are here stay, whatever comes back. So a refresh can never leave an empty feed.
+  let refreshing = false, wants = null, kept0 = false;
+  const say = (words, again) => {
+    const old = document.getElementById('feed-news');
+    if (old) old.remove();
+    clearTimeout(say.timer);
+    if (!words) return;
+    const bar = document.createElement('div'), text = document.createElement('span');
+    bar.id = 'feed-news';
+    bar.className = 'feed-tool';
+    bar.setAttribute('role', 'status');
+    text.textContent = words;
+    bar.appendChild(text);
+    if (again) bar.appendChild(againButton());
+    document.body.appendChild(bar);
+    say.timer = setTimeout(() => bar.remove(), again ? 9000 : 3500);
+  };
+  const againButton = () => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Try again';
+    b.addEventListener('click', e => { e.stopPropagation(); say(''); window.GlassBridge.tryAgain(); });
+    return b;
+  };
+  const refresh = (byHand) => {
+    if (!stories().length || !window.GlassBridge || !window.GlassBridge.loadMore) return false;
+    if (busy) { wants = { byHand: byHand || !!(wants && wants.byHand) }; return true; }
+    busy = refreshing = true; byHand0 = byHand; began = Date.now(); tries = 0; gained = 0; fresh = [];
+    ask({ refresh: true, byHand: !!byHand });
+    return true;
+  };
+  let byHand0 = false;
+  const refreshed = (batch) => {
+    refreshing = false; busy = false;
+    let n = 0;
+    if (batch && batch.stories) {
+      const first = stories()[0], parts = make(batch), nodes = Array.from(parts.childNodes);
+      n = nodes.length;
+      if (first && n) {
+        const box = S.scrollerOf(first), at = box.scrollTop;
+        first.before(parts);
+        // Someone who has read on stays at their place; at the top, the new ones show
+        if (at > window.innerHeight * 0.5) box.scrollTop = at + nodes.reduce((h, x) => h + x.getBoundingClientRect().height, 0);
+        else rise(nodes);
+        // A feed that is refreshed all day doesn't grow without end
+        if (at < 4) stories().slice(150).forEach(s => { if (s.__feedAdded) s.remove(); });
+      }
+      dry = 0; restUntil = 0;
+      const note = document.getElementById('feed-kept-note');
+      if (note) note.remove();
+      if (n) say(n === 1 ? '1 new story' : n + ' new stories');
+      else if (byHand0) say('Google has nothing newer right now');
+    } else {
+      const wait = batch && batch.wait || 0;
+      if (wait > SHORT) restUntil = Date.now() + wait;
+      const justNow = wait > 0 && wait <= 90000 && !batch.why;
+      if (byHand0) say(justNow ? 'Google was asked just now. Try again in a minute' : batch && batch.why === 'no answer' ? 'Google didn’t answer. Your stories are still here' : 'Google sent no new stories. Yours are still here', !justNow);
+    }
+    total += n;
+    if (window.GlassBridge.refreshed) window.GlassBridge.refreshed(n);
+    label('Load More Stories');
+    places();
+    later(400);
   };
 
-  // Load ahead of the reader, about two screens before the end
-  const check = () => {
-    if (busy || opts().more === false || window.__feedGrows || !moved) return;
-    const wait = nothing ? 300000 : 1500;
-    if (Date.now() - endedAt < wait && endedAt) return;
-    const pill = document.getElementById('glass-discover-refresh');
-    if (pill && pill.getBoundingClientRect().top < window.innerHeight * 3) start(true);
+  // Our own page, for when Google sent none: the stories kept on the phone, in boxes named like Google's
+  const keptPage = (data) => {
+    if (kept0 || !document.body) return;
+    kept0 = true;
+    asked = true; // the app knows what this page has
+    const name = (el, names) => Object.entries(names || {}).forEach(([k, v]) => el.setAttribute(k, v));
+    name(document.documentElement, data.frame.html);
+    name(document.body, data.frame.body);
+    const note = document.createElement('div'), words = document.createElement('span');
+    note.id = 'feed-kept-note';
+    note.className = 'feed-tool';
+    words.textContent = data.note;
+    note.append(words, againButton());
+    document.body.appendChild(note);
+    let box = document.body;
+    const around = data.frame.around && data.frame.around.length ? data.frame.around : [{ t: 'div', a: {} }];
+    around.forEach(a => {
+      const el = document.createElement(/^(div|main|section|span|article|ul|ol|c-wiz|g-section)$/.test(a.t) ? a.t : 'div');
+      name(el, a.a);
+      box.appendChild(el);
+      box = el;
+    });
+    Object.entries(data.frame.font || {}).forEach(([k, v]) => box.style.setProperty(k, v));
+    const plain = document.createElement('style');
+    plain.textContent = 'html, body { display: block !important; position: static !important; height: auto !important; min-height: 100vh; opacity: 1 !important; visibility: visible !important }';
+    window.__feedList = box;
+    box.appendChild(make(data));
+    document.head.appendChild(plain);
+    gained = 0;
+    if (data.wait) restUntil = Date.now() + data.wait;
   };
+
+  // The app's answer: a batch, a time to wait, or null when the hidden page brought nothing usable
+  const receive = (batch) => {
+    if (!busy) return;
+    if (refreshing) { refreshed(batch); return; }
+    if (!batch || (batch.why && gained === 0)) { finish(gained === 0, batch && batch.wait); return; }
+    if (batch.wait) { finish(false, gained ? 0 : batch.wait); return; }
+    const n = add(batch);
+    if (batch.kept) { kept += n; tries--; }
+    show();
+    // What was kept costs Google nothing, so ask on. After an answer from Google, one is enough for now.
+    if (batch.kept && gained < ENOUGH) ask(); else finish(false);
+  };
+
+  // ---- staying ahead of the reader ---------------------------------------------------------
+
+  const waits = () => Array.from(document.querySelectorAll('.feed-wait'));
+  // Where the stories end: at the first empty place, or at the button
+  const endMark = () => document.querySelector('.feed-wait') || document.getElementById('glass-discover-refresh');
+  const left = () => {
+    const end = endMark();
+    return end ? (end.getBoundingClientRect().top - window.innerHeight) / window.innerHeight : 99;
+  };
+  const byItself = () => opts().more !== false && !window.__feedGrows;
+  const quickness = () => Date.now() - lastMove < 300 ? speed : 0;
+  const plan = () => AHEAD[opts().ahead && opts().ahead !== 'auto' ? opts().ahead : opts().metered ? 'metered' : 'auto'] || AHEAD.auto;
+  const wanted = () => {
+    const [least, most, more] = plan();
+    const recent = speed * Math.pow(0.5, (Date.now() - speedAt) / 20000);
+    return Math.min(most, least + recent * more);
+  };
+
+  // Empty places in the shape of stories, so that a reader who is faster than everything still
+  // has something to scroll into. New stories go in front of them, and nothing above moves.
+  const places = () => {
+    const pill = document.getElementById('glass-discover-refresh'), have = waits();
+    const want = byItself() && pill && pill.parentElement === list() && stories().length > 1 && Date.now() >= restUntil;
+    if (want) {
+      for (let n = have.length; n < 6; n++) {
+        const w = document.createElement('div');
+        w.className = 'feed-tool feed-wait';
+        w.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 4; i++) w.appendChild(document.createElement('i'));
+        list().insertBefore(w, pill);
+      }
+    } else if (have.length) {
+      const over = left();
+      const clear = () => { if (Date.now() < restUntil || !byItself()) waits().forEach(w => w.remove()); };
+      // Lead a reader who is looking at the empty places back to the last story first
+      if (over > -0.05) clear();
+      else if (!touching) {
+        S.scrollerOf(have[0]).scrollBy({ top: over * window.innerHeight, behavior: animate() ? 'smooth' : 'auto' });
+        setTimeout(clear, animate() ? 450 : 0);
+      } else setTimeout(places, 300);
+    }
+  };
+
+  // While Google has nothing new: stories from the person's own My feed, marked as such
+  let filling = false;
+  const used = new Set();
+  const fillUp = () => {
+    if (filling || !byItself() || opts().fill === false || (Date.now() >= restUntil && Date.now() >= turnAt) || left() > (Date.now() < restUntil ? 3 : 1) || !window.GlassBridge || !window.GlassBridge.fillStories) return;
+    filling = true;
+    window.GlassBridge.fillStories();
+  };
+  const ageOf = (at) => { const m = Math.max(1, Math.floor((Date.now() - at) / 60000)); return m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
+  const fill = (found) => {
+    filling = false;
+    if (!Array.isArray(found) || !stories().length) return;
+    stories().map(s => S.linkIn(s)).filter(Boolean).forEach(l => used.add(S.storyKey(l.url.href)));
+    const parts = document.createDocumentFragment();
+    // One YouTube video differs from another only after the question mark
+    const keyOf = u => /youtube\.com\/watch/.test(u) ? u : S.storyKey(u);
+    found.filter(s => /^https?:/.test(s.u) && !used.has(keyOf(s.u))).slice(0, 8).forEach(s => {
+      used.add(keyOf(s.u));
+      const el = (tag, cls, words) => { const e = document.createElement(tag); if (cls) e.className = cls; if (words) e.textContent = words; return e; };
+      const box = el('div', 'feed-fill'), a = el('a'), by = el('div', 'feed-fill-by');
+      a.href = s.u;
+      if (s.i && opts().pictures !== false) {
+        const pic = el('div', 'feed-fill-pic'), img = el('img');
+        img.alt = ''; img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => { if (box.getBoundingClientRect().top > window.innerHeight) pic.remove(); else img.remove(); });
+        img.src = s.i;
+        pic.appendChild(img);
+        a.appendChild(pic);
+      }
+      const h = el('h3', '', s.t);
+      a.appendChild(h);
+      by.append(el('span', '', s.s), el('span', '', s.dated === false ? '' : ageOf(s.d)), el('span', 'feed-tool feed-from', 'From My feed'));
+      box.append(a, by);
+      box.setAttribute('data-feed-added', '');
+      box.__feedAdded = true;
+      parts.appendChild(box);
+      filled++;
+    });
+    if (parts.childNodes.length) putLast(parts);
+  };
+
+  // Tell the app which stories were on the screen. It keeps the others for the next time the
+  // feed opens, so that those are there at once.
+  const told = new Set();
+  const tellSeen = () => {
+    if (!window.GlassBridge || !window.GlassBridge.seenStories) return;
+    const now = stories().filter(s => !s.__feedTold && s.getBoundingClientRect().top < window.innerHeight).map(s => { s.__feedTold = true; const l = S.linkIn(s); return l && S.storyKey(l.url.href); }).filter(k => k && !told.has(k));
+    if (now.length) { now.forEach(k => told.add(k)); window.GlassBridge.seenStories(JSON.stringify(now)); }
+  };
+
+  // Load well ahead of the reader, one page after the other, until enough stories wait
+  const later = (ms) => { clearTimeout(later.timer); later.timer = setTimeout(check, ms); };
+  let ready = 0;
+  const check = () => {
+    if (!byItself() || document.visibilityState === 'hidden' || !window.__glassReadySent) return;
+    if (!ready) { ready = Date.now(); later(400); return; } // the first stories come first
+    if (Date.now() - ready < 400) return;
+    places();
+    if (busy) return;
+    // On mobile data, only for someone who is reading on
+    if (!moved && (opts().metered || opts().ahead === 'less')) return;
+    if (Date.now() < restUntil || Date.now() < turnAt) { fillUp(); return; }
+    if (left() < wanted()) start(true);
+  };
+  document.addEventListener('visibilitychange', () => later(300));
+
+  // How fast the reader goes, in screens a second, and whether they got to the empty places
+  let from = 0, fromAt = 0;
+  document.addEventListener('scroll', e => {
+    const t = e.target, at = t === document || !t.clientHeight ? window.scrollY || (document.scrollingElement || document.documentElement).scrollTop : t.scrollTop, now = Date.now();
+    if (t !== document && t.clientHeight && t.clientHeight < window.innerHeight * 0.5) return;
+    if (now - fromAt > 400) { from = at; fromAt = now; return; }
+    if (now - fromAt < 90) return;
+    const v = Math.abs(at - from) / window.innerHeight / ((now - fromAt) / 1000);
+    from = at; fromAt = now;
+    const old = speed * Math.pow(0.5, (now - speedAt) / 20000);
+    speed = Math.min(12, Math.max(v, old)); speedAt = now;
+  }, { passive: true, capture: true });
   document.addEventListener('scroll', () => {
     moved = true;
     lastMove = Date.now();
-    if (!check.timer) check.timer = setTimeout(() => { check.timer = 0; check(); }, 200);
+    if (!check.timer) check.timer = setTimeout(() => {
+      check.timer = 0;
+      const met = !!waits().length && left() < 0;
+      if (met && !stuck) caught++;
+      stuck = met;
+      tellSeen();
+      check();
+    }, 120);
   }, { passive: true, capture: true });
 
-  window.__feedMore = { start, receive, label, check };
+  window.__feedMore = { restyle, start, receive, label, check, fill, left, refresh, keptPage };
   label();
 })();

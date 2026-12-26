@@ -28,9 +28,17 @@ java -Xmx2g -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-
 javac -nowarn --release 8 -cp "$SDK:$B/cls:$STD" -d "$B/cls" $(find "$B/gen" -name '*.java')
 
 mkdir -p "$B/std"; (cd "$B/std" && unzip -qo "$STD" 'kotlin/*.class')
-rm -rf "$B/std/kotlin/streams" "$B/std/kotlin/comparisons"  # unused here, and the only parts still using invokedynamic
+rm -rf "$B/std/kotlin/streams"  # unused here, and still using invokedynamic
+rm "$B/std/kotlin/comparisons/ComparisonsKt__ComparisonsKt.class"  # the same, but sorting needs it, so src/std has another one
+javac -nowarn --release 8 -cp "$B/std" -d "$B/std" $(find "$SRC/../std" -name '*.java')
 dalvik-exchange -JXmx3g --dex --min-sdk-version=28 --output="$B/dex/classes.dex" "$B/cls" "$B/std"
 [ "$(dexdump -d "$B/dex/classes.dex" 2>/dev/null | grep -cE "invoke-(custom|polymorphic)" || true)" = 0 ] || { echo "dex uses invokedynamic"; exit 1; }
+
+# A class that is used but not packed only shows up as an error on the phone, so stop here instead
+dexdump -d "$B/dex/classes.dex" 2>/dev/null > "$B/dex/dump.txt"
+grep -oE "Class descriptor  : '[^']+'" "$B/dex/dump.txt" | cut -d"'" -f2 | sort -u > "$B/dex/packed.txt"
+grep -oE 'L(kotlin|com/custom|amirz|org/jetbrains)/[A-Za-z0-9_/$]*;' "$B/dex/dump.txt" | sort -u | comm -23 - "$B/dex/packed.txt" > "$B/dex/missing.txt"
+[ ! -s "$B/dex/missing.txt" ] || { echo "error: used but not packed:"; cat "$B/dex/missing.txt"; exit 1; }
 
 cp "$B/apk/base.apk" "$B/apk/u.apk"; (cd "$B/dex" && zip -q "$B/apk/u.apk" classes.dex)
 mkdir -p "$B/lic/assets"; cp "$(dirname "$SRC")/../../LICENSE" "$B/lic/assets/LICENSE.txt"; (cd "$B/lic" && zip -q "$B/apk/u.apk" assets/LICENSE.txt)

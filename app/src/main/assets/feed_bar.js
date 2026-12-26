@@ -110,6 +110,6 @@
     if (!timer) timer = setTimeout(() => { timer = 0; run(); typingNow(); }, 300);
   }).observe(document.body, { childList: true, subtree: true });
 
-  window.__feedBar = { run, shown: (now) => { shown = now; followers.forEach((own, el) => put(el, own)); } };
+  window.__feedBar = { run, isShown: () => shown, shown: (now) => { shown = now; followers.forEach((own, el) => put(el, own)); } };
   run();
 })();

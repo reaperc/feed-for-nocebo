@@ -19,8 +19,16 @@ import android.webkit.WebViewClient
 import com.custom.glassdiscover.BuildConfig
 import com.custom.glassdiscover.compat.PullToRefreshLayout
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
+import com.custom.glassdiscover.mine.MyFeed
+import com.custom.glassdiscover.mine.ReadLater
+import com.custom.glassdiscover.mine.ReadStories
+import com.custom.glassdiscover.mine.YouTube
+import com.custom.glassdiscover.watch.InlineVideo
+import com.custom.glassdiscover.watch.VideoPanel
+import com.custom.glassdiscover.read.ReaderPanel
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
+import com.custom.glassdiscover.theme.Looks
 import com.custom.glassdiscover.theme.ThemePreferences
 
 /** What the page and a tab bar that lies over it tell each other. */
@@ -47,7 +55,15 @@ class DiscoverWebViewController(
     private val onPageStateChanged: ((url: String?, isLoading: Boolean) -> Unit)? = null,
     private val onFeedReadyChanged: ((ready: Boolean) -> Unit)? = null,
     private val onDiscoverCardCountChanged: ((count: Int) -> Unit)? = null,
-    private val tabBar: TabBarRoom? = null
+    private val tabBar: TabBarRoom? = null,
+    private val onWeather: (() -> Unit)? = null,
+    /** The page's process ended, so its web view can't be used any more. */
+    private val onGone: (() -> Unit)? = null,
+    /** Where the reading view opens. Without one, stories only open as web pages. */
+    private val readerHost: android.view.ViewGroup? = null,
+    private val readerInsets: () -> IntArray = { IntArray(4) },
+    /** How much of the feed's top a playing video takes. */
+    private val onVideoRoom: ((Int) -> Unit)? = null
 ) {
 
     private val glassScript: String by lazy {
@@ -73,16 +89,467 @@ class DiscoverWebViewController(
     }
     private val moreStories = MoreStories(context, webView)
 
+    private val mineScript: String by lazy {
+        context.assets.open("my_feed.js").bufferedReader().use { it.readText() }
+    }
+    private var myFeed: MyFeed? = null
+    private fun mine(): MyFeed = myFeed ?: MyFeed(
+        context,
+        runInPage = { if (MyFeed.isPage(webView.url)) webView.evaluateJavascript(it, null) },
+        onDone = { if (MyFeed.isPage(webView.url)) swipeRefreshLayout?.isRefreshing = false },
+        onWeather = { onWeather?.invoke() },
+        onSetup = { step ->
+            onOpeningExternalArticle?.invoke()
+            runCatching { context.startActivity(Intent(context, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", step).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    ).also { myFeed = it }
+
+    private val searchScript: String by lazy {
+        context.assets.open("feed_search.js").bufferedReader().use { it.readText() }
+    }
+    private val laterScript: String by lazy {
+        context.assets.open("read_later.js").bufferedReader().use { it.readText() }
+    }
+
+    private fun isLater() = ThemePreferences.getFeedSource(context) == FeedSource.LATER
+    private fun isMine() = ThemePreferences.getFeedSource(context) == FeedSource.MINE
+
+    /** For the top bar: what to show, and the town for TalkBack. */
+    fun weatherGlance(): Pair<String, String>? = mine().weather.let { w -> w.glance()?.let { it to w.townName() } }
+
+    fun falling(): Pair<Boolean, Int>? = mine().weather.falling()
+    fun townName(): String = mine().weather.townName()
+    fun feedWasOpen(ms: Long) = mine().recap.open(ms)
+
+    /** For the hidden game: what the stories on this page are and where they stand, and a picture of the page. */
+    fun gameStories(then: (List<com.custom.glassdiscover.play.PlayView.Story>, android.graphics.Bitmap?) -> Unit) {
+        if (isReading || !isStoryPage(webView.url)) return
+        webView.evaluateJavascript("window.__feedTargets ? window.__feedTargets() : null") { answer ->
+            val all = runCatching { org.json.JSONArray(answer) }.getOrDefault(org.json.JSONArray())
+            val dense = webView.resources.displayMetrics.density
+            val found = (0 until minOf(all.length(), 40)).mapNotNull { all.optJSONObject(it) }.mapNotNull { one ->
+                val title = one.optString("t").trim().take(200)
+                val at = one.optJSONArray("at")?.let { a -> FloatArray(4) { i -> a.optDouble(i, 0.0).toFloat() * dense } }?.takeIf { it.all(Float::isFinite) && it[2] > 0 && it[3] > 0 }
+                if (title.isEmpty()) null else com.custom.glassdiscover.play.PlayView.Story(title, one.optString("s").trim().take(60), at)
+            }
+            if (found.isEmpty()) return@evaluateJavascript
+            inline?.hide()
+            video?.pause()
+            then(found, pageNow())
+        }
+    }
+
+    /** The page as it is on the screen, at half its size. Null when it can't be drawn. */
+    private fun pageNow(): android.graphics.Bitmap? = runCatching {
+        android.graphics.Bitmap.createBitmap(webView.width / 2, webView.height / 2, android.graphics.Bitmap.Config.ARGB_8888).also {
+            val canvas = android.graphics.Canvas(it)
+            canvas.scale(0.5f, 0.5f)
+            canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
+            webView.draw(canvas)
+        }
+    }.getOrNull()
+
+    fun gameOver() = lookForVideo()
+
+    /** Goes to a story that wasn't opened yet, somewhere on this tab. Not over an article or a video. */
+    fun surprise(then: (Boolean) -> Unit) {
+        if (isReading || video?.isOpen == true || !isStoryPage(webView.url)) return
+        webView.evaluateJavascript("window.__feedSurprise ? window.__feedSurprise() : false") { then(it == "true") }
+    }
+
+    val isReading get() = panel?.isOpen == true
+
+    /** Opens the forecast on the My feed tab, which the caller has chosen. */
+    fun showForecast() {
+        if (MyFeed.isPage(webView.url)) mine().forecast() else mine().openForecast = true
+    }
+
+    /** The feed was opened again with its page still there. */
+    fun lookForNews() {
+        mine().refreshWeather()
+        if (isMine() && MyFeed.isPage(webView.url)) mine().refreshIfOld()
+    }
+
+    private fun injectMyFeed() {
+        val dark = ThemePreferences.isDarkResolved(context)
+        webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$searchScript\n$mineScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript\n${placeForPage()}", null)
+        mine().opened()
+    }
+
+    // ---- read later and the reading view ------------------------------------------------------
+
+    private val readLater = ReadLater(context)
+    private val readStories = ReadStories(context)
+    private fun hasSearch(url: String?) = (isMine() && MyFeed.isPage(url)) || (isLater() && MyFeed.isLater(url))
+    private val hiddenStories = ReadStories.hidden(context)
+    private val saveFinder = ArticleFinder(context)
+    private val readFinder = ArticleFinder(context)
+    private var panel: ReaderPanel? = null
+    private fun reader(): ReaderPanel? = panel ?: readerHost?.let { host ->
+        ReaderPanel(
+            context, host, readerInsets,
+            openPage = { openStoryPage(it) },
+            share = { title, link -> sharer.share(title, Uri.parse(link)) },
+            leaving = { onOpeningExternalArticle?.invoke() },
+            later = { story, on ->
+                save(story, on)
+                tellSaved()
+            }
+        ).also { panel = it }
+    }
+
+    private var video: VideoPanel? = null
+
+    /** Plays it at the top of the feed. False when that can't be, or the person wants YouTube itself. */
+    private fun watch(link: Uri): Boolean {
+        val what = YouTube.video(link) ?: return false
+        val host = readerHost ?: return false
+        if (!FeedOptions.playsHere(context)) return false
+        val player = video ?: VideoPanel(
+            context, host, readerInsets,
+            room = {
+                onVideoRoom?.invoke(it)
+                if (it == 0) lookForVideo()
+            },
+            openOutside = { openStoryPage(it) },
+            share = { title, uri -> sharer.share(title, uri) }
+        ).also { video = it }
+        val small = inline
+        if (small == null || !small.shows(what.id)) {
+            small?.hide()
+            player.play(what)
+        } else small.place { at -> // goes on where it was, now with sound
+            small.hide()
+            player.play(YouTube.Video(what.id, what.tall, at))
+        }
+        return true
+    }
+
+    /** An episode plays at the bottom of the feed. [otherwise] when it isn't one that My feed has. */
+    private fun listen(link: String, otherwise: () -> Unit) {
+        mine().episode(link) { found ->
+            if (found == null) return@episode otherwise()
+            video?.pause()
+            panel?.quiet()
+            com.custom.glassdiscover.listen.Podcast.play(context, found)
+        }
+    }
+
+    private var inline: InlineVideo? = null
+
+    private fun mayStartAlone() = visible && readerHost != null && isMine() && MyFeed.isPage(webView.url) &&
+        video?.isOpen != true && panel?.isOpen != true && FeedOptions.startsAlone(context)
+
+    /** The My feed page says where a video's picture is that came to rest in view, or that it left. */
+    private fun videoInView(what: String) {
+        if (what.isEmpty() || !mayStartAlone()) return inline?.hide(say = what.isNotEmpty()) ?: Unit
+        val at = runCatching { org.json.JSONObject(what) }.getOrNull() ?: return
+        val found = YouTube.video(Uri.parse(at.optString("url"))) ?: return
+        val (x, y, w, h) = listOf("x", "y", "w", "h").map { at.optDouble(it, -1.0).let { n -> if (n.isNaN()) -1 else n.toInt() } }
+        val screen = context.resources.displayMetrics
+        val least = 200 * screen.density - 1 // YouTube asks for 200 at least
+        if (x < 0 || y < 0 || w < least || h < least || w > screen.widthPixels || h > screen.heightPixels) return
+        val player = inline ?: InlineVideo(
+            context, webView,
+            tell = { said, id -> if (MyFeed.isPage(webView.url)) webView.evaluateJavascript("window.__mineVideo && window.__mineVideo.$said('$id')", null) },
+            openOutside = { openStoryPage(it) }
+        ).also { inline = it }
+        player.show(found, x, y, w, h)
+    }
+
+    private fun lookForVideo() {
+        if (mayStartAlone()) webView.evaluateJavascript("window.__mineVideo && window.__mineVideo.look()", null)
+    }
+
+    /** For Back. False when no video was there. */
+    fun closeVideo(): Boolean = video?.back() == true
+    fun videoHolds(rawY: Float): Boolean = panel?.isOpen != true && video?.holds(rawY) == true
+
+    /** False when no article was open. */
+    fun closeReader(): Boolean {
+        if (panel?.isOpen != true) return false
+        panel?.close()
+        showLater()
+        lookForVideo()
+        return true
+    }
+
+    private fun injectLater() {
+        val dark = ThemePreferences.isDarkResolved(context)
+        // Its own list stays as it is: no hidden words here, and no button to hide a site
+        val options = org.json.JSONObject(FeedOptions.forPage(context)).put("hidden", org.json.JSONArray()).put("hideAds", false).put("small", true).put("hideButton", false).put("save", true)
+        webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = $options;\n$sharedScript\n$searchScript\n$laterScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript\n${placeForPage()}", null)
+        showLater()
+    }
+
+    private fun showLater() {
+        if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage()})", null)
+    }
+
+    /** The bookmarks on the open page follow what the reading view saved or removed. */
+    private fun tellSaved() {
+        val all = org.json.JSONArray(readLater.list().flatMap { listOf(it.url, it.from) }.filter { it.isNotEmpty() })
+        webView.evaluateJavascript("window.__feedSaved && window.__feedSaved($all)", null)
+        showLater()
+    }
+
+    private fun save(story: ReaderPanel.Story, on: Boolean) {
+        if (!on) return readLater.remove(story.url)
+        if (!readLater.add(story.title, story.url, story.source, story.image)) return
+        mine().recap.count("saved")
+        fun text(url: String) { reader()?.keepText(url) { showLater() } }
+        val link = Uri.parse(story.url)
+        if (!ArticleFinder.isGoogleNews(link)) return text(story.url)
+        saveFinder.find(link) { article ->
+            if (article == link || !readLater.has(story.url)) return@find
+            readLater.found(story.url, article.toString())
+            showLater()
+            text(article.toString())
+        }
+    }
+
+    /** What a page says about one of its stories. Null when that isn't a story on the web. */
+    private fun storyOf(title: String?, link: String?, source: String?, image: String?): ReaderPanel.Story? {
+        if (!isStoryPage(webView.url)) return null
+        val uri = link?.takeIf { it.length < 3_000 }?.let(Uri::parse)?.let { unwrapGoogleRedirect(it) ?: it } ?: return null
+        if (uri.scheme != "https" && uri.scheme != "http" || uri.host.isNullOrEmpty()) return null
+        return ReaderPanel.Story(title.orEmpty().trim().take(300), uri.toString(), source.orEmpty().trim().take(80), image?.takeIf { it.startsWith("https://") && it.length < 3_000 }.orEmpty())
+    }
+
+    private fun isVideo(uri: Uri) = uri.host.orEmpty().lowercase().let { it == "youtu.be" || it == "youtube.com" || it.endsWith(".youtube.com") }
+
+    /** The reading view, or the story's own page where there is nothing to read. */
+    private fun read(story: ReaderPanel.Story) {
+        val link = Uri.parse(story.url)
+        val view = reader()
+        if (view == null || isVideo(link)) {
+            readLater.opened(story.url)
+            showLater()
+            return if (watch(link)) Unit else openStoryPage(link)
+        }
+        if (mine().sites.everHeard()) listen(story.url) { readText(story, link, view) } else readText(story, link, view)
+    }
+
+    private fun readText(story: ReaderPanel.Story, link: Uri, view: ReaderPanel) {
+        video?.pause()
+        inline?.hide()
+        if (!ArticleFinder.isGoogleNews(link)) return view.open(story)
+        view.wait(story.title)
+        readFinder.stop()
+        readFinder.find(link) { article ->
+            if (panel?.isOpen != true) return@find
+            if (article != link) readLater.found(story.url, article.toString())
+            view.open(ReaderPanel.Story(story.title, article.toString(), story.source, story.image))
+        }
+    }
+
+    fun openStoryPage(link: Uri) {
+        if (link.scheme != "https" && link.scheme != "http") return
+        onOpeningExternalArticle?.invoke()
+        if (isVideo(link) && openInItsOwnApp(link)) return
+        openInCustomTab(link)
+    }
+
     fun tellTabBarShown(shown: Boolean) {
         webView.evaluateJavascript("window.__feedBar && window.__feedBar.shown($shown)", null)
     }
 
-    /** Asked for by the page near its end. The answer goes back to the page, which adds it below. */
-    private fun loadMoreStories(knownStyles: String?) {
+    /** Asked for by the page near its end, or to refresh it. The answer goes back to the page, which adds it. */
+    private fun loadMoreStories(request: String?) {
         if (inGoogleSettings || !shouldInjectGlassTheme(webView.url)) return
-        moreStories.load(FeedOpener.googleUrl(DISCOVER_FEED_URL), knownStyles.orEmpty()) { batch ->
-            webView.evaluateJavascript("window.__feedMore && window.__feedMore.receive(${batch ?: "null"})", null)
+        val asked = runCatching { org.json.JSONObject(request.orEmpty()) }.getOrDefault(org.json.JSONObject())
+        moreStories.load(FeedOpener.googleUrl(DISCOVER_FEED_URL), request.orEmpty(), asked.optBoolean("refresh"), asked.optBoolean("byHand")) { batch ->
+            webView.evaluateJavascript("window.__feedMore && window.__feedMore.receive($batch)", null)
         }
+    }
+
+    // ---- a swipe to the right on a story -------------------------------------------------------
+
+    fun takesStorySwipe(rawY: Float): Boolean {
+        if (FeedOptions.get(context, FeedOptions.STORY_SWIPE) == 2 || !isStoryPage(webView.url)) return false
+        return panel?.isOpen != true && video?.holds(rawY) != true && !isYInHorizontalZone(rawY)
+    }
+
+    fun storySwipe(rawX: Float, rawY: Float) {
+        // The small player lies over the page and can't go along with its story
+        inline?.hide()
+        val loc = IntArray(2)
+        webView.getLocationOnScreen(loc)
+        inSwipe("start(${(rawX - loc[0]).toInt()}, ${(rawY - loc[1]).toInt()})")
+    }
+
+    fun storySwipeTo(deltaX: Float) = inSwipe("move(${deltaX.toInt()})")
+
+    fun storySwipeEnd(kept: Boolean) {
+        inSwipe("end($kept)")
+        lookForVideo()
+    }
+
+    private fun inSwipe(what: String) = webView.evaluateJavascript("window.__feedSwipe && window.__feedSwipe.$what", null)
+
+    // ---- changes from the quick settings, on the open page ---------------------------------------
+
+    /** Where the reader was on one of the app's own pages, which is drawn again. */
+    private var place = 0
+    private var quiet = false
+
+    fun textSizeChanged() {
+        webView.settings.textZoom = FeedOptions.textZoom(context)
+    }
+
+    /** [asMade]: still dark, or still light, as this web view was made. Only then can Google's pages change in place. */
+    fun lookChanged(asMade: Boolean): Boolean {
+        if (drawnHere()) drawAgain()
+        else if (!asMade) return false
+        else if (shouldInjectGlassTheme(webView.url)) injectGlassTheme()
+        else if (shouldInjectNewsEnhance(webView.url)) injectNewsEnhance()
+        return true
+    }
+
+    fun videosChanged() {
+        inline?.hide()
+        if (drawnHere()) drawAgain()
+        else webView.evaluateJavascript("window.__feedOptions && Object.assign(window.__feedOptions, ${FeedOptions.forPage(context)})", null)
+    }
+
+    private fun drawnHere() = (isMine() && MyFeed.isPage(webView.url)) || (isLater() && MyFeed.isLater(webView.url))
+
+    /** Its stories are on the phone, so this costs nothing and is there at once. */
+    private fun drawAgain() {
+        place = webView.scrollY
+        quiet = true
+        inline?.hide()
+        loadReason = "quick settings"
+        webView.loadUrl(if (isMine()) MyFeed.URL else MyFeed.LATER_URL)
+    }
+
+    /** For a new web view that takes over from an older one. Null when it is on a page of Google's. */
+    fun placeNow(): Int? = if (drawnHere()) webView.scrollY else null
+    fun startAt(y: Int) { place = y }
+
+    private fun placeForPage() = "window.__feedPlace = $place;".also { place = 0 }
+
+    // ---- never an empty feed ----------------------------------------------------------------
+
+    private val kept get() = MoreStories.kept(context).also { it.open(context) }
+    private val pace get() = MoreStories.pace(context)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val kindScript: String by lazy { context.assets.open("feed_kind.js").bufferedReader().use { it.readText() } }
+
+    /** From the load of Google's page until it has shown stories, or has had its time. */
+    private var judging = false
+    private var judgedMs = 0L
+    private var startedMs = 0L
+    private var allowedMs = 0L
+    private var visible = true
+
+    /** Google's page asks for something that only the person can do there, so it stays this time. */
+    private var letStand = false
+    private var lastKind = ""
+    private var keptGiven = false
+
+    /** Stories are kept for the case that Google sends none, so nobody needs the notice about an empty feed. */
+    fun canStandIn() = kept.enough()
+
+    private val judge = object : Runnable {
+        override fun run() {
+            if (!judging) return
+            // A page out of sight may not load on, so only the time on the screen counts
+            if (!visible) return
+            judgedMs += JUDGE_MS
+            if (judgedMs < allowedMs) { main.postDelayed(this, JUDGE_MS); return }
+            webView.evaluateJavascript("$sharedScript\n$kindScript") { found -> if (judging) judged(MoreStories.kindOf(found)) }
+        }
+    }
+
+    private fun startJudging() {
+        if (judging) {
+            // A slow connection gets more time
+            allowedMs = minOf(20_000L, judgedMs + (2 * (android.os.SystemClock.elapsedRealtime() - startedMs)).coerceIn(6_000L, 12_000L))
+        }
+    }
+
+    private fun stopJudging() {
+        judging = false
+        main.removeCallbacks(judge)
+    }
+
+    private fun judged(what: String) {
+        stopJudging()
+        lastKind = what
+        OverlayDiagnostics.recordGoogle(context, "page", what)
+        val now = Now.ms()
+        if (what.startsWith("stories")) return pace.worked()
+        when {
+            what == "check" || what == "code 429" || what == "code 503" -> pace.empty(now, refused = true)
+            what.startsWith("still loading") || what.startsWith("code ") || what == "no reply" || what == "no connection" -> pace.noAnswer(now)
+            else -> pace.empty(now)
+        }
+        // Consent and checks are the person's to answer. The page stays when they came for it
+        if (letStand || !glassThemeEnabled || !kept.enough()) return
+        // Not in the middle of one of the page's own callbacks
+        main.post { if (!judging) showKept() }
+    }
+
+    /** The app's own page with the stories kept on the phone. */
+    private fun showKept() {
+        stopJudging()
+        webView.stopLoading()
+        webView.removeCallbacks(readyFallbackRunnable)
+        onFeedReadyChanged?.invoke(false)
+        loadReason = "kept stories"
+        webView.loadUrl(MyFeed.KEPT_URL)
+    }
+
+    private fun keptData(): String {
+        val some = kept.all()
+        val wait = pace.resting(Now.ms())
+        val from = clock(kept.newestAt())
+        val why = when {
+            lastKind.startsWith("signed out") -> "Google has signed this app out. Open the Feed for Nocebo app and tap Setup and permissions to sign in again."
+            lastKind.startsWith("consent") -> "Google asks for your consent first."
+            lastKind == "check" -> "Google wants to check that you're a person."
+            lastKind == "code 429" || lastKind == "code 503" -> "Google asked the app to slow down."
+            lastKind == "no connection" || lastKind.startsWith("code ") || lastKind.startsWith("still loading") -> "Google didn't answer."
+            else -> "Google sent no new stories."
+        }
+        return kept.answer(some, emptySet()).put("frame", kept.frame()).put("wait", wait).put("note", "$why These are from $from.").toString()
+    }
+
+    private fun clock(at: Long): String {
+        val today = android.text.format.DateUtils.isToday(at)
+        return android.text.format.DateUtils.formatDateTime(context, at, android.text.format.DateUtils.FORMAT_SHOW_TIME or (if (today) 0 else android.text.format.DateUtils.FORMAT_SHOW_DATE))
+    }
+
+    /** New stories go on top of those that are there. Only a page without stories is loaded again. */
+    fun refreshStories(byHand: Boolean) {
+        main.removeCallbacks(spinnerTimeout)
+        main.postDelayed(spinnerTimeout, 20_000L)
+        if (!shouldInjectGlassTheme(webView.url)) return loadFeed(byHand)
+        webView.evaluateJavascript("!!(window.__feedMore && window.__feedMore.refresh && window.__feedMore.refresh($byHand))") { took ->
+            if (took != "true") loadFeed(byHand)
+        }
+    }
+
+    private val spinnerTimeout = Runnable { swipeRefreshLayout?.isRefreshing = false }
+
+    /** The person pressed Try again. What only Google's own page can ask for, opens that page. */
+    private fun tryAgain() {
+        if (lastKind == "check" || lastKind.startsWith("consent") || lastKind.startsWith("signed out")) {
+            loadReason = "tried again"
+            loadFeed(byHand = true, stand = true)
+        } else refreshStories(byHand = true)
+    }
+
+    /** Whether the feed is on the screen. */
+    fun shown(now: Boolean) {
+        if (visible == now) return
+        visible = now
+        video?.feedShown(now)
+        if (now) lookForVideo() else inline?.hide()
+        if (!now) moreStories.pause()
+        else if (judging) { main.removeCallbacks(judge); main.postDelayed(judge, JUDGE_MS) }
+        else if (MyFeed.isKept(webView.url) && pace.wait(Now.ms()) == 0L) refreshStories(byHand = false)
     }
 
     private val sharer = StorySharer(context) { onOpeningExternalArticle?.invoke() }
@@ -99,7 +566,7 @@ class DiscoverWebViewController(
     }
 
     private fun isStoryPage(url: String?): Boolean =
-        !inGoogleSettings && (shouldInjectGlassTheme(url) || shouldInjectNewsEnhance(url))
+        !inGoogleSettings && (shouldInjectGlassTheme(url) || shouldInjectNewsEnhance(url) || (isMine() && MyFeed.isPage(url)) || (isLater() && MyFeed.isLater(url)))
 
     private val settingsScript: String by lazy {
         context.assets.open(SETTINGS_SCRIPT_ASSET).bufferedReader().use { it.readText() }
@@ -125,7 +592,7 @@ class DiscoverWebViewController(
 
     fun isYInHorizontalZone(rawY: Float): Boolean {
         val zones = horizontalZones
-        if (zones.isEmpty()) return false
+        if (zones.isEmpty() || panel?.isOpen == true) return false
         val loc = IntArray(2)
         webView.getLocationOnScreen(loc)
         val localY = rawY - loc[1]
@@ -134,8 +601,34 @@ class DiscoverWebViewController(
 
     private inner class GlassJsBridge {
         @JavascriptInterface
-        fun loadMore(knownStyles: String?) {
-            webView.post { loadMoreStories(knownStyles) }
+        fun seenStories(keys: String?) {
+            webView.post { moreStories.seen(keys.orEmpty()) }
+        }
+
+        @JavascriptInterface
+        fun fillStories() {
+            webView.post {
+                if (inGoogleSettings || !shouldInjectGlassTheme(webView.url)) return@post
+                mine().storiesForDiscover { webView.evaluateJavascript("window.__feedMore && window.__feedMore.fill($it)", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun loadMore(request: String?) {
+            webView.post { loadMoreStories(request) }
+        }
+
+        @JavascriptInterface
+        fun refreshed(new: Int) {
+            webView.post {
+                main.removeCallbacks(spinnerTimeout)
+                swipeRefreshLayout?.isRefreshing = false
+            }
+        }
+
+        @JavascriptInterface
+        fun tryAgain() {
+            webView.post { if (!inGoogleSettings && shouldInjectGlassTheme(webView.url)) this@DiscoverWebViewController.tryAgain() }
         }
 
         @JavascriptInterface
@@ -144,6 +637,12 @@ class DiscoverWebViewController(
                 scrolledInside = above
                 moreInside = below
             }
+        }
+
+        /** From the My feed page only: a site to add, a town, and the like. */
+        @JavascriptInterface
+        fun myFeed(what: String?, value: String?) {
+            webView.post { if (isMine() && MyFeed.isPage(webView.url)) mine().ask(what.orEmpty(), value.orEmpty()) }
         }
 
         @JavascriptInterface
@@ -165,6 +664,86 @@ class DiscoverWebViewController(
         @JavascriptInterface
         fun share(title: String?, link: String?) {
             webView.post { shareStory(title, link) }
+        }
+
+        /** The bookmark on a story. */
+        @JavascriptInterface
+        fun saveLater(title: String?, link: String?, source: String?, image: String?, on: Boolean) {
+            webView.post { storyOf(title, link, source, image)?.let { save(it, on) } }
+        }
+
+        /** A tap on a story, while stories open in the reading view. */
+        @JavascriptInterface
+        fun read(title: String?, link: String?, source: String?, image: String?) {
+            webView.post { storyOf(title, link, source, image)?.let { this@DiscoverWebViewController.read(it) } }
+        }
+
+        /** A tap on an episode. */
+        @JavascriptInterface
+        fun episode(link: String?) {
+            webView.post { link?.let { if (isStoryPage(webView.url) && it.length < 3_000) listen(it) { openStoryPage(Uri.parse(it)) } } }
+        }
+
+        /** From the My feed page only: where a video came to rest, or nothing once it left. */
+        @JavascriptInterface
+        fun videoAt(what: String?) {
+            webView.post { videoInView(what.orEmpty().take(600)) }
+        }
+
+        @JavascriptInterface
+        fun videoSound(on: Boolean) {
+            webView.post { if (mayStartAlone()) inline?.sound(on) }
+        }
+
+        /** A story was opened, in any way. The page only passes a number made from its address. */
+        @JavascriptInterface
+        fun tick() {
+            webView.post { webView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+        }
+
+        /** What came of a swipe, for Copy Diagnostics. */
+        @JavascriptInterface
+        fun swiped(what: String?) {
+            webView.post { if (isStoryPage(webView.url)) OverlayDiagnostics.recordStorySwipe(context, what.orEmpty()) }
+        }
+
+        /** One story was swiped away, or brought back. Also only its number. */
+        @JavascriptInterface
+        fun hideStory(number: Int, on: Boolean) {
+            webView.post { if (isStoryPage(webView.url)) { if (on) hiddenStories.add(number) else hiddenStories.remove(number) } }
+        }
+
+        @JavascriptInterface
+        fun opened(number: Int) {
+            webView.post { if (isStoryPage(webView.url) && FeedOptions.remembersOpened(context)) readStories.add(number) }
+        }
+
+        /** For the monthly recap: that something was opened, and the name of its site. Never its address. */
+        @JavascriptInterface
+        fun counted(what: String?, source: String?) {
+            webView.post { if (isStoryPage(webView.url) && what != "saved") mine().recap.count(what.orEmpty(), source.orEmpty()) }
+        }
+
+        @JavascriptInterface
+        fun search(asked: String?) {
+            webView.post {
+                val on = webView.url
+                if (!hasSearch(on)) return@post
+                val words = asked.orEmpty().take(200)
+                mine().search(words) { found ->
+                    if (hasSearch(webView.url)) webView.evaluateJavascript("window.__search && window.__search.results(${org.json.JSONObject.quote(words)}, $found)", null)
+                }
+            }
+        }
+
+        /** From the Read later page only. */
+        @JavascriptInterface
+        fun readLater(what: String?, value: String?) {
+            webView.post {
+                if (!isLater() || !MyFeed.isLater(webView.url)) return@post
+                if (what == "clear") readLater.removeOpened()
+                showLater()
+            }
         }
 
         @JavascriptInterface
@@ -203,7 +782,7 @@ class DiscoverWebViewController(
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-        webView.setBackgroundColor(if (ThemePreferences.isDarkResolved(context)) Color.BLACK else Color.WHITE)
+        webView.setBackgroundColor(Looks.current(context).page)
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
@@ -237,7 +816,9 @@ class DiscoverWebViewController(
             )
             setOnRefreshListener {
                 loadReason = "pulled down"
-                loadFeed()
+                if (isMine() && MyFeed.isPage(webView.url)) mine().refresh(force = true)
+                else if (ThemePreferences.getFeedSource(context) == FeedSource.DISCOVER) refreshStories(byHand = true)
+                else loadFeed()
             }
         }
 
@@ -250,7 +831,7 @@ class DiscoverWebViewController(
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 val url = view?.url
-                if (newProgress >= 80) {
+                if (newProgress >= 80 && !MyFeed.isKept(url)) {
                     if (shouldInjectGlassTheme(url)) {
                         injectGlassTheme()
                     } else if (shouldInjectNewsEnhance(url)) {
@@ -289,6 +870,7 @@ class DiscoverWebViewController(
                             val match = VISIBLE_CARDS_REGEX.find(msg)
                             val count = match?.groupValues?.getOrNull(1)?.toIntOrNull()
                             if (count != null) {
+                                if (count > 1 && judging) judged("stories $count")
                                 OverlayDiagnostics.recordDiscoverCardCount(context, count)
                                 onDiscoverCardCountChanged?.invoke(count)
                             }
@@ -300,6 +882,27 @@ class DiscoverWebViewController(
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                if (request.url?.host != MyFeed.HOST) return null
+                return MyFeed.page(context, request.isForMainFrame && request.url.path.orEmpty().trim('/') in listOf("", MyFeed.KEPT, MyFeed.LATER))
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (request.isForMainFrame && judging) judged("no connection")
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                if (request.isForMainFrame && judging && !MoreStories.isRefusal(request.url)) judged("code ${response.statusCode}")
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                OverlayDiagnostics.recordError(context, if (detail.didCrash()) "The page crashed" else "The phone needed the page's memory")
+                stopJudging()
+                moreStories.stop()
+                main.post { onGone?.invoke() }
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest
@@ -317,8 +920,10 @@ class DiscoverWebViewController(
 
                 // Unwrap Google /url?q=... redirect links so Custom Tabs opens the final article directly
                 val targetUri = unwrapGoogleRedirect(uri) ?: uri
+                if (isStoryPage(view.url) && watch(targetUri)) return true
                 // Notify host (overlay service) so pressing Back from the article restores the feed
                 onOpeningExternalArticle?.invoke()
+                if (MyFeed.isPage(view.url) && openInItsOwnApp(targetUri)) return true
                 // External news articles and third-party sites open in Chrome Custom Tabs
                 openInCustomTab(targetUri)
                 return true
@@ -327,12 +932,17 @@ class DiscoverWebViewController(
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 horizontalZones = emptyList()
+                inline?.hide()
+                keptGiven = false
                 scrolledInside = false
                 moreInside = false
-                tabBar?.onRoom(false)
+                val same = quiet
+                quiet = false
+                if (!same) tabBar?.onRoom(false)
                 swipeRefreshLayout?.rest()
                 moreStories.stop()
-                if (shouldInjectGlassTheme(url) || shouldInjectNewsEnhance(url)) {
+                if (url != null && judging && MoreStories.isRefusal(Uri.parse(url))) judged("check")
+                if (isStoryPage(url)) {
                     OverlayDiagnostics.recordLoad(context, loadReason ?: "the page itself")
                 }
                 loadReason = null
@@ -342,7 +952,9 @@ class DiscoverWebViewController(
                     applyWebViewTheme()
                 }
                 view.removeCallbacks(readyFallbackRunnable)
-                if (shouldInjectGlassTheme(url) || shouldInjectNewsEnhance(url)) {
+                if (same) {
+                    // The same stories in another look: no cover over them
+                } else if (isStoryPage(url)) {
                     onFeedReadyChanged?.invoke(false)
                 } else {
                     onFeedReadyChanged?.invoke(true)
@@ -353,16 +965,34 @@ class DiscoverWebViewController(
                 super.onPageFinished(view, url)
                 CookieManager.getInstance().flush()
                 swipeRefreshLayout?.isRefreshing = false
+                if (isMine() && MyFeed.isPage(url)) {
+                    OverlayDiagnostics.recordPage(context, url)
+                    injectMyFeed()
+                    view.removeCallbacks(readyFallbackRunnable)
+                    view.postDelayed(readyFallbackRunnable, 2200L)
+                    onPageStateChanged?.invoke(url, false)
+                    return
+                }
+                if (isLater() && MyFeed.isLater(url)) {
+                    OverlayDiagnostics.recordPage(context, url)
+                    injectLater()
+                    view.removeCallbacks(readyFallbackRunnable)
+                    view.postDelayed(readyFallbackRunnable, 2200L)
+                    onPageStateChanged?.invoke(url, false)
+                    return
+                }
                 OverlayDiagnostics.recordPage(context, url)
                 view.evaluateJavascript("document.documentElement.lang") {
                     OverlayDiagnostics.recordPageLanguage(context, it)
                 }
                 if (inGoogleSettings) view.evaluateJavascript(settingsScript, null)
+                else if (shouldInjectGlassTheme(url) && !MyFeed.isKept(url)) startJudging()
                 if (shouldInjectGlassTheme(url)) {
-                    injectGlassTheme()
+                    injectGlassTheme(finished = true)
                     // Safety fallback so an unexpected markup change never leaves the feed covered
                     view.removeCallbacks(readyFallbackRunnable)
-                    view.postDelayed(readyFallbackRunnable, 2200L)
+                    // With stories to stand in, the cover stays until it is clear which page to show
+                    view.postDelayed(readyFallbackRunnable, if (judging && !letStand && kept.enough()) 13_000L else 2200L)
                 } else {
                     if (shouldInjectNewsEnhance(url)) {
                         injectNewsEnhance()
@@ -375,7 +1005,9 @@ class DiscoverWebViewController(
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
                 super.onPageCommitVisible(view, url)
-                if (shouldInjectGlassTheme(url)) {
+                if (MyFeed.isKept(url)) {
+                    // Its stories come once, when it has finished
+                } else if (shouldInjectGlassTheme(url)) {
                     injectGlassTheme()
                 } else if (shouldInjectNewsEnhance(url)) {
                     injectNewsEnhance()
@@ -387,27 +1019,26 @@ class DiscoverWebViewController(
 
     fun applyWebViewTheme() {
         val isDark = ThemePreferences.isDarkResolved(context)
-        webView.setBackgroundColor(Color.parseColor(if (isDark) "#000000" else "#FFFFFF"))
+        webView.setBackgroundColor(Looks.current(context).page)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             webView.settings.isAlgorithmicDarkeningAllowed = isDark
         }
     }
 
     fun applySwipeRefreshColors() {
-        val isDark = ThemePreferences.isDarkResolved(context)
-        swipeRefreshLayout?.apply {
-            setColors(
-                spinnerColor = Color.parseColor(if (isDark) "#E8EAED" else "#202124"),
-                badgeColor = Color.parseColor(if (isDark) "#141414" else "#FFFFFF")
-            )
-        }
+        val look = Looks.current(context)
+        swipeRefreshLayout?.setColors(spinnerColor = look.ink, badgeColor = look.card)
     }
 
-    fun loadFeed() {
+    /** [byHand]: a person asked for it, so it may ask Google again after an empty answer, though not at once. */
+    fun loadFeed(byHand: Boolean = false, stand: Boolean = false) {
+        stopJudging()
+        letStand = stand
         webView.addJavascriptInterface(GlassJsBridge(), "GlassBridge")
 
         inGoogleSettings = false
         applyWebViewTheme()
+        quiet = false
         applySwipeRefreshColors()
         webView.settings.textZoom = FeedOptions.textZoom(context)
         val source = ThemePreferences.getFeedSource(context)
@@ -419,13 +1050,31 @@ class DiscoverWebViewController(
             webView.removeCallbacks(readyFallbackRunnable)
             onFeedReadyChanged?.invoke(false)
             webView.loadUrl(GOOGLE_NEWS_URL)
+        } else if (source == FeedSource.MINE) {
+            webView.removeCallbacks(readyFallbackRunnable)
+            onFeedReadyChanged?.invoke(false)
+            webView.loadUrl(MyFeed.URL)
+        } else if (source == FeedSource.LATER) {
+            webView.removeCallbacks(readyFallbackRunnable)
+            onFeedReadyChanged?.invoke(false)
+            webView.loadUrl(MyFeed.LATER_URL)
         } else {
+            val now = Now.ms()
+            // Google sent nothing a moment ago, so it is left alone for a while
+            if (glassThemeEnabled && !letStand && kept.enough() && pace.resting(now) > 0 && (!byHand || pace.wait(now, byHand = true) > 0)) return showKept()
+            pace.loaded(now)
+            judging = true
+            judgedMs = 0L
+            allowedMs = 20_000L
+            startedMs = android.os.SystemClock.elapsedRealtime()
+            main.postDelayed(judge, JUDGE_MS)
             onFeedReadyChanged?.invoke(false)
             webView.loadUrl(FeedOpener.googleUrl(DISCOVER_FEED_URL), FeedOpener.languageHeaders())
         }
     }
 
     fun loadDiscoverPreferences() {
+        stopJudging()
         applySwipeRefreshColors()
         webView.removeCallbacks(readyFallbackRunnable)
         onFeedReadyChanged?.invoke(true)
@@ -443,25 +1092,31 @@ class DiscoverWebViewController(
         webView.removeCallbacks(readyFallbackRunnable)
         onFeedReadyChanged?.invoke(true)
         inGoogleSettings = false
+        stopJudging()
+        // Another account has other stories
+        kept.clear()
         webView.loadUrl(GOOGLE_SIGN_IN_URL)
     }
 
-    /** Must run first, so the page is already black when the cover is lifted. */
-    private fun injectBlackTheme() {
-        if (!ThemePreferences.isDarkResolved(context)) return
-        webView.evaluateJavascript("window.__feedBlack = true;\n$blackScript", null)
+    /** Must run first, so the page already has its colors when the cover is lifted. */
+    private fun injectColors() {
+        webView.evaluateJavascript("window.__feedBlack = ${ThemePreferences.isDarkResolved(context)};\nwindow.__feedLook = ${Looks.forPage(context)};\n$blackScript", null)
     }
 
-    fun injectGlassTheme() {
+    fun injectGlassTheme(finished: Boolean = false) {
         if (!glassThemeEnabled || ThemePreferences.getFeedSource(context) != FeedSource.DISCOVER) return
-        injectBlackTheme()
+        val stories = MyFeed.isKept(webView.url) && !keptGiven
+        if (stories && !finished) return
+        injectColors()
         val desired = if (ThemePreferences.isDarkResolved(context)) "dark" else "light"
-        webView.evaluateJavascript("window.__glassDesiredTheme = '$desired';\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$moreScript\n$glassScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
+        val page = if (stories) "window.__feedMore.keptPage(${keptData()});" else ""
+        keptGiven = true
+        webView.evaluateJavascript("window.__glassDesiredTheme = '$desired';\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$moreScript\n$page\n$glassScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
     }
 
     fun injectNewsEnhance() {
         if (ThemePreferences.getFeedSource(context) != FeedSource.NEWS) return
-        injectBlackTheme()
+        injectColors()
         webView.evaluateJavascript("window.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$newsEnhanceScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
     }
 
@@ -496,8 +1151,16 @@ class DiscoverWebViewController(
 
     fun destroy() {
         flushCookies()
+        stopJudging()
+        main.removeCallbacksAndMessages(null)
         sharer.stop()
+        saveFinder.stop()
+        readFinder.stop()
+        panel?.stop()
+        video?.close()
+        inline?.destroy()
         moreStories.stop()
+        myFeed?.stop()
         webView.stopLoading()
         webView.destroy()
     }
@@ -505,6 +1168,7 @@ class DiscoverWebViewController(
     private fun shouldInjectGlassTheme(url: String?): Boolean {
         if (!glassThemeEnabled || url.isNullOrBlank()) return false
         if (ThemePreferences.getFeedSource(context) != FeedSource.DISCOVER) return false
+        if (MyFeed.isKept(url)) return true
         val uri = Uri.parse(url)
         val host = uri.host?.lowercase() ?: return false
         if (isAuthOrAccountHost(host) || isGoogleNewsHost(host)) return false
@@ -515,6 +1179,8 @@ class DiscoverWebViewController(
     private fun shouldKeepInWebView(uri: Uri): Boolean {
         val host = uri.host?.lowercase() ?: return false
         val path = uri.path.orEmpty().lowercase()
+
+        if (host == MyFeed.HOST) return true
 
         // Always keep Google authentication, regional consent, and account flows inside the WebView
         if (isAuthOrAccountHost(host)) return true
@@ -587,10 +1253,18 @@ class DiscoverWebViewController(
             host.matches(Regex("^(www\\.)?google\\.((co|com)\\.)?[a-z]{2}$"))
     }
 
+    /** YouTube videos, for example, open in the YouTube app. False when no app but a browser takes the link. */
+    private fun openInItsOwnApp(uri: Uri): Boolean = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT)
+        )
+    }.isSuccess
+
     private fun openInCustomTab(uri: Uri) {
         try {
             val isDark = ThemePreferences.isDarkResolved(context)
-            val barColor = Color.parseColor(if (isDark) "#000000" else "#FFFFFF")
+            val barColor = Looks.current(context).page
             // Plain-intent form of a Chrome Custom Tab, so no AndroidX library is needed
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
@@ -623,6 +1297,7 @@ class DiscoverWebViewController(
     }
 
     companion object {
+        private const val JUDGE_MS = 500L
         const val DISCOVER_FEED_URL = "https://www.google.com/"
         const val GOOGLE_NEWS_URL = "https://news.google.com"
         const val GOOGLE_PREFERENCES_URL = "https://www.google.com/preferences#tabVal=1" // "Other settings"

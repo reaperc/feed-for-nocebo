@@ -120,6 +120,43 @@ object OverlayDiagnostics {
         prefs(context).edit().putString("loads", (old + "$now $reason").takeLast(6).joinToString("; ")).apply()
     }
 
+    /** Only counts. The names of the sites stay out. */
+    fun recordMyFeed(context: Context, counts: String) {
+        prefs(context).edit().putString("my_feed", counts.take(400)).apply()
+    }
+
+    /** Each change of the list of sites: when, why, and how many there were before and after. */
+    fun recordSites(context: Context, change: String) {
+        val old = prefs(context).getString("sites_log", "").orEmpty().split("; ").filter { it.isNotEmpty() }
+        val now = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date())
+        prefs(context).edit().putString("sites_log", (old + "$now $change").takeLast(8).joinToString("; ")).apply()
+    }
+
+    /** An error in the app itself: its kind and the place in the code, and nothing that a site sent. */
+    fun recordTrouble(context: Context, e: Throwable) {
+        val at = e.stackTrace.firstOrNull { it.className.startsWith("com.custom.") }?.let { "${it.className.substringAfterLast('.')}:${it.lineNumber}" } ?: "?"
+        val now = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
+        prefs(context).edit().putString("trouble", "$now ${e.javaClass.simpleName}${if (e is LinkageError) " " + e.message.orEmpty().take(80) else ""} at $at").apply()
+    }
+
+    /** How the last video went, without its name. */
+    fun recordVideo(context: Context, how: String) = prefs(context).edit().putString("video", how).apply()
+
+    /** How the last episode went, never which one. */
+    fun recordPodcast(context: Context, how: String) = prefs(context).edit().putString("podcast", how.take(60)).apply()
+    fun recordAlerts(context: Context, how: String) = prefs(context).edit().putString("alerts_last", how.take(120)).apply()
+
+    /** Why adding a site worked or not: codes and sizes, never its name. */
+    fun recordLastAdd(context: Context, how: String) {
+        prefs(context).edit().putString("last_add", how.take(120)).apply()
+    }
+
+    /** How the last article went, without its name or address. */
+    fun recordReading(context: Context, how: String) = prefs(context).edit().putString("reading", how).apply()
+
+    /** What came of the last swipe on a story. Never which story. */
+    fun recordStorySwipe(context: Context, what: String) = prefs(context).edit().putString("story_swipe", what.take(40)).apply()
+
     fun recordTabBar(context: Context, state: String) {
         prefs(context).edit().putString("tab_bar", state.take(40)).apply()
     }
@@ -128,8 +165,15 @@ object OverlayDiagnostics {
         prefs(context).edit().putString("more_page", result.take(40)).apply()
     }
 
+    /** What kind of page Google sent, for the visible page and the one behind it. Only our own words and counts. */
+    fun recordGoogle(context: Context, where: String, what: String) {
+        val old = prefs(context).getString("google", "").orEmpty().split("; ").filter { it.isNotEmpty() }
+        val now = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        prefs(context).edit().putString("google", (old + "$now $where $what").takeLast(10).joinToString("; ")).apply()
+    }
+
     fun recordMoreStories(context: Context, counts: String) {
-        if (!counts.matches(Regex("[a-z0-9= ]{1,60}"))) return
+        if (!counts.matches(Regex("[a-z0-9=. ]{1,140}"))) return
         prefs(context).edit().putString("more_stories", counts).apply()
     }
 
@@ -209,8 +253,21 @@ object OverlayDiagnostics {
             appendLine("Last Discover cards: $cardsText")
             appendLine("Story buttons: ${prefs(context).getString("story_tools", null) ?: "none yet"}")
             appendLine("Options: ${FeedOptions.ALL.joinToString(" ") { it.key.removePrefix("opt_") + "=" + FeedOptions.get(context, it) }} hidden_list=${FeedOptions.hidden(context).size}")
+            appendLine("My feed: ${prefs(context).getString("my_feed", null) ?: "not opened yet"} (now: sites=${com.custom.glassdiscover.mine.MySites(context).list().size} town=${if (com.custom.glassdiscover.mine.Weather(context).townName().isEmpty()) "no" else "yes"})")
+            appendLine("Changes to the list: ${prefs(context).getString("sites_log", null) ?: "none yet"}")
+            appendLine("Trouble in the app: ${prefs(context).getString("trouble", null) ?: "none"}")
+            appendLine("Read later: ${com.custom.glassdiscover.mine.ReadLater(context).list().size} saved; reading view: ${prefs(context).getString("reading", null) ?: "not used yet"}; backup: ${com.custom.glassdiscover.theme.Backup.state(context)?.let { if (it.lost) "can't be reached" else if (it.stays) "kept up to date" else "saved once" } ?: "none"}")
+            appendLine("Last video: ${prefs(context).getString("video", null) ?: "none"}")
+            appendLine("Last podcast: ${prefs(context).getString("podcast", null) ?: "none"}, now ${com.custom.glassdiscover.listen.Podcast.state}")
+            appendLine("Alerts: on=${com.custom.glassdiscover.mine.Alerts.on(context).size} allowed=${com.custom.glassdiscover.mine.Alerts.allowed(context)} last=${prefs(context).getString("alerts_last", null) ?: "none"}")
+            appendLine("Newest on GitHub: ${com.custom.glassdiscover.web.Updates.forDiagnostics(context)}")
+            appendLine("Last site added: ${prefs(context).getString("last_add", null) ?: "none"}")
+            appendLine("Look: ${com.custom.glassdiscover.theme.Looks.let { l -> l.chosen(context, com.custom.glassdiscover.theme.ThemePreferences.isDarkResolved(context)).id }} ${ThemePreferences.getThemeMode(context).key}")
+            appendLine("Last swipe on a story: ${prefs(context).getString("story_swipe", null) ?: "none yet"}, hidden=${com.custom.glassdiscover.mine.ReadStories.hidden(context).count()}, tabs=${FeedOptions.tabOrder(context).joinToString(",") { it.key }}")
             appendLine("Tab bar: ${prefs(context).getString("tab_bar", null) ?: "not yet"}")
             appendLine("More stories: ${prefs(context).getString("more_stories", null) ?: "not yet"} (page: ${prefs(context).getString("more_page", null) ?: "none"})")
+            appendLine("Google's answers: ${prefs(context).getString("google", null) ?: "none yet"}")
+            appendLine("Kept on the phone: ${com.custom.glassdiscover.web.MoreStories.kept(context).also { it.open(context) }.count()} stories; Google is left alone for ${com.custom.glassdiscover.web.MoreStories.pace(context).resting(com.custom.glassdiscover.web.Now.ms()) / 60_000} min")
             appendLine("Last page loads: ${prefs(context).getString("loads", null) ?: "none"}")
             appendLine("Last page: ${prefs(context).getString(KEY_LAST_PAGE, null) ?: "none"}")
             appendLine("Language: phone ${Locale.getDefault().toLanguageTag()}, page ${prefs(context).getString(KEY_PAGE_LANGUAGE, null) ?: "unknown"}")

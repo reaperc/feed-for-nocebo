@@ -7,10 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,11 +20,23 @@ import android.widget.TextView
 import android.widget.Toast
 import com.custom.glassdiscover.compat.PullToRefreshLayout
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
+import com.custom.glassdiscover.mine.Alerts
+import com.custom.glassdiscover.mine.FeedList
+import com.custom.glassdiscover.mine.MySites
+import com.custom.glassdiscover.settings.Page
+import com.custom.glassdiscover.settings.SettingsScreen
+import com.custom.glassdiscover.settings.Special
+import com.custom.glassdiscover.theme.Backup
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
+import com.custom.glassdiscover.theme.LookChooser
+import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.SetupColors
+import com.custom.glassdiscover.theme.StylePreview
 import com.custom.glassdiscover.theme.ThemeMode
 import com.custom.glassdiscover.theme.ThemePreferences
 import com.custom.glassdiscover.web.DiscoverWebViewController
+import com.custom.glassdiscover.web.Updates
 import com.custom.glassdiscover.web.FeedOpener
 
 class MainActivity : Activity() {
@@ -59,23 +67,27 @@ class MainActivity : Activity() {
     private lateinit var btnThemeSystem: TextView
     private lateinit var btnThemeLight: TextView
     private lateinit var btnThemeDark: TextView
+    private lateinit var lookPreview: StylePreview
+    private lateinit var lookChooser: LookChooser
 
     private lateinit var textFeedSourceStatus: TextView
+    private lateinit var btnSourceMine: TextView
     private lateinit var btnSourceDiscover: TextView
     private lateinit var btnSourceNews: TextView
     private lateinit var btnSourceGoogleApp: TextView
     private lateinit var btnSourceBrowser: TextView
 
+    private lateinit var textBackup: TextView
+    private lateinit var btnBackupSave: TextView
     private lateinit var btnDiscoverSwitch: TextView
     private lateinit var textDiscoverNote: TextView
-    private lateinit var optionsLooks: LinearLayout
-    private lateinit var optionsStories: LinearLayout
-    private lateinit var optionsMoving: LinearLayout
+    private lateinit var settings: SettingsScreen
 
     private enum class WebPage { SIGN_IN, GOOGLE_SETTINGS, FEED }
 
     private var webPage = WebPage.FEED
     private var webConfigured = false
+    private var madeDark = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -85,6 +97,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
+        madeDark = ThemePreferences.isDarkResolved(this)
         setContentView(R.layout.activity_main)
 
         setupContainer = requireViewById(R.id.setup_container)
@@ -123,17 +136,13 @@ class MainActivity : Activity() {
             runCatching { startActivity(intent) }
         }
 
-        requireViewById<View>(R.id.btn_copy_diagnostics).setOnClickListener {
-            val summary = OverlayDiagnostics.buildSummary(this)
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Feed for Nocebo diagnostics", summary))
-            Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
-        }
-
         textThemeStatus = requireViewById(R.id.text_theme_status)
         btnThemeSystem = requireViewById(R.id.btn_theme_system)
         btnThemeLight = requireViewById(R.id.btn_theme_light)
         btnThemeDark = requireViewById(R.id.btn_theme_dark)
+
+        lookPreview = requireViewById(R.id.look_preview)
+        lookChooser = LookChooser(this, requireViewById(R.id.look_choices), ::dialogTheme, ::lookChanged)
 
         btnThemeSystem.setOnClickListener { selectThemeMode(ThemeMode.SYSTEM) }
         btnThemeLight.setOnClickListener { selectThemeMode(ThemeMode.LIGHT) }
@@ -145,40 +154,41 @@ class MainActivity : Activity() {
 
         btnDiscoverSwitch = requireViewById(R.id.btn_discover_switch)
         textDiscoverNote = requireViewById(R.id.text_discover_note)
-        optionsLooks = requireViewById(R.id.options_looks)
-        optionsStories = requireViewById(R.id.options_stories)
-        optionsMoving = requireViewById(R.id.options_moving)
-        requireViewById<View>(R.id.btn_reset_options).setOnClickListener {
-            AlertDialog.Builder(this, dialogTheme())
-                .setMessage(R.string.reset_question)
-                .setPositiveButton(R.string.action_reset) { _, _ ->
-                    FeedOptions.reset(this)
-                    updateOptions()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+        settings = SettingsScreen(this, ::changeOption, ::openSpecial)
+        textBackup = requireViewById(R.id.text_backup)
+        btnBackupSave = requireViewById(R.id.btn_backup_save)
+        btnBackupSave.setOnClickListener {
+            pick(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, Backup.FILE_NAME), PICK_SAVE)
+        }
+        requireViewById<View>(R.id.btn_list_save).setOnClickListener {
+            if (MySites(this).list().isEmpty()) Toast.makeText(this, R.string.list_empty, Toast.LENGTH_SHORT).show()
+            else pick(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/x-opml").putExtra(Intent.EXTRA_TITLE, FeedList.FILE_NAME), PICK_LIST_SAVE)
+        }
+        requireViewById<View>(R.id.btn_list_open).setOnClickListener { pick(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), PICK_LIST) }
+        requireViewById<View>(R.id.btn_backup_restore).setOnClickListener {
+            // Some places on the phone don't know what kind of file it is
+            pick(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), PICK_RESTORE)
         }
         btnDiscoverSwitch.setOnClickListener { openWebPanel(WebPage.GOOGLE_SETTINGS) }
         btnSourceDiscover.setOnClickListener { selectFeedSource(FeedSource.DISCOVER) }
         btnSourceNews.setOnClickListener { selectFeedSource(FeedSource.NEWS) }
+        btnSourceMine = requireViewById(R.id.btn_source_mine)
+        btnSourceMine.setOnClickListener { selectFeedSource(FeedSource.MINE) }
         btnSourceGoogleApp = requireViewById(R.id.btn_source_google_app)
         btnSourceBrowser = requireViewById(R.id.btn_source_browser)
         btnSourceGoogleApp.setOnClickListener { selectFeedSource(FeedSource.GOOGLE_APP) }
         btnSourceBrowser.setOnClickListener { selectFeedSource(FeedSource.BROWSER) }
 
-        val setupContent = requireViewById<View>(R.id.setup_content)
         val webToolbar = requireViewById<View>(R.id.web_toolbar)
         val swipeRefresh = requireViewById<PullToRefreshLayout>(R.id.main_swipe_refresh)
         val webView = requireViewById<WebView>(R.id.main_webview)
 
-        setupContent.setOnApplyWindowInsetsListener { v, insets ->
+        setupContainer.setOnApplyWindowInsetsListener { v, insets ->
+            // The keyboard too, so that the last results of a search can be reached
             val bars = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
             )
-            val hPad = (20 * resources.displayMetrics.density).toInt()
-            val topPad = (32 * resources.displayMetrics.density).toInt()
-            val botPad = (28 * resources.displayMetrics.density).toInt()
-            v.setPadding(bars.left + hPad, bars.top + topPad, bars.right + hPad, bars.bottom + botPad)
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
 
@@ -202,7 +212,8 @@ class MainActivity : Activity() {
                 if (!isLoading) {
                     updateSetupStatus()
                 }
-            }
+            },
+            onGone = { recreate() }
         )
 
         btnAllowOverlay.setOnClickListener {
@@ -215,10 +226,6 @@ class MainActivity : Activity() {
 
         btnSignIn.setOnClickListener {
             openWebPanel(WebPage.SIGN_IN)
-        }
-
-        requireViewById<View>(R.id.btn_preview_feed).setOnClickListener {
-            openWebPanel(WebPage.FEED)
         }
 
         requireViewById<View>(R.id.btn_web_done).setOnClickListener {
@@ -238,13 +245,20 @@ class MainActivity : Activity() {
             }
         }
 
+        savedInstanceState?.getBundle("settings")?.let { settings.restore(it) }
         updateSetupStatus()
+        goTo(intent)
     }
 
-    @Deprecated("Framework back handling is enough for this single screen")
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putBundle("settings", Bundle().also { settings.save(it) })
+    }
+
+    @Deprecated("Framework back handling is enough here")
     override fun onBackPressed() {
         when {
-            webPanel.visibility != View.VISIBLE -> {
+            webPanel.visibility != View.VISIBLE -> if (!settings.back()) {
                 @Suppress("DEPRECATION")
                 super.onBackPressed()
             }
@@ -282,7 +296,7 @@ class MainActivity : Activity() {
             webToolbarTitle.text = getString(
                 if (isNews) R.string.preview_title_news else R.string.preview_title_feed
             )
-            btnToggleClean.visibility = if (isNews) View.GONE else View.VISIBLE
+            btnToggleClean.visibility = if (source == FeedSource.DISCOVER) View.VISIBLE else View.GONE
             webViewController.glassThemeEnabled = !isNews
             btnToggleClean.text = getString(R.string.mode_clean_on)
             webViewController.loadFeed()
@@ -292,7 +306,11 @@ class MainActivity : Activity() {
     private fun closeWebPanel() {
         webViewController.flushCookies()
         // Tell the feed that its page, loaded before this visit, is out of date
-        if (webPage != WebPage.FEED) ThemePreferences.noteWebChange(this)
+        if (webPage != WebPage.FEED) {
+            ThemePreferences.noteWebChange(this)
+            // A sign-in or a switch at Google can change what it sends, so it may be asked again
+            com.custom.glassdiscover.web.MoreStories.pace(this).worked()
+        }
         webViewController.webView.stopLoading()
         webPanel.visibility = View.GONE
         setupContainer.visibility = View.VISIBLE
@@ -303,13 +321,165 @@ class MainActivity : Activity() {
         super.onResume()
         if (webConfigured) {
             webViewController.webView.onResume()
+            webViewController.shown(true)
         }
         updateSetupStatus()
+        Updates.check(this) { runOnUiThread { if (!isDestroyed) updateNews() } }
+    }
+
+    // ---- backup ------------------------------------------------------------------------------
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        goTo(intent)
+    }
+
+    /** From the feed, straight to a page of the settings. It only opens there. */
+    private fun goTo(intent: Intent?) {
+        val go = intent?.getStringExtra("go") ?: return
+        intent.removeExtra("go")
+        if (go == "alerts") return askForAlerts()
+        if (webPanel.visibility == View.VISIBLE) return
+        when (go) {
+            "backup" -> settings.open(Page.BACKUP, textBackup)
+            "list" -> settings.open(Page.BACKUP, requireViewById(R.id.text_list))
+            "look" -> settings.open(Page.LOOK)
+            "videos" -> settings.open(Page.MEDIA)
+            // Where the person left it may be deep in a page, and "All settings" means the list
+            "all" -> while (settings.back()) Unit
+        }
+    }
+
+    /** Android's own question, which only comes after the person turned on an alert. */
+    private fun askForAlerts() {
+        if (Alerts.waiting(this) == null) return
+        if (!Alerts.allowed(this) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), ASK_ALERTS)
+        else answered()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == ASK_ALERTS) answered()
+    }
+
+    private fun answered() {
+        val id = Alerts.waiting(this) ?: return
+        Alerts.doneWaiting(this)
+        val name = MySites(this).list().firstOrNull { it.id == id }?.title ?: return
+        if (!Alerts.allowed(this)) return Toast.makeText(this, R.string.alerts_not_allowed, Toast.LENGTH_LONG).show()
+        Alerts.set(this, id, true)
+        Toast.makeText(this, getString(R.string.alerts_on, name), Toast.LENGTH_LONG).show()
+        ThemePreferences.noteWebChange(this)
+        // Back to the feed, which waits behind this screen
+        finish()
+    }
+
+    private fun pick(what: Intent, code: Int) {
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(what.addCategory(Intent.CATEGORY_OPENABLE), code) }
+            .onFailure { Toast.makeText(this, R.string.other_app_missing, Toast.LENGTH_LONG).show() }
+    }
+
+    @Deprecated("Enough for a file picker, without another library")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        val app = applicationContext
+        when (requestCode) {
+            PICK_SAVE -> Thread {
+                val ok = Backup.save(app, uri)
+                runOnUiThread {
+                    Toast.makeText(app, if (ok) R.string.backup_saved else R.string.backup_failed, Toast.LENGTH_LONG).show()
+                    if (!isDestroyed) updateBackup()
+                }
+            }.start()
+            PICK_LIST_SAVE -> Thread {
+                val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(FeedList.write(MySites(app).list()).toByteArray()) } }.isSuccess
+                runOnUiThread { Toast.makeText(app, if (ok) R.string.list_saved else R.string.list_failed, Toast.LENGTH_LONG).show() }
+            }.start()
+            PICK_LIST -> Thread {
+                val found = runCatching { contentResolver.openInputStream(uri)?.let(FeedList::read) }.getOrNull()
+                runOnUiThread { if (!isDestroyed) askToAdd(found) }
+            }.start()
+            PICK_RESTORE -> Thread {
+                val found = Backup.read(app, uri)
+                runOnUiThread { if (!isDestroyed) askToRestore(found) }
+            }.start()
+        }
+    }
+
+    private fun askToAdd(found: FeedList.Found?) {
+        if (found == null || found.feeds.isEmpty()) {
+            Toast.makeText(this, if (found == null) R.string.list_not_one else R.string.list_none, Toast.LENGTH_LONG).show()
+            return
+        }
+        fun feeds(n: Int) = resources.getQuantityString(R.plurals.list_feeds, n, n)
+        val sites = MySites(this)
+        val known = sites.list().mapTo(HashSet()) { it.feed }
+        val more = (if (found.reddit > 0) getString(R.string.list_reddit, found.reddit) else "") +
+            if (known.size + found.feeds.count { it.feed !in known } > MySites.MAX_SITES) getString(R.string.list_too_many, MySites.MAX_SITES) else ""
+        AlertDialog.Builder(this, dialogTheme())
+            .setMessage(getString(R.string.list_question, feeds(found.feeds.size), more))
+            .setPositiveButton(R.string.list_add) { _, _ ->
+                val new = sites.merge(found.feeds, "from a list")
+                Toast.makeText(this, if (new == 0) getString(R.string.list_all_there) else getString(R.string.list_added, feeds(new)), Toast.LENGTH_SHORT).show()
+                ThemePreferences.noteWebChange(this)
+                updateSetupStatus()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun askToRestore(found: Backup.Found?) {
+        if (found == null) {
+            Toast.makeText(this, R.string.backup_not_ours, Toast.LENGTH_LONG).show()
+            return
+        }
+        val holds = resources.getQuantityString(R.plurals.backup_sites, found.sites.size, found.sites.size) + ", " +
+            resources.getQuantityString(R.plurals.backup_stories, found.stories, found.stories)
+        AlertDialog.Builder(this, dialogTheme())
+            .setMessage(getString(R.string.backup_question, if (found.made > 0) whenWas(found.made) else getString(R.string.backup_undated), holds))
+            .setPositiveButton(R.string.backup_do_restore) { _, _ ->
+                found.restore(this)
+                Toast.makeText(this, R.string.backup_done, Toast.LENGTH_SHORT).show()
+                lookChanged()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun whenWas(at: Long): String = android.text.format.DateUtils.formatDateTime(
+        this, at, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH
+    )
+
+    /** At the top while GitHub has a newer version. A tap opens that version's page, and nothing more. */
+    private fun updateNews() {
+        val line = requireViewById<TextView>(R.id.text_update)
+        val new = Updates.newer(this)
+        settings.news(new != null)
+        if (new == null) return
+        line.text = getString(R.string.update_out, new.version, BuildConfig.VERSION_CODE) + " " + getString(R.string.update_see)
+        line.setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(new.page))) } }
+    }
+
+    private fun updateBackup() {
+        val state = Backup.state(this)
+        textBackup.text = when {
+            state == null -> getString(R.string.backup_none)
+            state.lost -> getString(R.string.backup_lost)
+            state.held -> getString(R.string.backup_held, state.name, whenWas(state.at))
+            else -> getString(if (state.stays) R.string.backup_kept else R.string.backup_once, state.name, whenWas(state.at))
+        }
+        btnBackupSave.setText(if (state == null) R.string.backup_save else R.string.backup_save_again)
     }
 
     override fun onPause() {
+        Backup.keepUp(this)
         if (webConfigured) {
             webViewController.flushCookies()
+            webViewController.shown(false)
             webViewController.webView.onPause()
         }
         super.onPause()
@@ -323,11 +493,18 @@ class MainActivity : Activity() {
     }
 
     private fun updateSetupStatus() {
+        Looks.current(this).let {
+            SetupColors.paint(requireViewById(R.id.main_root), it)
+            window.statusBarColor = it.page
+            window.navigationBarColor = it.page
+        }
         val canDrawOverlays = Settings.canDrawOverlays(this)
         val batteryOk = OverlayDiagnostics.isBatteryUnrestricted(this)
         val signedIn = webViewController.hasGoogleSessionCookie()
         val serviceReady = isServiceDiscoverable(ACTION_LAUNCHER3_OVERLAY)
         val snap = OverlayDiagnostics.snapshot(this)
+        var steps = if (canDrawOverlays) 0 else 1
+        if (!signedIn && opensNow() == FeedSource.DISCOVER) steps++
         val hasLauncher = packageManager.getLaunchIntentForPackage(OverlayDiagnostics.LAUNCHER_PACKAGE) != null
 
         dotOverlay.setBackgroundResource(
@@ -395,8 +572,11 @@ class MainActivity : Activity() {
             }
         }
 
+        if (badgeLauncherOk.visibility != View.VISIBLE) steps++
+
         updateThemeSelector()
         updateFeedSourceSelector()
+        settings.steps(steps, tip = !batteryOk)
         updateOptions()
     }
 
@@ -406,30 +586,41 @@ class MainActivity : Activity() {
         android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
     }
 
-    /** Fills the three option cards: one line per option, its name left and its value right. */
     private fun updateOptions() {
-        fillOptions(optionsLooks, FeedOptions.LOOKS)
-        fillOptions(optionsStories, FeedOptions.STORIES)
-        val count = FeedOptions.hidden(this).size
-        val hiddenValue = if (count == 0) getString(R.string.hidden_none) else count.toString()
-        optionsStories.addView(optionRow(getString(R.string.option_hidden_words), hiddenValue) { editHidden() }, 1)
-        fillOptions(optionsMoving, FeedOptions.MOVING)
+        updateNews()
+        updateBackup()
+        settings.refresh()
     }
 
-    private fun fillOptions(into: LinearLayout, options: List<FeedOptions.Option>) {
-        into.removeAllViews()
-        options.forEach { option ->
-            val value = getString(option.labels[FeedOptions.get(this, option)])
-            into.addView(optionRow(getString(option.title), value) { changeOption(option) })
+    private fun openSpecial(what: Special) {
+        when (what) {
+            Special.HIDDEN_WORDS -> editHidden()
+            Special.TAB_ORDER -> arrangeTabs()
+            Special.PREVIEW -> openWebPanel(WebPage.FEED)
+            Special.DIAGNOSTICS -> {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("Feed for Nocebo diagnostics", OverlayDiagnostics.buildSummary(this)))
+                Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
+            }
+            Special.RESET -> AlertDialog.Builder(this, dialogTheme())
+                .setMessage(R.string.reset_question)
+                .setPositiveButton(R.string.action_reset) { _, _ ->
+                    FeedOptions.reset(this)
+                    lookChanged()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
     }
 
+    /** The accent, which shows its color. All other lines are made by [SettingsScreen]. */
     private fun optionRow(name: String, value: String, onPress: () -> Unit): View {
         val density = resources.displayMetrics.density
+        val look = Looks.current(this)
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            minimumHeight = (46 * density).toInt()
+            minimumHeight = (60 * density).toInt()
             isClickable = true
             isFocusable = true
             contentDescription = "$name: $value"
@@ -440,37 +631,79 @@ class MainActivity : Activity() {
         }
         val label = TextView(this).apply {
             text = name
-            textSize = 14f
-            setTextColor(getColor(R.color.glass_text_primary))
+            textSize = 16f
+            setTextColor(look.ink)
         }
         val current = TextView(this).apply {
             text = value
             textSize = 14f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.parseColor(if (ThemePreferences.isDarkResolved(this@MainActivity)) "#8AB4F8" else "#1A73E8"))
-            setPadding((12 * density).toInt(), 0, 0, 0)
+            setTextColor(look.accent)
         }
-        row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(label)
         row.addView(current)
         return row
     }
 
-    /** Two values switch with one press; more than two open a short list. */
+    /** What is on or off switches with one press. Anything else opens its choices. */
     private fun changeOption(option: FeedOptions.Option) {
         val now = FeedOptions.get(this, option)
-        if (option.labels.size == 2) {
+        if (SettingsScreen.isSwitch(option)) {
             FeedOptions.set(this, option, 1 - now)
-            updateOptions()
+            optionChanged(option)
             return
         }
         AlertDialog.Builder(this, dialogTheme())
             .setTitle(option.title)
             .setSingleChoiceItems(option.labels.map { getString(it) }.toTypedArray(), now) { dialog, which ->
                 FeedOptions.set(this, option, which)
-                updateOptions()
+                optionChanged(option)
                 dialog.dismiss()
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Each tab on a line of its own, with an arrow up and one down. */
+    private fun arrangeTabs() {
+        val density = resources.displayMetrics.density
+        val themed = android.view.ContextThemeWrapper(this, dialogTheme())
+        val look = Looks.current(this)
+        val lines = LinearLayout(themed).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((24 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), 0)
+        }
+        val order = FeedOptions.tabOrder(this).toMutableList()
+        fun draw() {
+            lines.removeAllViews()
+            order.toList().forEachIndexed { i, tab ->
+                val name = getString(FeedOptions.tabName(tab))
+                val line = LinearLayout(themed).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+                line.addView(TextView(themed).apply { text = name; textSize = 16f; setTextColor(look.ink) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                listOf(-1 to R.string.tab_earlier, 1 to R.string.tab_later_on).forEach { (by, says) ->
+                    line.addView(TextView(themed).apply {
+                        text = if (by < 0) "\u2191" else "\u2193"
+                        textSize = 20f
+                        gravity = android.view.Gravity.CENTER
+                        contentDescription = getString(says, name)
+                        setTextColor(look.accent)
+                        isEnabled = i + by in order.indices
+                        alpha = if (isEnabled) 1f else 0.25f
+                        setOnClickListener {
+                            order.add(i + by, order.removeAt(i))
+                            FeedOptions.setTabOrder(this@MainActivity, order)
+                            draw()
+                        }
+                    }, LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt()))
+                }
+                lines.addView(line)
+            }
+        }
+        draw()
+        AlertDialog.Builder(this, dialogTheme())
+            .setTitle(R.string.option_tab_order)
+            .setView(lines)
+            .setPositiveButton(R.string.quick_done, null)
+            .setOnDismissListener { if (!isDestroyed) updateOptions() }
             .show()
     }
 
@@ -502,92 +735,89 @@ class MainActivity : Activity() {
                 FeedOptions.setHidden(this, field.text.toString())
                 updateOptions()
             }
+            .apply {
+                val away = com.custom.glassdiscover.mine.ReadStories.hidden(this@MainActivity)
+                val count = away.count()
+                if (count > 0) setNeutralButton(getString(R.string.hidden_bring_back, count)) { _, _ ->
+                    away.clear()
+                    ThemePreferences.noteWebChange(this@MainActivity)
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
+    /** What a swipe really opens: another app, the tab that always comes first, or the one used last. */
+    private fun opensNow(): FeedSource = ThemePreferences.getFeedSource(this).let { if (it.opensOtherApp) it else FeedOptions.firstTab(this) ?: it }
+
     private fun selectFeedSource(source: FeedSource) {
-        if (ThemePreferences.getFeedSource(this) == source) return
+        if (opensNow() == source) return
+        // A tab that always opens first would win over this choice, so it goes along
+        FeedOptions.firstTab(this)?.let { if (!source.opensOtherApp) FeedOptions.setFirstTab(this, source) }
         ThemePreferences.setFeedSource(this, source)
-        updateFeedSourceSelector()
+        updateSetupStatus()
     }
 
     private fun updateFeedSourceSelector() {
-        val source = ThemePreferences.getFeedSource(this)
-        val isDarkNow = ThemePreferences.isDarkResolved(this)
+        val source = opensNow()
         val appName = if (source.opensOtherApp) FeedOpener.label(this, source) else null
         textFeedSourceStatus.text = when {
             source == FeedSource.NEWS -> getString(R.string.step_feed_source_news_status)
+            source == FeedSource.MINE -> getString(R.string.step_feed_source_mine_status)
+            source == FeedSource.LATER -> getString(R.string.step_feed_source_later_status)
             source == FeedSource.DISCOVER -> getString(R.string.step_feed_source_discover_status)
             appName == null -> getString(R.string.other_app_missing)
             source == FeedSource.GOOGLE_APP -> getString(R.string.step_feed_source_google_app_status)
             else -> getString(R.string.step_feed_source_browser_status, appName)
         }
-        applyPillSelectedState(btnSourceGoogleApp, source == FeedSource.GOOGLE_APP, isDarkNow)
-        applyPillSelectedState(btnSourceBrowser, source == FeedSource.BROWSER, isDarkNow)
+        applyPillSelectedState(btnSourceGoogleApp, source == FeedSource.GOOGLE_APP)
+        applyPillSelectedState(btnSourceBrowser, source == FeedSource.BROWSER)
         textDiscoverNote.visibility = if (source == FeedSource.DISCOVER) View.VISIBLE else View.GONE
-        applyPillSelectedState(btnSourceDiscover, source == FeedSource.DISCOVER, isDarkNow)
+        applyPillSelectedState(btnSourceDiscover, source == FeedSource.DISCOVER)
         btnDiscoverSwitch.visibility = if (source == FeedSource.DISCOVER) View.VISIBLE else View.GONE
-        applyPillSelectedState(btnSourceNews, source == FeedSource.NEWS, isDarkNow)
+        applyPillSelectedState(btnSourceNews, source == FeedSource.NEWS)
+        applyPillSelectedState(btnSourceMine, source == FeedSource.MINE)
     }
 
     private fun selectThemeMode(mode: ThemeMode) {
         if (ThemePreferences.getThemeMode(this) == mode) return
-        val wasDark = ThemePreferences.isDarkResolved(this)
         ThemePreferences.setThemeMode(this, mode)
-        val nowDark = ThemePreferences.isDarkResolved(this)
-        updateThemeSelector()
+        lookChanged()
+    }
+
+    private fun optionChanged(option: FeedOptions.Option) {
+        if (option === FeedOptions.ALERTS) Alerts.schedule(this)
+        if (option === FeedOptions.FIRST_TAB || option in FeedOptions.STYLE || option === FeedOptions.TEXT_SIZE || option === FeedOptions.PICTURES) lookChanged() else updateOptions()
+    }
+
+    /** This screen wears the look too. Changing between dark and light needs a new start of it, for its dialogs and icons. */
+    private fun lookChanged() {
         if (webConfigured) {
             webViewController.applyWebViewTheme()
             webViewController.applySwipeRefreshColors()
         }
-        if (wasDark != nowDark) {
-            recreate()
-        }
+        if (madeDark != ThemePreferences.isDarkResolved(this)) recreate() else updateSetupStatus()
     }
 
     private fun updateThemeSelector() {
         val mode = ThemePreferences.getThemeMode(this)
         val isDarkNow = ThemePreferences.isDarkResolved(this)
-        textThemeStatus.text = when (mode) {
-            ThemeMode.SYSTEM -> getString(
-                if (isDarkNow) R.string.step_theme_system_dark else R.string.step_theme_system_light
-            )
-            ThemeMode.LIGHT -> getString(R.string.step_theme_light)
-            ThemeMode.DARK -> getString(R.string.step_theme_dark)
-        }
-        applyPillSelectedState(btnThemeSystem, mode == ThemeMode.SYSTEM, isDarkNow)
-        applyPillSelectedState(btnThemeLight, mode == ThemeMode.LIGHT, isDarkNow)
-        applyPillSelectedState(btnThemeDark, mode == ThemeMode.DARK, isDarkNow)
+        val names = listOf(false, true).map { getString(Looks.chosen(this, it).name) }
+        textThemeStatus.text = if (mode == ThemeMode.SYSTEM) getString(R.string.status_follow, names[0], names[1]) else getString(R.string.status_always, names[if (isDarkNow) 1 else 0])
+        lookPreview.show(Looks.current(this))
+        lookPreview.contentDescription = getString(R.string.look_preview, names[if (isDarkNow) 1 else 0])
+        lookChooser.draw(
+            listOf(optionRow(getString(R.string.option_accent), lookChooser.accentName()) { lookChooser.chooseAccent() }.apply { id = R.id.row_accent })
+        )
+        applyPillSelectedState(btnThemeSystem, mode == ThemeMode.SYSTEM)
+        applyPillSelectedState(btnThemeLight, mode == ThemeMode.LIGHT)
+        applyPillSelectedState(btnThemeDark, mode == ThemeMode.DARK)
     }
 
-    private fun applyPillSelectedState(view: TextView, selected: Boolean, isDark: Boolean) {
-        val bgColor = when {
-            selected && isDark -> Color.parseColor("#8AB4F8")
-            selected && !isDark -> Color.parseColor("#1A73E8")
-            !selected && isDark -> Color.parseColor("#35363A")
-            else -> Color.parseColor("#EEF0F3")
-        }
-        val strokeColor = when {
-            selected -> bgColor
-            isDark -> Color.parseColor("#4DFFFFFF")
-            else -> Color.parseColor("#DADCE0")
-        }
-        val textColor = when {
-            selected && isDark -> Color.parseColor("#202124")
-            selected && !isDark -> Color.WHITE
-            !selected && isDark -> Color.parseColor("#F5F5F7")
-            else -> Color.parseColor("#202124")
-        }
-        val rippleColor = Color.parseColor(if (isDark) "#33FFFFFF" else "#1F000000")
-        val shape = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 999f * resources.displayMetrics.density
-            setColor(bgColor)
-            setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), strokeColor)
-        }
-        view.background = RippleDrawable(ColorStateList.valueOf(rippleColor), shape, null)
-        view.setTextColor(textColor)
+    private fun applyPillSelectedState(view: TextView, selected: Boolean) {
+        val look = Looks.current(this)
+        SetupColors.pill(view, look, selected)
+        view.setTextColor(if (selected) look.onAccent else look.ink)
     }
 
     private fun isServiceDiscoverable(action: String): Boolean {
@@ -608,6 +838,11 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val PICK_SAVE = 1
+        private const val PICK_RESTORE = 2
+        private const val PICK_LIST = 3
+        private const val PICK_LIST_SAVE = 4
+        private const val ASK_ALERTS = 5
         private const val ACTION_LAUNCHER3_OVERLAY = "com.android.launcher3.WINDOW_OVERLAY"
     }
 }

@@ -14,6 +14,7 @@ import kotlin.math.abs
  * 1. Intercepts the system Back key to smoothly close the overlay back to the launcher.
  * 2. Detects horizontal swipe-left gestures (finger sliding from right to left)
  *    so the user can interactively drag the feed back to the home screen.
+ * 3. Detects swipes to the right on a story, which save or hide it.
  */
 class OverlayRootLayout @JvmOverloads constructor(
     context: Context,
@@ -27,10 +28,18 @@ class OverlayRootLayout @JvmOverloads constructor(
     var onSwipeCloseEnd: ((deltaX: Float, velocityX: Float) -> Unit)? = null
     var blockSwipeCloseForTouch: ((localY: Float) -> Boolean)? = null
 
+    /** Whether a swipe to the right that began here is for a story. It never competes with the one that closes the feed. */
+    var storySwipeFor: ((rawX: Float, rawY: Float) -> Boolean)? = null
+    var onStorySwipeStart: ((rawX: Float, rawY: Float) -> Unit)? = null
+    var onStorySwipeMove: ((deltaX: Float) -> Unit)? = null
+    var onStorySwipeEnd: ((kept: Boolean) -> Unit)? = null
+
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
     private var isDraggingToClose = false
+    private var isSwipingStory = false
+    private var storyFrom = 0f
     private var velocityTracker: VelocityTracker? = null
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -52,6 +61,7 @@ class OverlayRootLayout @JvmOverloads constructor(
                 downX = ev.rawX
                 downY = ev.rawY
                 isDraggingToClose = false
+                isSwipingStory = false
                 recycleVelocityTracker()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
             }
@@ -70,6 +80,13 @@ class OverlayRootLayout @JvmOverloads constructor(
                     onSwipeCloseStart?.invoke()
                     return true
                 }
+                // To the right, and further before it counts, so that a scroll with a slanted finger stays a scroll
+                if (ev.pointerCount == 1 && dx > touchSlop * 2 && dx > abs(dy) * 2f && storySwipeFor?.invoke(downX, downY) == true) {
+                    isSwipingStory = true
+                    storyFrom = ev.rawX
+                    onStorySwipeStart?.invoke(downX, downY)
+                    return true
+                }
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -81,6 +98,17 @@ class OverlayRootLayout @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (isSwipingStory) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1) onStorySwipeMove?.invoke((event.rawX - storyFrom).coerceAtLeast(0f))
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isSwipingStory = false
+                    recycleVelocityTracker()
+                    onStorySwipeEnd?.invoke(event.actionMasked == MotionEvent.ACTION_UP)
+                }
+            }
+            return true
+        }
         if (!isDraggingToClose) return super.onTouchEvent(event)
 
         velocityTracker?.addMovement(event)

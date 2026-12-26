@@ -19,6 +19,10 @@ enum class FeedSource(val key: String) {
     /** Google's Discover web page, drawn in the feed panel. */
     DISCOVER("discover"),
     NEWS("news"),
+    /** Weather, and stories from the sites and channels that the person added. */
+    MINE("mine"),
+    /** The stories that the person saved. */
+    LATER("later"),
     /** The swipe opens the Google app, whose home screen is Discover. */
     GOOGLE_APP("google_app"),
     /** The swipe opens google.com in the person's own browser. */

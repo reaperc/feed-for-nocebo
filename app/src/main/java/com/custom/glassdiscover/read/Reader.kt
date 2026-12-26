@@ -1,0 +1,125 @@
+package com.custom.glassdiscover.read
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.custom.glassdiscover.mine.MyFeed
+import com.custom.glassdiscover.mine.Net
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.nio.charset.Charset
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Fetches a page without cookies and takes the article out of it. The page is parsed in a web view that shows
+ * nothing, where its scripts can't run and nothing of it loads. What a site doesn't give, stays out.
+ */
+class Reader(private val context: Context) {
+    /** Either the article or the reason why there is none. */
+    class Result(val article: JSONObject?, val why: String)
+
+    private val main = Handler(Looper.getMainLooper())
+    private val jobs: ExecutorService = Executors.newFixedThreadPool(2)
+    private var parser: WebView? = null
+    private var ready = false
+    private val waiting = ArrayList<() -> Unit>()
+    private val script by lazy { context.assets.open("reader.js").bufferedReader().use { it.readText() } }
+
+    /** Calls [then] once, on the main thread. */
+    fun get(url: String, then: (Result) -> Unit) {
+        val address = url.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
+        var over = false
+        fun finish(result: Result) {
+            if (over) return
+            over = true
+            then(result)
+        }
+        main.postDelayed({ finish(Result(null, "no answer")) }, TIMEOUT_MS)
+        if (jobs.isShutdown) return finish(Result(null, "no answer"))
+        jobs.execute {
+            val answer = runCatching { Net.get(address) }.getOrNull()
+            val why = when {
+                answer == null -> "no answer"
+                answer.code == 401 || answer.code == 402 || answer.code == 403 || answer.code == 451 -> "refused"
+                answer.code == 404 || answer.code == 410 -> "gone"
+                answer.code != 200 -> "no answer"
+                !answer.type.contains("html", ignoreCase = true) && answer.type.isNotEmpty() -> "not an article"
+                else -> null
+            }
+            val html = if (why == null) letters(answer!!) else ""
+            main.post {
+                if (over) return@post
+                if (why != null) finish(Result(null, why))
+                else parse(html, answer!!.url) { finish(it) }
+            }
+        }
+    }
+
+    private fun letters(answer: Net.Answer): String {
+        val body = if (answer.body.size > MOST_BYTES) answer.body.copyOf(MOST_BYTES) else answer.body
+        val named = CHARSET.find(answer.type) ?: CHARSET.find(String(body, 0, minOf(body.size, 4096), Charsets.ISO_8859_1))
+        val charset = named?.groupValues?.get(1)?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+        return String(body, charset)
+    }
+
+    private fun parse(html: String, address: String, then: (Result) -> Unit) = withParser {
+        val web = parser ?: return@withParser then(Result(null, "no answer"))
+        web.evaluateJavascript("(() => { try { return $script(${JSONObject.quote(html)}, ${JSONObject.quote(address)}); } catch (_) { return ''; } })()") { answer ->
+            val found = runCatching { JSONObject(JSONTokener(answer).nextValue() as String) }.getOrNull()
+            then(when {
+                found == null -> Result(null, "short")
+                found.has("why") -> Result(null, found.optString("why"))
+                else -> Result(found.put("url", address), "")
+            })
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun withParser(then: () -> Unit) {
+        if (ready) return then()
+        waiting.add(then)
+        if (parser != null) return
+        parser = WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.blockNetworkLoads = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (ready) return
+                    ready = true
+                    waiting.toList().also { waiting.clear() }.forEach { it() }
+                }
+
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    forget()
+                    return true
+                }
+            }
+            loadDataWithBaseURL("https://${MyFeed.HOST}/parser", "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'\"><title>.</title>", "text/html", "utf-8", null)
+        }
+    }
+
+    private fun forget() {
+        parser?.destroy()
+        parser = null
+        ready = false
+        waiting.clear()
+    }
+
+    fun stop() {
+        jobs.shutdownNow()
+        main.removeCallbacksAndMessages(null)
+        forget()
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 20_000L
+        const val MOST_BYTES = 3_000_000
+        val CHARSET = Regex("charset\\s*=\\s*[\"']?([\\w-]+)", RegexOption.IGNORE_CASE)
+    }
+}
