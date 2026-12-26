@@ -36,6 +36,10 @@ interface TabBarRoom {
     /** Height in pixels of the room that the page must keep free at its top, or 0 for none. */
     fun height(): Int
 
+    /** How much of it the status bar takes, which never goes away, and the same at the bottom. Usually 0. */
+    fun top(): Int = 0
+    fun bottom(): Int = 0
+
     /** The page keeps that room free, or could not make it. */
     fun onRoom(ready: Boolean)
     fun onScrolled(place: Int)
@@ -51,7 +55,8 @@ class DiscoverWebViewController(
     val webView: WebView,
     private val swipeRefreshLayout: PullToRefreshLayout? = null,
     var glassThemeEnabled: Boolean = true,
-    private val onOpeningExternalArticle: (() -> Unit)? = null,
+    /** Takes the person to another app without the home screen in between. Without it, the app opens right from here. */
+    private val leave: ((go: (Context) -> Boolean) -> Unit)? = null,
     private val onPageStateChanged: ((url: String?, isLoading: Boolean) -> Unit)? = null,
     private val onFeedReadyChanged: ((ready: Boolean) -> Unit)? = null,
     private val onDiscoverCardCountChanged: ((count: Int) -> Unit)? = null,
@@ -99,8 +104,7 @@ class DiscoverWebViewController(
         onDone = { if (MyFeed.isPage(webView.url)) swipeRefreshLayout?.isRefreshing = false },
         onWeather = { onWeather?.invoke() },
         onSetup = { step ->
-            onOpeningExternalArticle?.invoke()
-            runCatching { context.startActivity(Intent(context, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", step).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            leaveTo { from -> runCatching { from.startActivity(Intent(from, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", step).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
         }
     ).also { myFeed = it }
 
@@ -172,7 +176,7 @@ class DiscoverWebViewController(
 
     private fun injectMyFeed() {
         val dark = ThemePreferences.isDarkResolved(context)
-        webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$searchScript\n$mineScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript\n${placeForPage()}", null)
+        webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$searchScript\n$mineScript\n$toolsScript\n${roomForPage()}\n$barScript\n${placeForPage()}", null)
         mine().opened()
     }
 
@@ -190,7 +194,7 @@ class DiscoverWebViewController(
             context, host, readerInsets,
             openPage = { openStoryPage(it) },
             share = { title, link -> sharer.share(title, Uri.parse(link)) },
-            leaving = { onOpeningExternalArticle?.invoke() },
+            leaveTo = { leaveTo(it) },
             later = { story, on ->
                 save(story, on)
                 tellSaved()
@@ -278,7 +282,7 @@ class DiscoverWebViewController(
         val dark = ThemePreferences.isDarkResolved(context)
         // Its own list stays as it is: no hidden words here, and no button to hide a site
         val options = org.json.JSONObject(FeedOptions.forPage(context)).put("hidden", org.json.JSONArray()).put("hideAds", false).put("small", true).put("hideButton", false).put("save", true)
-        webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = $options;\n$sharedScript\n$searchScript\n$laterScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript\n${placeForPage()}", null)
+        webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = $options;\n$sharedScript\n$searchScript\n$laterScript\n$toolsScript\n${roomForPage()}\n$barScript\n${placeForPage()}", null)
         showLater()
     }
 
@@ -345,9 +349,18 @@ class DiscoverWebViewController(
 
     fun openStoryPage(link: Uri) {
         if (link.scheme != "https" && link.scheme != "http") return
-        onOpeningExternalArticle?.invoke()
-        if (isVideo(link) && openInItsOwnApp(link)) return
-        openInCustomTab(link)
+        leaveTo { isVideo(link) && openInItsOwnApp(it, link) || openInCustomTab(it, link) }
+    }
+
+    private fun leaveTo(go: (Context) -> Boolean) {
+        leave?.invoke(go) ?: go(context)
+    }
+
+    private fun roomForPage() = "window.__feedBarPx = ${tabBar?.height() ?: 0}; window.__feedTopPx = ${tabBar?.top() ?: 0}; window.__feedLowPx = ${tabBar?.bottom() ?: 0};"
+
+    /** The screen's edges changed after the page was drawn, as they do when it turns. */
+    fun tellRoom() {
+        webView.evaluateJavascript("${roomForPage()} window.__feedBar && window.__feedBar.size()", null)
     }
 
     fun tellTabBarShown(shown: Boolean) {
@@ -552,7 +565,7 @@ class DiscoverWebViewController(
         else if (MyFeed.isKept(webView.url) && pace.wait(Now.ms()) == 0L) refreshStories(byHand = false)
     }
 
-    private val sharer = StorySharer(context) { onOpeningExternalArticle?.invoke() }
+    private val sharer = StorySharer(context) { leaveTo(it) }
     private var lastShareMs = 0L
 
     /** A press of the share button on a story. The page's words are only passed to the share menu. */
@@ -911,7 +924,8 @@ class DiscoverWebViewController(
                 val scheme = uri.scheme?.lowercase() ?: return false
 
                 if (scheme != "http" && scheme != "https") {
-                    return tryLaunchExternalIntent(uri)
+                    leaveTo { tryLaunchExternalIntent(it, uri) }
+                    return true
                 }
 
                 if (shouldKeepInWebView(uri)) {
@@ -921,11 +935,9 @@ class DiscoverWebViewController(
                 // Unwrap Google /url?q=... redirect links so Custom Tabs opens the final article directly
                 val targetUri = unwrapGoogleRedirect(uri) ?: uri
                 if (isStoryPage(view.url) && watch(targetUri)) return true
-                // Notify host (overlay service) so pressing Back from the article restores the feed
-                onOpeningExternalArticle?.invoke()
-                if (MyFeed.isPage(view.url) && openInItsOwnApp(targetUri)) return true
                 // External news articles and third-party sites open in Chrome Custom Tabs
-                openInCustomTab(targetUri)
+                val ownApp = MyFeed.isPage(view.url)
+                leaveTo { ownApp && openInItsOwnApp(it, targetUri) || openInCustomTab(it, targetUri) }
                 return true
             }
 
@@ -1111,13 +1123,13 @@ class DiscoverWebViewController(
         val desired = if (ThemePreferences.isDarkResolved(context)) "dark" else "light"
         val page = if (stories) "window.__feedMore.keptPage(${keptData()});" else ""
         keptGiven = true
-        webView.evaluateJavascript("window.__glassDesiredTheme = '$desired';\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$moreScript\n$page\n$glassScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
+        webView.evaluateJavascript("window.__glassDesiredTheme = '$desired';\nwindow.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$moreScript\n$page\n$glassScript\n$toolsScript\n${roomForPage()}\n$barScript", null)
     }
 
     fun injectNewsEnhance() {
         if (ThemePreferences.getFeedSource(context) != FeedSource.NEWS) return
         injectColors()
-        webView.evaluateJavascript("window.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$newsEnhanceScript\n$toolsScript\nwindow.__feedBarPx = ${tabBar?.height() ?: 0};\n$barScript", null)
+        webView.evaluateJavascript("window.__feedOptions = ${FeedOptions.forPage(context)};\n$sharedScript\n$newsEnhanceScript\n$toolsScript\n${roomForPage()}\n$barScript", null)
     }
 
     private fun shouldInjectNewsEnhance(url: String?): Boolean {
@@ -1254,15 +1266,15 @@ class DiscoverWebViewController(
     }
 
     /** YouTube videos, for example, open in the YouTube app. False when no app but a browser takes the link. */
-    private fun openInItsOwnApp(uri: Uri): Boolean = runCatching {
-        context.startActivity(
+    private fun openInItsOwnApp(from: Context, uri: Uri): Boolean = runCatching {
+        from.startActivity(
             Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT)
         )
     }.isSuccess
 
-    private fun openInCustomTab(uri: Uri) {
-        try {
+    private fun openInCustomTab(from: Context, uri: Uri): Boolean {
+        return try {
             val isDark = ThemePreferences.isDarkResolved(context)
             val barColor = Looks.current(context).page
             // Plain-intent form of a Chrome Custom Tab, so no AndroidX library is needed
@@ -1278,18 +1290,19 @@ class DiscoverWebViewController(
                     FeedOpener.browserPackage(context)?.let { setPackage(it) }
                 }
             }
-            context.startActivity(intent)
+            from.startActivity(intent)
+            true
         } catch (_: ActivityNotFoundException) {
-            tryLaunchExternalIntent(uri)
+            tryLaunchExternalIntent(from, uri)
         }
     }
 
-    private fun tryLaunchExternalIntent(uri: Uri): Boolean {
+    private fun tryLaunchExternalIntent(from: Context, uri: Uri): Boolean {
         return try {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            from.startActivity(intent)
             true
         } catch (_: Exception) {
             false

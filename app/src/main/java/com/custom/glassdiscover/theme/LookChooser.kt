@@ -36,21 +36,74 @@ class LookChooser(
         listOf(R.id.styles_dark to true, R.id.styles_light to false).forEach { (id, dark) ->
             into.findViewById<HorizontalScrollView>(id)?.let { if (it.width > 0) places[dark] = it.scrollX }
         }
+        into.findViewById<HorizontalScrollView>(R.id.shapes)?.let { if (it.width > 0) shapesAt = it.scrollX }
         into.removeAllViews()
         val look = Looks.current(screen)
         val follow = ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM
+        into.addView(heading(screen.getString(R.string.option_shape), look).apply { id = R.id.shapes_title })
+        into.addView(shapes(look))
         listOf(look.dark, !look.dark).forEach { dark ->
             val name = if (dark) (if (follow) R.string.styles_night else R.string.styles_dark) else if (follow) R.string.styles_day else R.string.styles_light
-            into.addView(TextView(screen).apply {
-                setText(name)
-                textSize = 13f
-                setTextColor(look.soft)
-                setPadding(0, px(14), 0, px(6))
-            })
+            into.addView(heading(screen.getString(name), look))
             into.addView(gallery(dark, look))
         }
         into.addView(View(screen), LinearLayout.LayoutParams(full, px(8)))
         rows.forEach { into.addView(it) }
+    }
+
+    private fun heading(words: String, look: Palette) = TextView(screen).apply {
+        text = words
+        textSize = 13f
+        isAccessibilityHeading = true
+        setTextColor(look.soft)
+        setPadding(0, px(14), 0, px(6))
+    }
+
+    private var shapesAt = -1
+
+    /** Every feed style, drawn in the colors in use now. */
+    private fun shapes(look: Palette): View {
+        val row = LinearLayout(screen)
+        val style = Looks.chosen(screen, look.dark)
+        FeedOptions.SHAPE.labels.forEachIndexed { value, label ->
+            row.addView(item(screen.getString(label), value == look.shape, look, Shape.IDS[value], Looks.palette(screen, style, shape = value)) {
+                FeedOptions.set(screen, FeedOptions.SHAPE, value)
+                onChange()
+            }, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = px(10) })
+        }
+        return sliding(R.id.shapes, row, if (shapesAt >= 0) shapesAt else (look.shape * px(98) - px(60)).coerceAtLeast(0))
+    }
+
+    private fun item(name: String, chosen: Boolean, look: Palette, mark: String, shown: Palette, press: () -> Unit) = LinearLayout(screen).apply {
+        orientation = LinearLayout.VERTICAL
+        isClickable = true
+        isFocusable = true
+        tag = mark
+        contentDescription = if (chosen) screen.getString(R.string.style_chosen, name) else name
+        setOnClickListener { press() }
+        Motion.touch(this, look, 12f)
+        addView(StylePreview(screen).apply { show(shown, small = true, chosen = chosen) }, LinearLayout.LayoutParams(px(88), px(124)))
+        addView(TextView(screen).apply {
+            text = name
+            textSize = 11.5f
+            gravity = Gravity.CENTER_HORIZONTAL
+            minLines = 2
+            maxLines = 2
+            setTextColor(if (chosen) look.accent else look.ink)
+            setPadding(0, px(4), 0, 0)
+        }, LinearLayout.LayoutParams(px(88), wrap))
+    }
+
+    private fun sliding(viewId: Int, row: View, place: Int) = HorizontalScrollView(screen).apply {
+        id = viewId
+        isHorizontalScrollBarEnabled = false
+        addView(row)
+        addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                v.removeOnLayoutChangeListener(this)
+                v.scrollTo(place, 0)
+            }
+        })
     }
 
     fun accentName(): String = when (val accent = Looks.accent(screen)) {
@@ -69,38 +122,12 @@ class LookChooser(
             val chosen = counts && style.id == now.id
             if (style.id == now.id) at = i
             val name = screen.getString(style.name)
-            val item = LinearLayout(screen).apply {
-                orientation = LinearLayout.VERTICAL
-                isClickable = true
-                isFocusable = true
-                tag = style.id
-                contentDescription = if (chosen) screen.getString(R.string.style_chosen, name) else name
-                setOnClickListener { if (style.id == Looks.OWN_DARK || style.id == Looks.OWN_LIGHT) chooseOwn(style) else choose(style) }
-                addView(StylePreview(screen).apply { show(Looks.palette(screen, style), small = true, chosen = chosen) }, LinearLayout.LayoutParams(px(88), px(124)))
-                addView(TextView(screen).apply {
-                    text = name
-                    textSize = 11.5f
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    minLines = 2
-                    maxLines = 2
-                    setTextColor(if (chosen) look.accent else look.ink)
-                    setPadding(0, px(4), 0, 0)
-                }, LinearLayout.LayoutParams(px(88), wrap))
+            val item = item(name, chosen, look, style.id, Looks.palette(screen, style)) {
+                if (style.id == Looks.OWN_DARK || style.id == Looks.OWN_LIGHT) chooseOwn(style) else choose(style)
             }
             row.addView(item, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = px(10) })
         }
-        return HorizontalScrollView(screen).apply {
-            id = if (dark) R.id.styles_dark else R.id.styles_light
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-            val place = places[dark] ?: (at * px(98) - px(60)).coerceAtLeast(0)
-            addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                    v.removeOnLayoutChangeListener(this)
-                    v.scrollTo(place, 0)
-                }
-            })
-        }
+        return sliding(if (dark) R.id.styles_dark else R.id.styles_light, row, places[dark] ?: (at * px(98) - px(60)).coerceAtLeast(0))
     }
 
     private fun choose(style: Looks.Style) {

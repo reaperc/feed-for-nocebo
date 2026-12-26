@@ -14,6 +14,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Motion
 
 /** The buttons for the episode that plays, at the bottom of the feed on every tab. */
 class PodcastBar(
@@ -33,6 +34,7 @@ class PodcastBar(
     private lateinit var speed: TextView
     private lateinit var line: SeekBar
     private var dragging = false
+    private var fresh = true
     private val follow: () -> Unit = { show() }
 
     val height get() = if (view == null) 0 else px(HIGH_DP)
@@ -54,6 +56,7 @@ class PodcastBar(
         if (view == null) return
         view?.let(host::removeView)
         view = null
+        fresh = false // it was there all along
         show()
     }
 
@@ -76,12 +79,15 @@ class PodcastBar(
         val what = Podcast.episode
         if (what == null || Podcast.state == Podcast.State.OFF) {
             if (view == null) return
-            view?.let(host::removeView)
+            val gone = view
             view = null
+            gone?.let { Motion.leave(it, 40f) { host.removeView(it) } }
             return room(0)
         }
         if (view == null) {
             build()
+            if (fresh) view?.let { Motion.comeIn(it, 60f) }
+            fresh = true
             room(height)
         }
         title.text = what.title
@@ -114,6 +120,7 @@ class PodcastBar(
         val pad = px((48 - size) / 2)
         setPadding(pad, pad, pad, pad)
         isFocusable = true
+        Motion.touch(this, Looks.current(context), round = true)
         setOnClickListener { press() }
     }
 
@@ -184,6 +191,7 @@ class PodcastBar(
             gravity = Gravity.CENTER
             setTextColor(look.accent)
             isFocusable = true
+            Motion.touch(this, look, round = true)
             setOnClickListener { Podcast.nextSpeed() }
         }
         low.addView(speed, px(56), px(36))

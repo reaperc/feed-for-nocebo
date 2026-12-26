@@ -4,15 +4,21 @@ import android.R.color as Phone
 import android.content.Context
 import android.graphics.Color
 import com.custom.glassdiscover.R
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** The colors of one look, already checked so that every text on them can be read. */
-class Palette(
+class Palette @JvmOverloads constructor(
     val dark: Boolean, val page: Int, val card: Int, val line: Int,
-    val ink: Int, val soft: Int, val accent: Int, val onAccent: Int
+    val ink: Int, val soft: Int, val accent: Int, val onAccent: Int,
+    /** One of [Shape]. */
+    val shape: Int = Shape.USUAL,
+    /** For [Shape.BUBBLES] and [Shape.GLASS]: their own backgrounds, or the lights behind the glass. */
+    val extra: List<Int> = emptyList(), val clear: Shape.Clear = Shape.NONE
 ) {
     /** Changes when any color does, also when the phone's own colors follow a new wallpaper. */
-    val key: String = listOf(page, card, line, ink, soft, accent).joinToString("") { Tones.hex(it) } + if (dark) "d" else "l"
+    val key: String = listOf(page, card, line, ink, soft, accent).joinToString("") { Tones.hex(it) } + (if (dark) "d" else "l") +
+        (if (shape == Shape.USUAL) "" else Shape.IDS[shape]) + (if (shape == Shape.GLASS) "${clear.glow}" else "")
 }
 
 /**
@@ -114,8 +120,8 @@ object Looks {
     /** What the feed and the setup screen use now. */
     fun current(context: Context): Palette = ThemePreferences.isDarkResolved(context).let { palette(context, chosen(context, it)) }
 
-    fun palette(context: Context, style: Style, accent: String = accent(context)): Palette =
-        make(style.colors(context), style.dark, accentColor(context, accent, style.dark), FeedOptions.get(context, FeedOptions.TEXT_STRENGTH))
+    fun palette(context: Context, style: Style, accent: String = accent(context), shape: Int = FeedOptions.get(context, FeedOptions.SHAPE)): Palette =
+        make(style.colors(context), style.dark, accentColor(context, accent, style.dark), FeedOptions.get(context, FeedOptions.TEXT_STRENGTH), shape, FeedOptions.get(context, FeedOptions.GLASS))
 
     fun accentColor(context: Context, accent: String, dark: Boolean): Int? = when (accent) {
         ACCENT_STYLE -> null
@@ -124,11 +130,24 @@ object Looks {
     }
 
     /** [strength]: 0 is usual, 1 is softer text, and 2 is stronger text. */
-    fun make(c: IntArray, dark: Boolean, accent: Int?, strength: Int): Palette {
+    @JvmOverloads
+    fun make(c: IntArray, dark: Boolean, accent: Int?, strength: Int, shape: Int = Shape.USUAL, glass: Int = 1): Palette {
         val all = c.map { it or (0xFF shl 24) }
         val page = Tones.background(all[0], dark)
         val card = Tones.background(all[1], dark)
-        val backs = listOf(page, card)
+        // The lights and tints come from the plain accent, before it is made to read well on them
+        val plain = Tones.readable(accent ?: all[5], listOf(page, card), 4.5, dark)
+        val extra = when (shape) {
+            Shape.BUBBLES -> Shape.tints(card, plain, dark)
+            Shape.GLASS -> Shape.glows(plain)
+            else -> emptyList()
+        }
+        val clear = if (shape == Shape.GLASS) Shape.clear(page, plain, dark, glass) else Shape.NONE
+        val backs = listOf(page, card) + when (shape) {
+            Shape.BUBBLES -> extra
+            Shape.GLASS -> Shape.behindGlass(page, plain, dark, clear)
+            else -> emptyList()
+        }
         val end = if (dark) Color.WHITE else Color.BLACK
         val ink = when (strength) {
             1 -> Tones.mix(all[3], page, 0.2)
@@ -136,10 +155,10 @@ object Looks {
             else -> all[3]
         }
         val soft = if (strength == 2) Tones.mix(all[4], end, 0.5) else all[4]
-        val shade = Tones.readable(accent ?: all[5], backs, 4.5, dark)
+        val shade = Tones.readable(accent ?: all[5], if (shape == Shape.GLASS) listOf(page, card) + Shape.behindGlass(page, plain, dark, clear, pictures = false) else backs, 4.5, dark)
         val on = if (Tones.contrast(shade, Color.BLACK) >= Tones.contrast(shade, Color.WHITE)) Color.BLACK else Color.WHITE
         return Palette(
-            dark, page, card, all[2], Tones.readable(ink, backs, 7.0, dark), Tones.readable(soft, backs, 4.5, dark), shade, on
+            dark, page, card, all[2], Tones.readable(ink, backs, 7.0, dark), Tones.readable(soft, backs, 4.5, dark), shade, on, shape, extra, clear
         )
     }
 
@@ -157,10 +176,11 @@ object Looks {
             .put("page", Tones.hex(p.page)).put("card", Tones.hex(p.card)).put("line", Tones.hex(p.line))
             .put("ink", Tones.hex(p.ink)).put("soft", Tones.hex(p.soft)).put("accent", Tones.hex(p.accent)).put("onAccent", Tones.hex(p.onAccent))
             // Google's own colors for text and links fit its own page, so then they stay as they are
-            .put("text", !(p.ink and 0xFFFFFF == (if (p.dark) 0xE8EAED else 0x202124) && Tones.brightness(p.page).let { if (p.dark) it < 0.001 else it > 0.999 }))
+            .put("text", p.extra.isNotEmpty() || !(p.ink and 0xFFFFFF == (if (p.dark) 0xE8EAED else 0x202124) && Tones.brightness(p.page).let { if (p.dark) it < 0.001 else it > 0.999 }))
             .put("links", accent(context) != ACCENT_STYLE || chosen(context, p.dark).colors(context)[5] and 0xFFFFFF != (if (p.dark) 0x8AB4F8 else 0x1A73E8))
             .put("font", font(context)).put("corners", corners(context))
-            .put("box", arrayOf("", "filled", "lines")[FeedOptions.get(context, FeedOptions.STORY_BOX)])
+            .put("shape", Shape.IDS[p.shape]).put("box", if (p.shape == Shape.CARDS) "filled" else if (p.shape == Shape.LINES) "lines" else "")
+            .put("extra", JSONArray(p.extra.map(Tones::hex))).put("glow", p.clear.glow).put("shine", p.clear.shine).put("pane", Shape.pane(p.dark))
             .put("tone", arrayOf("", "soft", "grey")[FeedOptions.get(context, FeedOptions.PICTURE_TONE)])
             .toString()
     }

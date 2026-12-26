@@ -84,7 +84,18 @@ object FeedOptions {
     val ANIMATIONS = Option("opt_animations", R.string.option_animations, ON_OFF, 0)
 
     // Details of the chosen style
-    val STORY_BOX = Option("opt_story_box", R.string.option_story_box, intArrayOf(R.string.box_none, R.string.box_filled, R.string.box_lines), 0)
+    /** One of [Shape]. Chosen from pictures on the Look page. New ones go at the end, since the number is what is kept. */
+    val SHAPE = Option(
+        "opt_shape", R.string.option_shape,
+        intArrayOf(
+            R.string.option_usual, R.string.shape_cards, R.string.shape_outlined, R.string.shape_bubbles, R.string.shape_glass,
+            R.string.shape_big, R.string.shape_tight, R.string.shape_lines
+        ), Shape.USUAL
+    )
+    val GLASS = Option("opt_glass", R.string.option_glass, intArrayOf(R.string.glass_light, R.string.option_usual, R.string.glass_strong), 1)
+    /** Until version 25 a story's background was an option of its own: none, filled, or lines between. */
+    const val OLD_BOX = "opt_story_box"
+    fun shapeOf(oldBox: Int): Int = when (oldBox) { 1 -> Shape.CARDS; 2 -> Shape.LINES; else -> Shape.USUAL }
     val CORNERS = Option(
         "opt_corners", R.string.option_corners,
         intArrayOf(R.string.option_usual, R.string.corners_square, R.string.corners_soft, R.string.corners_round), 0
@@ -97,7 +108,7 @@ object FeedOptions {
     val TAB_MARK = Option("opt_tab_mark", R.string.option_tab_mark, intArrayOf(R.string.mark_line, R.string.mark_pill, R.string.mark_color), 0)
     val PICTURE_TONE = Option("opt_picture_tone", R.string.option_picture_tone, intArrayOf(R.string.option_usual, R.string.tone_soft, R.string.tone_grey), 0)
 
-    val STYLE = listOf(STORY_BOX, CORNERS, FONT, TEXT_STRENGTH, TAB_MARK, PICTURE_TONE)
+    val STYLE = listOf(SHAPE, GLASS, CORNERS, FONT, TEXT_STRENGTH, TAB_MARK, PICTURE_TONE)
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
@@ -111,7 +122,8 @@ object FeedOptions {
     fun get(context: Context, option: Option): Int {
         val prefs = ThemePreferences.prefs(context)
         // Version 4 kept this one as a yes or no
-        val usual = if (option === GOOGLE_TOP && !prefs.getBoolean("google_top", true)) 1 else option.usual
+        val usual = if (option === GOOGLE_TOP && !prefs.getBoolean("google_top", true)) 1
+        else if (option === SHAPE) shapeOf(prefs.getInt(OLD_BOX, 0)) else option.usual
         return prefs.getInt(option.key, usual).coerceIn(0, option.labels.size - 1)
     }
 
@@ -126,7 +138,7 @@ object FeedOptions {
     /** Back to the usual values. The hidden words stay, since they took work to write. */
     fun reset(context: Context) {
         val editor = ThemePreferences.prefs(context).edit().remove("google_top").remove(KEY_TAB_ORDER)
-        ALL.forEach { editor.remove(it.key) }
+        ALL.forEach { if (it !== SHAPE) editor.remove(it.key) } // that one is part of the style
         editor.apply()
         ThemePreferences.noteWebChange(context)
     }

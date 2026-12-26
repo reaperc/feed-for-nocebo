@@ -209,7 +209,60 @@
     if (style.textContent !== css) style.textContent = css;
   };
 
-  const widen = (card, screen) => {
+  // Cards of a feed style stand a little away from the screen's edges. Only once Google's menu and column were
+  // measured, since Google places the menu by numbers for a story as wide as the screen
+  const inset = (card, screen) => {
+    const has = card.hasAttribute('data-feed-inset');
+    if (!/^(cards|outlined|bubbles|glass)$/.test((window.__feedLook || {}).shape || '')) { if (has) card.removeAttribute('data-feed-inset'); return; }
+    if (has || card.__feedInset === false) return;
+    const fits = () => { const r = box(card); return Math.abs(r.left - 8) <= 1 && Math.abs(screen - r.right - 8) <= 1; };
+    for (const how of ['auto', 'part']) {
+      card.setAttribute('data-feed-inset', how);
+      if (fits()) return;
+    }
+    card.removeAttribute('data-feed-inset');
+    card.__feedInset = false;
+  };
+  const inColumn = (r, screen) => r.height > 0 && r.width > screen * 0.5 && r.width <= screen * 0.93 && Math.abs(r.left - (screen - r.right)) <= 6;
+
+  // Big pictures and the tight list: Google's picture gets another height, and keeps its middle
+  const HEIGHT = { big: 0.9, tight: 0.3 };
+  const reshape = (card, screen) => {
+    const part = HEIGHT[(window.__feedLook || {}).shape];
+    if (!part || (window.__feedOptions || {}).pictures === false) return;
+    const img = Array.from(card.querySelectorAll('img')).find(i => { const r = box(i); return r.width > screen * 0.5 && r.height > 80; });
+    if (!img || img.closest('.feed-fill')) return;
+    const was = box(img), to = Math.round(was.width * part), before = box(card).height;
+    if (Math.abs(was.height - to) <= 2) return;
+    const all = [];
+    for (let el = img; el && el !== card; el = el.parentElement) if (Math.abs(box(el).height - was.height) <= 2) all.push(el);
+    const saved = all.map(el => el.getAttribute('style'));
+    all.forEach(el => {
+      set(el, 'height', to + 'px');
+      set(el, 'max-height', 'none');
+      if (el === img) set(el, 'object-fit', 'cover');
+      else { set(el, 'padding-top', '0px'); set(el, 'padding-bottom', '0px'); set(el, 'overflow', 'hidden'); }
+    });
+    const now = box(img);
+    // Everything below the picture has to move along, or it stays as Google made it
+    if (Math.abs(now.height - to) <= 2 && Math.abs(now.width - was.width) <= 2 && Math.abs(box(card).height - before - (to - was.height)) <= 3) {
+      const last = rule => { learned.rules.delete(rule); learned.rules.add(rule); }; // the last one counts
+      all.forEach(el => {
+        const sel = selectorOf(el);
+        if (sel && !Array.from(card.querySelectorAll(sel)).some(x => !all.includes(x)))
+          last(`[data-feed-list] ${sel}{height:${(to / screen * 100).toFixed(2)}vw!important;${el === img ? 'object-fit:cover!important' : 'padding-top:0!important;padding-bottom:0!important;overflow:hidden!important'}}`);
+      });
+      const style = document.getElementById('feed-learned-style') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'feed-learned-style' }));
+      style.textContent = Array.from(learned.rules).join('\n');
+      return;
+    }
+    all.forEach((el, i) => { if (saved[i] === null) el.removeAttribute('style'); else el.setAttribute('style', saved[i]); });
+  };
+
+  // [beside]: how far the column's right side was from the screen's before the story was set in
+  const widen = (card, screen, beside) => {
+    const pad = card.hasAttribute('data-feed-inset') ? 8 : 0;
+    const edge = screen - pad, full = screen - 2 * pad;
     const all = [card, ...card.querySelectorAll('*')].filter(el => !el.closest('.feed-tool'));
     const column = all.filter(el => {
       const r = box(el);
@@ -222,7 +275,7 @@
     const big = pictures.find(p => p.r.width > screen * 0.5 && p.r.height > 80);
     const thumb = big ? null : pictures.find(p => p.r.width >= 56 && p.r.height >= 56);
     const menu = card.__feedPin;
-    if (menu) menu.right -= screen - outer.right; // same distance from the new edge as from the old one
+    if (menu) menu.right -= beside; // same distance from the new edge as from the old one
 
     const heights = big ? all.map(el => box(el).height) : [];
     const saved = all.map(el => el.getAttribute('style'));
@@ -230,12 +283,12 @@
       all.forEach((el, i) => {
         if (saved[i] === null) el.removeAttribute('style'); else el.setAttribute('style', saved[i]);
       });
-      if (menu) { menu.right += screen - outer.right; menu.x = 0; menu.y = 0; }
+      if (menu) { menu.right += beside; menu.x = 0; menu.y = 0; }
     };
 
     // Column made by side padding on a full-width element
     all.forEach(el => {
-      if (box(el).width < screen - 1 || !column.some(c => c.parentElement === el)) return;
+      if (box(el).width < full - 1 || !column.some(c => c.parentElement === el)) return;
       const cs = window.getComputedStyle(el);
       if (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) > screen * 0.1) {
         padded.push(el);
@@ -267,19 +320,19 @@
         });
       }
       const after = box(big.img);
-      fits = after.width > big.r.width && after.left >= -1 && after.right <= screen + 1 &&
+      fits = after.width > big.r.width && after.left >= pad - 1 && after.right <= edge + 1 &&
         Math.abs(after.height / after.width - big.r.height / big.r.width) < 0.03;
     } else if (thumb) {
       // The small picture belongs at the right edge
       const gap = outer.right - thumb.r.right;
       let el = thumb.img;
       while (el.parentElement && el.parentElement !== card && box(el.parentElement).width <= thumb.r.width + 8) el = el.parentElement;
-      const off = Math.round(screen - gap - box(thumb.img).right);
+      const off = Math.round(edge - gap - box(thumb.img).right);
       if (off > 1) set(el, 'transform', `translateX(${off}px)`);
       const after = box(thumb.img);
-      fits = Math.abs(after.right - (screen - gap)) <= 3 && Math.abs(after.width - thumb.r.width) <= 2;
+      fits = Math.abs(after.right - (edge - gap)) <= 3 && Math.abs(after.width - thumb.r.width) <= 2;
     }
-    fits = fits && box(card).right <= screen + 1 && box(column[0]).width >= screen - 2 && pinMenu(card);
+    fits = fits && box(card).right <= edge + 1 && box(column[0]).width >= full - 2 && pinMenu(card);
     if (!fits) undo(); else learn(card, column, padded, tall, big && box(big.img).height / screen);
   };
 
@@ -317,6 +370,13 @@
         if (el) {
           const m = box(el);
           card.__feedPin = { el, right: c.right - m.right, bottom: c.bottom - m.bottom, x: 0, y: 0 };
+          // The learned rules may have widened this story already, and then its menu stands where the narrow one
+          // had its corner. It belongs where the menus of the stories before it are
+          if (wide && !inner && learned.menu && learned.rules.size && el.matches(learned.menu)) {
+            const like = learned[isBig(card, screen) ? 'big' : 'small'], pin = card.__feedPin;
+            if (like) Object.assign(pin, { right: like.right, bottom: like.bottom, final: true });
+            else if (learned.big) pin.right = learned.big.right;
+          }
         } else if (learned.menu) {
           // Not in its corner, but it looks like the menus of the other stories
           el = card.querySelector(learned.menu);
@@ -336,8 +396,11 @@
       if (wide && hasColumn(card, screen)) {
         const pin = card.__feedPin;
         if (pin && pin.final) pin.right += screen - Math.max(...Array.from(card.querySelectorAll('*')).map(box).filter(r => r.width > screen * 0.5 && r.width <= screen * 0.93).map(r => r.right));
-        widen(card, screen);
-      }
+        const beside = screen - box([card, ...card.querySelectorAll('*')].find(el => !el.closest('.feed-tool') && inColumn(box(el), screen))).right;
+        inset(card, screen);
+        widen(card, screen, beside);
+      } else inset(card, screen);
+      if (card.__feedKey === key) reshape(card, screen);
       const pin = card.__feedPin;
       if (pin && !pin.final) {
         learned.menu = learned.menu || selectorOf(pin.el);

@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.Uri
 
 /** Hands a story's title and link to Android's share menu. The app itself sends nothing. */
-class StorySharer(private val context: Context, private val beforeOpening: () -> Unit) {
+class StorySharer(private val context: Context, private val leaveTo: ((Context) -> Boolean) -> Unit) {
     private val finder = ArticleFinder(context)
 
     fun share(title: String, link: Uri) {
@@ -18,9 +18,8 @@ class StorySharer(private val context: Context, private val beforeOpening: () ->
             .putExtra(Intent.EXTRA_SUBJECT, title)
             .putExtra(Intent.EXTRA_TITLE, title)
             .putExtra(Intent.EXTRA_TEXT, if (title.isEmpty()) link.toString() else "$title\n$link")
-        beforeOpening()
-        runCatching {
-            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        leaveTo { from ->
+            runCatching { from.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         }
     }
 

@@ -88,8 +88,41 @@
   // The colors of the chosen look, or Google's own when none was given
   const colors = (dark) => Object.assign(dark
     ? { page: '#000', card: '#141414', line: '#2c2d30', ink: '#e8eaed', soft: '#9aa0a6', accent: '#8ab4f8', onAccent: '#000' }
-    : { page: '#fff', card: '#f1f3f4', line: '#dadce0', ink: '#202124', soft: '#5f6368', accent: '#1a73e8', onAccent: '#fff' }, { box: '', corners: -1, font: '', tone: '' }, window.__feedLook);
-  window.__feedShared = { colors, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean };
+    : { page: '#fff', card: '#f1f3f4', line: '#dadce0', ink: '#202124', soft: '#5f6368', accent: '#1a73e8', onAccent: '#fff' }, { box: '', corners: -1, font: '', tone: '', shape: '', extra: [] }, window.__feedLook);
+
+  // ---- the shape of the feed on the app's own pages. black_theme.js does the same on Google's ----------
+  const see = (hex, a) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`;
+  // The app only ever puts a picture's address in here, and it can't end the text it stands in
+  const cssUrl = from => { try { const u = new URL(from); return u.protocol === 'https:' ? `url("${u.href.replace(/["\\\n]/g, encodeURIComponent)}")` : ''; } catch (_) { return ''; } };
+  const shapeCss = (c) => {
+    const usual = { cards: 16, outlined: 16, bubbles: 28, glass: 22, big: 20 }[c.shape];
+    const r = (c.corners < 0 ? usual : c.corners) + 'px', own = `border:0;border-radius:${r};margin:0 8px 10px;overflow:hidden`;
+    const poster = `.card.poster{border:0;border-radius:${r};margin:0 8px 10px;padding:0;overflow:hidden;background:#111;color:#fff}
+      .card.poster .pic{aspect-ratio:10/9;border-radius:0;margin:0;background:#222}
+      .card.poster h3{position:absolute;left:0;right:0;bottom:0;padding:52px 16px 50px;color:#fff;font-size:21px;line-height:1.28;font-weight:600;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.72) 52px);display:block}
+      .card.poster h3 span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+      .card.poster .meta{position:absolute;left:0;right:0;bottom:0;padding-bottom:12px;color:#ddd}
+      .card.poster .feed-tool{color:#fff!important;background:none!important}`;
+    switch (c.shape) {
+      case 'cards': return `.card{background:${c.card};${own}}`;
+      case 'outlined': return `.card{${own};border:1px solid ${c.line}}`;
+      case 'bubbles': return `.card{background:${c.extra[0]};${own}}.card:nth-child(3n+2){background:${c.extra[1]}}.card:nth-child(3n){background:${c.extra[2]}}
+        .card:not(.little) .pic{margin:8px 8px 0;border-radius:${c.corners < 0 ? 20 : c.corners}px}.card.little .pic{border-radius:${c.corners < 0 ? 20 : c.corners}px}.card h3{font-weight:600}
+        .box,#mine-day{border-radius:${r}}`;
+      case 'glass': {
+        const pane = see('#ffffff', c.pane), edge = `inset 0 0 0 1px ${see(c.dark ? '#ffffff' : '#000000', c.dark ? 0.12 : 0.08)},inset 0 1px 0 ${see('#ffffff', c.dark ? 0.16 : 0.7)}`;
+        const light = (at, i, part) => `radial-gradient(circle 78vw at ${at},${see(c.extra[i], +(c.glow * part).toFixed(3))},${see(c.extra[i], 0)} 100%)`;
+        return `html body{background:transparent}html::before{content:'';position:fixed;z-index:-1;inset:0;pointer-events:none;background:${light('12% 34%', 0, 1)},${light('96% 60%', 1, 1)},${light('28% 96%', 2, 0.8)},${light('78% -4%', 2, 0.9)}}
+          .card{${own};background:${pane};box-shadow:${edge};isolation:isolate}
+          .card::before{content:'';position:absolute;z-index:-1;inset:-24px;clip-path:inset(24px round ${r});pointer-events:none;background:var(--pic,none) center/cover no-repeat;opacity:${c.shine};filter:blur(22px) ${c.dark ? 'saturate(1.7) brightness(.7)' : 'saturate(1.5) contrast(.6) brightness(1.25)'}}
+          .card:not(.little) .pic{border-radius:0}.box,#mine-day{background:${pane};box-shadow:${edge};border-radius:${r}}`;
+      }
+      case 'big': return `.card{background:${c.card};${own}}${poster}`;
+      case 'tight': return `.card{padding:0 0 10px;margin:0}.card h3{padding:9px 12px 0 16px;font-size:16px;line-height:1.3}.card.little .pic,.card a>img{flex:0 0 76px;width:76px;height:76px;margin:10px 16px 0 0}.card .meta{padding-top:4px;padding-bottom:4px}.card .cap{display:none}`;
+      default: return '';
+    }
+  };
+  window.__feedShared = { colors, shapeCss, cssUrl, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean };
 
   // Tell the app when a box inside the page is scrolled down, so that pulling down there scrolls
   // up and doesn't refresh the feed

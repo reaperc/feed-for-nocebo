@@ -7,7 +7,7 @@ exports.esc=1;exports.page=(css,body,W=505,url='https://www.google.com/?hl=en')=
  let map,dirty=true;const cs=e=>w.getComputedStyle(e);
  const lay=()=>{map=new Map();const shift=(e,dx,dy)=>{const b=map.get(e);if(b){b.l+=dx;b.t+=dy}for(const k of e.children)shift(k,dx,dy)};
   const go=(e,x,y,avail)=>{const c=cs(e);if(c.display==='none'){map.set(e,{l:x,t:y,w:0,h:0});return 0}
-   let wd=c.width.endsWith('%')?avail*px(c.width)/100:c.width.endsWith('px')?px(c.width):avail;if(c.maxWidth.endsWith('px'))wd=Math.min(wd,px(c.maxWidth));
+   let wd=c.width.endsWith('%')?avail*px(c.width)/100:c.width.endsWith('px')?px(c.width):avail-px(c.marginLeft)-px(c.marginRight);if(c.maxWidth.endsWith('px'))wd=Math.min(wd,px(c.maxWidth));
    const auto=c.marginLeft==='auto'&&c.marginRight==='auto',l=x+(auto?(avail-wd)/2:px(c.marginLeft)),pl=px(c.paddingLeft),pr=px(c.paddingRight);let h=0;const kids=[...e.children],abs=kids.filter(k=>/absolute|fixed/.test(cs(k).position)),flow=kids.filter(k=>!abs.includes(k));
    if(c.display==='flex'){const fixed=flow.map(k=>cs(k).width.endsWith('px')?px(cs(k).width):null),rest=wd-pl-pr-fixed.reduce((a,b)=>a+(b||0),0);let cx=l+pl;flow.forEach((k,i)=>{const kw=fixed[i]??rest;h=Math.max(h,go(k,cx,y,kw));cx+=kw})}
    else for(const k of flow)h+=go(k,l+pl,y+h,wd-pl-pr)+px(cs(k).marginBottom);

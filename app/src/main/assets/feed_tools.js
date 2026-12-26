@@ -515,12 +515,12 @@
       el.id = 'feed-tools-style';
       document.head.appendChild(el);
     }
-    const c = window.__feedShared.colors(dark()), back = c.box === 'filled' ? c.card : c.page;
+    const c = window.__feedShared.colors(dark()), back = c.box === 'filled' || c.shape === 'big' && !!(window.__mine || window.__later) ? c.card : /^(bubbles|glass)$/.test(c.shape) ? 'transparent' : c.page;
     const css = `[data-feed-read]{opacity:.45!important}` + `.feed-share,.feed-hide,.feed-save{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
       `border-radius:50%;background:${back};color:${c.soft};box-sizing:border-box;line-height:0;cursor:pointer}` +
       `.feed-share:active,.feed-hide:active,.feed-save:active,.feed-save[aria-pressed="true"]{color:${c.accent}}` +
       `#feed-swipe{position:fixed!important;z-index:9998;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;pointer-events:none;font:600 14px Roboto,system-ui,sans-serif}#feed-swipe svg{flex:0 0 auto}` +
-      `#feed-undo{position:fixed!important;left:12px;right:12px;bottom:16px;z-index:9999;display:flex;align-items:center;justify-content:space-between;` +
+      `#feed-undo{position:fixed!important;left:12px;right:12px;bottom:calc(16px + var(--feed-low,0px));z-index:9999;display:flex;align-items:center;justify-content:space-between;` +
       `padding:6px 8px 6px 16px;border-radius:12px;border:1px solid ${c.soft};background:${c.card};color:${c.ink};font:14px Roboto,system-ui,sans-serif}` +
       `#feed-undo button{min-height:40px;padding:0 14px;border:0;background:none;color:${c.accent};font:inherit;font-weight:600}`;
     if (el.textContent !== css) el.textContent = css;

@@ -3,8 +3,8 @@
      com.android.launcher3.WINDOW_OVERLAY service below. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="boo.noce.companion"
-    android:versionCode="25"
-    android:versionName="1.0.3-unofficial.25">
+    android:versionCode="27"
+    android:versionName="1.0.3-unofficial.27">
 
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34" />
 
@@ -58,6 +58,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shows a picture of the feed while another app opens over it, so the home screen doesn't -->
+        <activity
+            android:name="com.custom.glassdiscover.overlay.Doorway"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Doorway" />
 
         <!-- Exported so Nocebo can bind it; CallerGuard refuses every other app -->
         <service

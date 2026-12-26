@@ -41,7 +41,7 @@ object Plan {
         Page.LOOK to listOf(
             Section(R.string.part_text, listOf(on(FeedOptions.TEXT_SIZE, R.string.find_text_size), on(FeedOptions.FONT, R.string.find_font))),
             Section(R.string.part_pictures, listOf(on(FeedOptions.PICTURES, R.string.find_pictures), on(FeedOptions.WEATHER, R.string.find_weather), on(FeedOptions.FALL, R.string.find_weather), on(FeedOptions.ANIMATIONS, R.string.find_animations))),
-            Section(R.string.part_more, listOf(on(FeedOptions.STORY_BOX), on(FeedOptions.CORNERS), on(FeedOptions.TEXT_STRENGTH, R.string.find_font), on(FeedOptions.TAB_MARK), on(FeedOptions.PICTURE_TONE)), more = true)
+            Section(R.string.part_more, listOf(on(FeedOptions.GLASS, R.string.find_shape), on(FeedOptions.CORNERS), on(FeedOptions.TEXT_STRENGTH, R.string.find_font), on(FeedOptions.TAB_MARK), on(FeedOptions.PICTURE_TONE)), more = true)
         ),
         Page.STORIES to listOf(
             Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
@@ -69,11 +69,15 @@ object Plan {
         )
     )
 
+    /** Options that are chosen from pictures on their page, and so have no line of their own. */
+    val PICTURED = mapOf(FeedOptions.SHAPE to Page.LOOK)
+
     val PLACES = listOf(
         Place(Page.SETUP, R.id.card_overlay, R.string.step_overlay_title, R.string.find_setup),
         Place(Page.SETUP, R.id.card_launcher, R.string.step_launcher_title, R.string.find_setup),
         Place(Page.SETUP, R.id.card_google, R.string.step_google_title, R.string.find_google),
         Place(Page.LOOK, R.id.card_style, R.string.quick_look, R.string.find_style),
+        Place(Page.LOOK, R.id.shapes_title, R.string.option_shape, R.string.find_shape),
         Place(Page.LOOK, R.id.row_accent, R.string.option_accent, R.string.find_style),
         Place(Page.MINE, R.id.text_sites, R.string.place_sites, R.string.find_sites),
         Place(Page.TABS, R.id.card_source, R.string.step_feed_source_title, R.string.find_source),

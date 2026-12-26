@@ -4,20 +4,47 @@
 (() => {
   const S = window.__feedShared, app = window.GlassBridge;
   if (!window.__feedBarPx || !S || !app || !app.setBarRoom) return;
-  if (window.__feedBar) { window.__feedBar.run(); return; }
+  if (window.__feedBar) { window.__feedBar.size(); return; }
 
-  const H = Math.round(window.__feedBarPx / (window.devicePixelRatio || 1));
+  // H is all the room at the top. S of it lies below the status bar, where glass goes on, and stays when the
+  // tabs go. B is the same at the bottom, for the phone's own buttons
+  let H = 0, S0 = 0, B = 0;
+  const measure = () => {
+    const px = n => Math.round((n || 0) / (window.devicePixelRatio || 1));
+    H = px(window.__feedBarPx); S0 = px(window.__feedTopPx); B = px(window.__feedLowPx);
+    document.documentElement.style.setProperty('--feed-low', B + 'px');
+  };
+  measure();
   const animate = () => (window.__feedOptions || {}).animate !== false;
   const news = /(^|\.)news\.google\./.test(location.hostname);
   const followers = new Map(); // Google's own bars, with the top that Google gave them
+  const lowered = [];
   let shown = true, told = null, box = null;
+
+  // Under glass, what passes below the bar is blurred. The bar itself only adds a thin color
+  const frost = (window.__feedLook || {}).shape === 'glass' ? document.createElement('div') : null;
+  if (frost) {
+    frost.id = 'feed-frost';
+    frost.className = 'feed-tool';
+    frost.style.cssText = `position:fixed;left:0;right:0;top:0;z-index:9000;pointer-events:none;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)`;
+  }
+  const frosted = () => {
+    if (!frost) return;
+    // Next to the page's body and not in it, where Google's scripts look after everything
+    if (!frost.isConnected) document.documentElement.appendChild(frost);
+    frost.style.height = H + 'px';
+    frost.style.transition = animate() ? 'transform .18s ease-out' : 'none';
+    frost.style.display = told === false ? 'none' : '';
+    frost.style.transform = shown ? 'none' : `translateY(-${H - S0}px)`;
+  };
 
   const style = document.createElement('style');
   style.id = 'feed-bar-style';
   const room = () => {
+    const low = B ? `;padding-bottom:${B}px!important` : '';
     style.textContent = told === false ? '' : box
-      ? `[data-feed-box]{padding-top:${H}px!important}`
-      : `html{padding-top:${H}px!important}`;
+      ? `[data-feed-box]{padding-top:${H}px!important${low}}`
+      : `html{padding-top:${H}px!important${low}}`;
   };
 
   const list = () => window.__feedList && window.__feedList.isConnected ? window.__feedList : null;
@@ -29,7 +56,7 @@
 
   const put = (el, own) => {
     if (animate()) el.style.setProperty('transition', 'top .18s ease-out');
-    el.style.setProperty('top', `${own + (shown ? H : 0)}px`, 'important');
+    el.style.setProperty('top', `${own + (shown ? H : S0)}px`, 'important');
   };
 
   // Everything outside the stories that Google places by itself at the top of the screen
@@ -56,7 +83,7 @@
       }
     };
     walk(document.body, getComputedStyle(document.body).position !== 'static');
-    lower.forEach(([el, own]) => { el.__feedLowered = true; el.style.setProperty('margin-top', `${own + H}px`, 'important'); });
+    lower.forEach(([el, own]) => { el.__feedLowered = true; lowered.push([el, own]); el.style.setProperty('margin-top', `${own + H}px`, 'important'); });
     stick.forEach(([el, own]) => { followers.set(el, own); put(el, own); });
     followers.forEach((own, el) => { if (!el.isConnected) followers.delete(el); });
   };
@@ -79,6 +106,7 @@
       (!box || box.getBoundingClientRect().top <= 2));
     if (good === told) return;
     told = good;
+    frosted();
     if (!good) {
       room();
       followers.forEach((own, el) => el.style.setProperty('top', `${own}px`, 'important'));
@@ -110,6 +138,16 @@
     if (!timer) timer = setTimeout(() => { timer = 0; run(); typingNow(); }, 300);
   }).observe(document.body, { childList: true, subtree: true });
 
-  window.__feedBar = { run, isShown: () => shown, shown: (now) => { shown = now; followers.forEach((own, el) => put(el, own)); } };
+  // The screen turned, or its edges were only known after the page
+  const size = () => {
+    const was = H;
+    measure();
+    if (H !== was) lowered.forEach(([el, own]) => el.style.setProperty('margin-top', `${own + H}px`, 'important'));
+    followers.forEach((own, el) => put(el, own));
+    if (told !== false) room();
+    frosted();
+    run();
+  };
+  window.__feedBar = { run, size, covers: () => (told === false ? 0 : shown ? H : S0), isShown: () => shown, shown: (now) => { shown = now; frosted(); followers.forEach((own, el) => put(el, own)); } };
   run();
 })();

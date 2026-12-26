@@ -119,6 +119,8 @@ object Backup {
             val options = from.optJSONObject("options") ?: JSONObject()
             val prefs = ThemePreferences.prefs(context).edit()
             FeedOptions.ALL.forEach { o -> (options.opt(o.key) as? Int)?.takeIf { it in o.labels.indices }?.let { prefs.putInt(o.key, it) } }
+            // From version 25 or older
+            if (!options.has(FeedOptions.SHAPE.key) && options.has(FeedOptions.OLD_BOX)) prefs.putInt(FeedOptions.SHAPE.key, FeedOptions.shapeOf(options.optInt(FeedOptions.OLD_BOX)))
             prefs.apply()
             from.optJSONArray("tabs")?.let { a -> FeedOptions.setTabOrder(context, FeedOptions.orderFrom((0 until minOf(a.length(), 20)).map { a.optString(it) })) }
             ThemeMode.entries.firstOrNull { it.key == from.optString("theme") }?.let { ThemePreferences.setThemeMode(context, it) }

@@ -1,0 +1,17 @@
+// Glass goes on below the status bar and the phone's own buttons: the page leaves room there, and keeps the strip.
+const fs=require('fs'),L=require('./lay.js');const A=process.argv[2]||__dirname+'/../app/src/main/assets/',rd=f=>fs.readFileSync(A+f,'utf8');
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log((c?'ok   ':'FAIL ')+n,c?'':x)};const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const looks=JSON.parse(fs.readFileSync(__dirname+'/looks.json','utf8'));const look=JSON.parse(JSON.stringify(Object.values(looks).find(l=>l.shape==='glass')||{...Object.values(looks)[0],shape:'glass'}));
+const story=i=>({t:'Story number '+i,u:`https://s.example/${i}`,i:'',d:Date.now()-i*36e5,s:'Site',id:'a',dated:true});
+const open=(px,css='',body='')=>{const w=L.page('article{display:block;height:300px}'+css,'',412,'https://my-feed.invalid/');Object.defineProperty(w,'innerHeight',{value:900});Object.defineProperty(w,'devicePixelRatio',{value:3});w.room=[];w.GlassBridge={myFeed(){},share(){},setHidden(){},setTyping(){},setBarRoom:r=>w.room.push(r),videoAt(){}};
+ w.eval(`window.__feedBlack=true;window.__feedLook=${JSON.stringify(look)};window.__feedOptions={};\n${rd('feed_shared.js')}\n${rd('feed_search.js')}\n${rd('my_feed.js')}\n${rd('feed_tools.js')}`);w.document.body.insertAdjacentHTML('beforeend',body);w.edges=(b,t,l)=>w.eval(`window.__feedBarPx=${b};window.__feedTopPx=${t};window.__feedLowPx=${l};`);w.edges(...px);w.eval(rd('feed_bar.js'));w.eval(`window.__mine.show(${JSON.stringify({first:true,weather:null,sites:[{id:'a',title:'Site',host:'s.example'}],stories:[1,2,3,4,5,6].map(story)})})`);return w};
+const css=w=>w.document.querySelector('#feed-bar-style').textContent,frost=w=>w.document.querySelector('#feed-frost').style;
+(async()=>{
+ let w=open([240,108,72],'','<div id=own style="position:fixed;top:0px;left:0px;height:40px"></div>');await sleep(500);
+ ok('room for the clock and the tabs, and for the buttons below',/padding-top:80px/.test(css(w))&&/padding-bottom:24px/.test(css(w)),css(w));ok('the app hears it',w.room.join()==='true',w.room.join());
+ ok('the first thing lies below both',L.box(w,'#mine-top')[1]>=80,L.box(w,'#mine-top')+'');ok('frost as high as both',frost(w).height==='80px',frost(w).height);ok('notices stay above the buttons',w.document.documentElement.style.getPropertyValue('--feed-low')==='24px');
+ w.eval('window.__feedBar.shown(false)');ok('the tabs go, the strip behind the clock stays',frost(w).transform==='translateY(-44px)',frost(w).transform);ok('bars of the page stop at the clock',w.document.querySelector('#own').style.top==='36px',w.document.querySelector('#own').style.top);ok('covered now: only the strip',w.eval('window.__feedBar.covers()')===36);
+ w.eval('window.__feedBar.shown(true)');w.edges(180,48,0);w.eval('window.__feedBar.size()');ok('other edges, as when the screen turns',/padding-top:60px/.test(css(w))&&!/padding-bottom/.test(css(w))&&frost(w).height==='60px'&&w.document.querySelector('#own').style.top==='60px',css(w)+frost(w).height);w.close();
+ w=open([108,108,72]);await sleep(500);ok('without tabs: only the strip, always',/padding-top:36px/.test(css(w))&&frost(w).height==='36px');w.eval('window.__feedBar.shown(false)');ok('and it never goes',/^(none|translateY\(-?0px\))$/.test(frost(w).transform),frost(w).transform);w.close();
+ w=open([132,0,0]);await sleep(500);ok('other styles: as before',/padding-top:44px!important\}/.test(css(w)),css(w));w.close();
+ console.log(bad?bad+' FAILED':'all passed');process.exit()})();

@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Motion
 import com.custom.glassdiscover.theme.Palette
 import com.custom.glassdiscover.theme.ThemeMode
 import com.custom.glassdiscover.theme.ThemePreferences
@@ -105,7 +106,9 @@ class QuickPanel(
             setStroke(px(1).coerceAtLeast(1), Tones.mix(look.line, look.soft, 0.4))
         }
         textRow(look)
-        title(R.string.quick_look, look, R.id.quick_style_more, R.string.quick_more_look, "look")
+        title(R.string.option_shape, look, R.id.quick_style_more, R.string.quick_more_look, "look")
+        shapeRow(look)
+        title(R.string.quick_colors, look)
         styleRow(look, place)
         if (later) small(context.getString(R.string.quick_look_later), look)
         title(R.string.quick_videos, look, R.id.quick_videos_more, R.string.quick_more_videos, "videos")
@@ -121,9 +124,9 @@ class QuickPanel(
         if (FeedOptions.get(context, FeedOptions.SURPRISE) != 2) sheet.addView(pill(context.getString(R.string.quick_surprise), false, look) { close(atOnce = true); onSurprise() }.apply { id = R.id.quick_surprise },
             LinearLayout.LayoutParams(full, px(44)).apply { topMargin = px(16) })
         val last = LinearLayout(context).apply { setPadding(0, px(8), 0, 0) }
-        last.addView(link(R.id.quick_all, R.string.quick_all, look) { close(atOnce = true); onAll("all") })
+        last.addView(link(R.id.quick_all, R.string.quick_all, look) { close(atOnce = true); onAll("all") }.apply { setPadding(0, 0, px(12), 0) })
         last.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        last.addView(link(R.id.quick_done, R.string.quick_done, look) { close() })
+        last.addView(link(R.id.quick_done, R.string.quick_done, look) { close() }.apply { setPadding(px(12), 0, 0, 0) })
         sheet.addView(last)
     }
 
@@ -150,7 +153,7 @@ class QuickPanel(
         addView(link(viewId, R.string.quick_more, look) { close(atOnce = true); onAll(page) }.apply {
             textSize = 14f
             contentDescription = context.getString(says)
-            setPadding(px(16), 0, px(4), 0)
+            setPadding(px(16), 0, 0, 0)
         })
     })
 
@@ -164,6 +167,7 @@ class QuickPanel(
         setPadding(px(4), 0, px(4), 0)
         isFocusable = true
         setTextColor(look.accent)
+        Motion.touch(this, look, 12f)
         setOnClickListener { press() }
     }
 
@@ -181,6 +185,7 @@ class QuickPanel(
             cornerRadius = 999 * density
             if (chosen) setColor(look.accent) else setStroke(px(1).coerceAtLeast(1), Tones.mix(look.line, look.soft, 0.4))
         }
+        Motion.touch(this, look, 999f)
         setOnClickListener { press() }
     }
 
@@ -229,6 +234,7 @@ class QuickPanel(
                 isSelected = chosen
                 tag = style.id
                 contentDescription = if (chosen) context.getString(R.string.style_chosen, name) else name
+                Motion.touch(this, look, 14f)
                 addView(View(context).apply {
                     val ring = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
@@ -267,6 +273,26 @@ class QuickPanel(
             post { scrollTo(to, 0) }
         }
         sheet.addView(styles)
+    }
+
+    private var shapes: HorizontalScrollView? = null
+
+    private fun shapeRow(look: Palette) {
+        val row = LinearLayout(context)
+        val before = shapes?.scrollX
+        FeedOptions.SHAPE.labels.forEachIndexed { value, name ->
+            row.addView(pill(context.getString(name), value == look.shape, look) {
+                FeedOptions.set(context, FeedOptions.SHAPE, value)
+                change(What.LOOK)
+            }.apply { setPadding(px(16), 0, px(16), 0) }, LinearLayout.LayoutParams(wrap, px(44)).apply { marginEnd = px(8) })
+        }
+        shapes = HorizontalScrollView(context).apply {
+            id = R.id.shapes
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+            post { scrollTo(before ?: (row.getChildAt(look.shape).left - px(60)).coerceAtLeast(0), 0) }
+        }
+        sheet.addView(shapes)
     }
 
     private fun videoRow(look: Palette) {

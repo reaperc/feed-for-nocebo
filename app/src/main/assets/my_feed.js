@@ -33,7 +33,8 @@
     .pill{border:1px solid ${c.line};border-radius:${c.corners < 0 ? 999 : c.corners}px;padding:0 14px;min-height:40px;font-size:14px;font-weight:600;flex:0 0 auto}
     .now{font-size:34px;line-height:1.1}
     .sky{font-size:32px;line-height:1.1}
-.row.wrap{flex-wrap:wrap;gap:0 8px}
+    .row.wrap{flex-wrap:wrap;gap:0 8px;margin:0 -6px}
+    #mine-top>.link{margin-left:-6px}
     .hours{display:flex;justify-content:space-between;margin-top:12px;text-align:center;font-size:13px}
     .day{display:flex;align-items:center;min-height:34px;font-size:14px}
     .day>*{flex:1}.day>:last-child{text-align:right}
@@ -53,6 +54,9 @@
     #mine-views .on{background:${c.accent};color:${c.onAccent};border-color:${c.accent}}
     .groups{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 12px}.groups form{flex:1 1 100%;margin-top:0}
     #mine-ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    button{transition:opacity .16s}button:active{opacity:.55;transition-duration:.04s}
+    .card a{transition:opacity .18s}.card a:active{opacity:.7;transition-duration:.05s}
+    .late img{opacity:0}.soon img{transition:opacity .22s}
     .card h3{margin:0;padding:12px 16px 0;font-size:18px;line-height:1.35;font-weight:500}
     .meta{display:flex;gap:6px;height:28px;align-items:center;padding:6px ${36 + 40 * [opts().share, opts().hideButton, opts().save].filter(x => x !== false).length}px 0 16px;color:${c.soft};font-size:13px;white-space:nowrap;overflow:hidden}
     .meta span:first-child{overflow:hidden;text-overflow:ellipsis}
@@ -62,9 +66,9 @@
     .card.little a{display:flex;flex-direction:row-reverse;align-items:flex-start}
     .card.little .pic{flex:0 0 104px;aspect-ratio:1;border-radius:12px;margin:12px 16px 0 0}
     .card.little h3{flex:1}
-    #mine-new{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;background:${c.accent};color:${c.onAccent};border-radius:999px;padding:0 20px;min-height:44px;font-weight:600;font-size:14px}
+    #mine-new{position:fixed;left:50%;bottom:calc(20px + var(--feed-low,0px));transform:translateX(-50%);z-index:9;background:${c.accent};color:${c.onAccent};border-radius:999px;padding:0 20px;min-height:44px;font-weight:600;font-size:14px}
     ${c.corners < 0 ? '' : `.card:not(.little) .pic{border-radius:${c.box === 'filled' ? 0 : c.corners}px}.card.little .pic{border-radius:${Math.min(c.corners, 16)}px}`}
-    ${c.box === 'filled' ? `.card{background:${c.card};border:0;border-radius:${round(16)};margin:0 8px 10px;overflow:hidden}` : ''}
+    ${window.__feedShared.shapeCss(c)}
     ${c.tone ? `.pic img{filter:${c.tone === 'grey' ? 'grayscale(1)' : 'brightness(.78)'}}` : ''}
     .wait{display:flex;align-items:center;gap:14px;width:100%;text-align:left;min-height:48px}.wait+.wait{border-top:1px solid ${c.line}}.wait b{font-size:24px;min-width:52px;text-align:center;color:${c.accent};font-weight:600}
     .month{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin:6px 0;text-align:center}.month button{min-height:40px;border-radius:999px}.month .on{background:${c.accent};color:${c.onAccent}}.month .now{outline:1px solid ${c.soft};font-size:inherit;line-height:inherit}
@@ -523,22 +527,36 @@
     const box = el('article', 'card'), a = el('a');
     a.href = s.u;
     if (s.a) { a.setAttribute('data-sound', ''); box.classList.add('little'); }
+    // A video's player covers its picture, and a comic is all picture, so words never lie over those
+    const video = opts().videos && isVideo(s.u), poster = c.shape === 'big' && !s.a && !s.w && !s.cap && !video;
+    if (c.shape === 'tight' && !s.w) box.classList.add('little');
     if (s.i && opts().pictures !== false) {
-      const pic = el('div', 'pic' + (opts().videos && isVideo(s.u) ? ' video' : s.a ? ' sound' : s.w ? ' whole' : '')), img = el('img');
+      const pic = el('div', 'pic' + (video ? ' video' : s.a ? ' sound' : s.w ? ' whole' : '')), img = el('img');
       img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
       const unseen = () => box.getBoundingClientRect().top > window.innerHeight;
       // Only a story that is still below the screen may change its height
-      img.addEventListener('error', () => { if (unseen()) pic.remove(); else img.remove(); });
+      img.addEventListener('error', () => { if (unseen()) { pic.remove(); box.classList.remove('poster'); } else img.remove(); box.style.removeProperty('--pic'); });
       img.addEventListener('load', () => { 
         // A comic gets the height it needs, unless that would move what is being read
-        if (s.w) { if (box.getBoundingClientRect().top >= 0 && img.naturalWidth) pic.style.height = Math.min(img.naturalHeight / img.naturalWidth, 3) * 100 + 'vw'; } else if (img.naturalWidth < 300 && unseen()) box.classList.add('little');
+        if (s.w) { if (box.getBoundingClientRect().top >= 0 && img.naturalWidth) pic.style.height = Math.min(img.naturalHeight / img.naturalWidth, 3) * 100 + 'vw'; } else if (img.naturalWidth < 300 && unseen()) { box.classList.remove('poster'); box.classList.add('little'); }
       });
       img.src = s.i;
       if (pic.classList.contains('video')) pic.__video = s.u;
       pic.append(img);
       a.append(pic);
+      // A picture that takes a moment fades in instead of popping up
+      if (opts().animate !== false && !img.complete) {
+        pic.classList.add('late', 'soon');
+        const there = () => pic.classList.remove('late');
+        img.addEventListener('load', there);
+        img.addEventListener('error', there);
+      }
+      if (poster) box.classList.add('poster');
+      if (c.shape === 'glass') box.style.setProperty('--pic', window.__feedShared.cssUrl(s.i));
     }
-    a.append(el('h3', '', s.t));
+    const name = el('h3');
+    name.append(el('span', '', s.t));
+    a.append(name);
     if (s.cap) a.append(el('div', 'cap', s.cap));
     const meta = el('div', 'meta'), old = age(s);
     meta.append(el('span', '', s.saved ? `${s.s || 'Read later'}${s.s ? ' · Read later' : ''}` : s.about ? `${s.s} · ${s.about}` : s.s));
@@ -553,7 +571,7 @@
     const over = new Set(); // played to the end, or can't be played here
     let at = null, told = '', timer = 0, button = null;
     const send = what => { if (what !== told) { told = what; window.GlassBridge.videoAt(what); } };
-    const bar = () => (window.__feedBar && window.__feedBar.isShown && window.__feedBar.isShown() ? (window.__feedBarPx || 0) / (window.devicePixelRatio || 1) : 0);
+    const bar = () => (window.__feedBar && window.__feedBar.covers ? window.__feedBar.covers() : 0);
     const inView = (pic, part) => {
       if (!pic.isConnected || pic.closest('.card').style.display === 'none') return false;
       const r = pic.getBoundingClientRect(), high = window.innerHeight;

@@ -22,6 +22,7 @@ import com.custom.glassdiscover.mine.MyFeed
 import com.custom.glassdiscover.mine.ReadLater
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Motion
 import com.custom.glassdiscover.theme.ThemePreferences
 import org.json.JSONObject
 
@@ -33,7 +34,7 @@ class ReaderPanel(
     private val openPage: (Uri) -> Unit,
     private val share: (String, String) -> Unit,
     /** Another screen opens over the feed, which comes back afterwards. */
-    private val leaving: () -> Unit = {},
+    private val leaveTo: ((Context) -> Boolean) -> Unit = { it(context) },
     private val later: (Story, Boolean) -> Unit
 ) {
     class Story(val title: String, val url: String, val source: String, val image: String)
@@ -143,8 +144,7 @@ class ReaderPanel(
 
     private fun voiceSettings() {
         if (speaker.state != Speaker.State.TROUBLE) return
-        leaving()
-        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        leaveTo { from -> runCatching { from.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     }
 
     private fun words(why: String) = context.getString(
@@ -233,6 +233,7 @@ class ReaderPanel(
             isClickable = true
             isFocusable = true
             setOnClickListener { press() }
+            Motion.touch(this, look, 12f)
             if (into === bar) bar.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (52 * density).toInt(), weight))
             else into.addView(this, LinearLayout.LayoutParams((72 * density).toInt(), (48 * density).toInt()))
         }
@@ -263,16 +264,13 @@ class ReaderPanel(
             addView(row)
             addView(bar)
             val (left, top, right, bottom) = insets().toList()
-            setPadding(left, top, right, bottom)
+            setPadding(left, top, right, 0)
+            bar.setPadding(0, 0, 0, bottom) // its color goes on below the phone's own buttons
         }
         web = article
         view = panel
         host.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        if (FeedOptions.animate(context)) {
-            panel.alpha = 0f
-            panel.translationY = 24 * density
-            panel.animate().alpha(1f).translationY(0f).setDuration(180L).start()
-        }
+        Motion.comeIn(panel)
     }
 
     private fun showSaved() {
@@ -286,14 +284,19 @@ class ReaderPanel(
         turn++
         story = null
         val old = web
-        view?.let { it.animate().cancel(); host.removeView(it) }
+        view?.let { leaving ->
+            leaving.isClickable = false
+            Motion.leave(leaving) {
+                host.removeView(leaving)
+                // Not in the middle of one of its own callbacks
+                old?.let { it.stopLoading(); host.post { it.destroy() } }
+            }
+        }
         view = null
         web = null
         saveButton = null
         listenButton = null
         listenRow = null
-        // Not in the middle of one of its own callbacks
-        old?.let { it.stopLoading(); host.post { it.destroy() } }
     }
 
     fun stop() {

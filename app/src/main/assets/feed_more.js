@@ -21,7 +21,7 @@
   // Everything moves by transform and opacity only, so no motion can shift the page
   const style = document.createElement('style');
   style.id = 'feed-motion-style';
-  const restyle = () => { C = S.colors(!!window.__feedBlack); style.textContent = `
+  const restyle = () => { C = S.colors(!!window.__feedBlack); const tall = { big: 90, tight: 30 }[C.shape] || 52; style.textContent = `
     @keyframes feed-turn { to { transform: rotate(360deg) } }
     @keyframes feed-breathe { 50% { opacity: .55 } }
     @keyframes feed-word { from { opacity: 0; transform: translateY(6px) } }
@@ -36,12 +36,12 @@
     .feed-motion #feed-undo { animation: feed-rise .26s ease-out }
     .feed-wait { padding: 0 0 22px; pointer-events: none }
     .feed-wait i { display: block; background: ${C.card}; border-radius: 6px; margin: 12px 16px 0; height: 16px }
-    .feed-wait i:first-child { margin: 0; height: 52vw; border-radius: ${C.corners < 0 ? 0 : C.corners}px }
+    .feed-wait i:first-child { margin: 0; height: ${tall}vw; border-radius: ${C.corners < 0 ? 0 : C.corners}px }
     .feed-wait i:nth-child(3) { width: 60% } .feed-wait i:last-child { width: 32%; height: 11px }
     .feed-motion .feed-wait { animation: feed-breathe 1.6s ease-in-out infinite }
     .feed-fill { position: relative; padding: 0 0 12px; font-family: ${C.font || 'Roboto, system-ui, sans-serif'}; color: ${C.ink} }
     .feed-fill a { display: block; color: inherit; text-decoration: none }
-    .feed-fill .feed-fill-pic { height: 52vw; background: ${C.card}; overflow: hidden }
+    .feed-fill .feed-fill-pic { height: ${tall}vw; background: ${C.card}; overflow: hidden }
     .feed-fill .feed-fill-pic img { display: block; width: 100%; height: 100%; object-fit: cover }
     .feed-fill h3 { margin: 0; padding: 12px 16px 0; font-size: 18px; line-height: 1.35; font-weight: 500 }
     .feed-fill .feed-fill-by { display: flex; gap: 6px; align-items: center; height: 34px; padding: 6px 108px 0 16px; font-size: 13px; color: ${C.soft}; white-space: nowrap; overflow: hidden }

@@ -3,6 +3,8 @@
     <item name="edit_hidden_words" type="id" />
     <item name="color_role" type="id" />
     <item name="styles_dark" type="id" />
+    <item name="shapes" type="id" />
+    <item name="shapes_title" type="id" />
     <item name="styles_light" type="id" />
     <item name="row_accent" type="id" />
     <item name="edit_color_code" type="id" />

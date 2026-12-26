@@ -15,6 +15,7 @@
   style.textContent = `
     body{color:${c.ink};font:16px/1.4 ${c.font || 'Roboto,system-ui,sans-serif'};-webkit-text-size-adjust:none;overflow-wrap:break-word}
     button{font:inherit;color:${c.accent};background:none;border:0;padding:0 6px;margin:0;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    button{transition:opacity .16s}button:active{opacity:.55;transition-duration:.04s}.card a{transition:opacity .18s}.card a:active{opacity:.7;transition-duration:.05s}
     #later-top{display:flex;align-items:center;padding:4px 16px}
     #later-top span{flex:1;color:${c.soft};font-size:13px}
     #later-end{padding:32px 24px;text-align:center;color:${c.soft};font-size:14px}
@@ -24,7 +25,8 @@
     .card h3{flex:1;min-width:0;margin:0;padding:12px 16px 0;font-size:17px;line-height:1.35;font-weight:500}
     .card.opened h3{color:${c.soft}}
     .meta{height:28px;line-height:28px;padding:6px 108px 0 16px;color:${c.soft};font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    ${c.box === 'filled' ? `.card{background:${c.card};border:0;border-radius:${round(16)};margin:0 8px 8px}` : ''}
+    ${window.__feedShared.shapeCss(c)}
+    .card.poster a{display:block}.card.poster .pic{overflow:hidden}.card.poster .pic img{display:block;width:100%;height:100%;margin:0;border-radius:0}
     ${c.tone ? `.card img{filter:${c.tone === 'grey' ? 'grayscale(1)' : 'brightness(.78)'}}` : ''}
   `;
   document.head.appendChild(style);
@@ -60,11 +62,22 @@
     if (s.i && opts().pictures !== false) {
       const img = el('img');
       img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
-      img.addEventListener('error', () => img.remove());
       img.src = s.i;
-      a.append(img);
+      if (c.shape === 'big') {
+        const pic = el('div', 'pic');
+        pic.append(img);
+        a.append(pic);
+        box.classList.add('poster');
+        img.addEventListener('error', () => { pic.remove(); box.classList.remove('poster'); });
+      } else {
+        img.addEventListener('error', () => img.remove());
+        a.append(img);
+      }
+      if (c.shape === 'glass') box.style.setProperty('--pic', window.__feedShared.cssUrl(s.i));
     }
-    a.append(el('h3', '', s.t));
+    const name = el('h3');
+    name.append(el('span', '', s.t));
+    a.append(name);
     let host = '';
     try { host = new URL(s.u).hostname.replace(/^www\./, ''); } catch (_) {}
     const meta = el('div', 'meta', s.s || host);
