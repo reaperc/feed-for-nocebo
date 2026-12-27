@@ -11,7 +11,7 @@
   // second that the reader has scrolled lately
   const AHEAD = { auto: [5, 14, 2], less: [3, 6, 1], most: [10, 20, 3], metered: [3, 8, 1] };
   let fresh = [], tapped = 0;
-  let busy = false, byHand = false, tries = 0, gained = 0, text = 'Load More Stories', nothing = false, dry = 0, restUntil = 0, turnAt = 0;
+  let busy = false, byHand = false, tries = 0, gained = 0, text = 'Load more stories', nothing = false, dry = 0, restUntil = 0, turnAt = 0;
   let asked = false, began = 0, spent = 0, total = 0, kept = 0, filled = 0, caught = 0, stuck = false, speed = 0, speedAt = 0;
 
   const animate = () => opts().animate !== false;
@@ -151,10 +151,10 @@
       dry = gained > 0 ? 0 : dry + 1;
       restUntil = gained > 0 ? 0 : Date.now() + (wait || REST[Math.min(dry, REST.length) - 1]);
     }
-    if (gained > 0 || (turn && !tap)) label('Load More Stories');
-    else if (turn) label('More in a moment');
+    if (gained > 0 || (turn && !tap)) label('Load more stories');
+    else if (turn) label('More coming soon');
     else if (nothing || (wait && !failed)) label('No new stories right now');
-    else label(tap ? 'Could not load more. Tap to try again' : 'Load More Stories');
+    else label(tap ? 'Couldn’t load more. Tap to try again' : 'Load more stories');
     console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : turn ? 'its turn comes' : wait ? 'resting' : gained ? 'ok' : 'nothing new'} reserve=${Math.max(0, left()).toFixed(1)} rate=${(total / Math.max(1, spent / 1000)).toFixed(1)} speed=${speed.toFixed(1)} kept=${kept} filled=${filled} caught=${caught}`);
     later(gained > 0 ? 60 : Math.max(60, restUntil - Date.now(), turnAt - Date.now()));
     places();
@@ -305,16 +305,16 @@
       const note = document.getElementById('feed-kept-note');
       if (note) note.remove();
       if (n) say(n === 1 ? '1 new story' : n + ' new stories');
-      else if (byHand0) say('Google has nothing newer right now');
+      else if (byHand0) say('You’re up to date');
     } else {
       const wait = batch && batch.wait || 0;
       if (wait > SHORT) restUntil = Date.now() + wait;
       const justNow = wait > 0 && wait <= 90000 && !batch.why;
-      if (byHand0) say(justNow ? 'Google was asked just now. Try again in a minute' : batch && batch.why === 'no answer' ? 'Google didn’t answer. Your stories are still here' : 'Google sent no new stories. Yours are still here', !justNow);
+      if (byHand0) say(justNow ? 'Just checked. Try again in a minute' : batch && batch.why === 'no answer' ? 'Couldn’t reach Google. Your stories are still here' : 'No new stories right now', !justNow);
     }
     total += n;
     if (window.GlassBridge.refreshed) window.GlassBridge.refreshed(n);
-    label('Load More Stories');
+    label('Load more stories');
     places();
     later(400);
   };

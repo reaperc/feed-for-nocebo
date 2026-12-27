@@ -59,6 +59,10 @@ object FeedOptions {
     val ORDER = Option("opt_order", R.string.option_order, intArrayOf(R.string.order_mixed, R.string.order_newest), 0)
     /** How often the phone looks for new videos and episodes, once an alert is on. */
     val ALERTS = Option("opt_alerts", R.string.option_alerts, intArrayOf(R.string.alerts_1, R.string.alerts_3, R.string.alerts_6, R.string.alerts_12), 1)
+    /** What is saved on Wi-Fi, to read and hear without a connection. */
+    val OFF_STORIES = Option("opt_offline", R.string.option_off_stories, intArrayOf(R.string.off_stories_30, R.string.off_stories_100, R.string.off_only_later, R.string.option_off), 0)
+    val OFF_EPISODES = Option("opt_offline_sound", R.string.option_off_episodes, intArrayOf(R.string.off_episodes_1, R.string.off_episodes_3, R.string.off_only_later, R.string.option_off), 0)
+    val OFF_SPACE = Option("opt_offline_space", R.string.option_off_space, intArrayOf(R.string.off_space_250, R.string.off_space_500, R.string.off_space_1000, R.string.off_space_3000), 1)
     val WEATHER = Option("opt_weather", R.string.option_weather, SHOWN_HIDDEN, 0)
     /** What a swipe to the right on a story does. To the left closes the feed. */
     val STORY_SWIPE = Option("opt_story_swipe", R.string.option_story_swipe, intArrayOf(R.string.story_swipe_both, R.string.story_swipe_save, R.string.option_off), 0)
@@ -73,13 +77,49 @@ object FeedOptions {
     /** NASA's picture and an event of the day, at the top of My feed. */
     val DAILY = Option("opt_daily", R.string.option_daily, intArrayOf(R.string.daily_both, R.string.daily_shot, R.string.daily_facts, R.string.option_off), 0)
     /** Days until something, on My feed. */
-    val COUNTDOWNS = Option("opt_countdowns", R.string.option_countdowns, SHOWN_HIDDEN, 0)
+    val COUNTDOWNS = Option("opt_countdowns", R.string.option_countdowns, ON_OFF, 0)
     val RECAP = Option("opt_recap", R.string.option_recap, ON_OFF, 0)
+    // The other widgets on My feed: see [com.custom.glassdiscover.mine.Widgets]. New ones are off until the person wants them
+    val W_WEATHER = Option("opt_w_weather", R.string.widget_weather, ON_OFF, 0)
+    val W_CALENDAR = Option("opt_w_calendar", R.string.widget_calendar, ON_OFF, 1)
+    val CAL_DAYS = Option("opt_cal_days", R.string.option_cal_days, intArrayOf(R.string.cal_2, R.string.cal_7, R.string.cal_30), 1)
+    val W_NOTES = Option("opt_w_notes", R.string.widget_notes, ON_OFF, 1)
+    val W_CLOCKS = Option("opt_w_clocks", R.string.widget_clocks, ON_OFF, 1)
+    val W_RATES = Option("opt_w_rates", R.string.widget_rates, ON_OFF, 1)
+    val W_WORD = Option("opt_w_word", R.string.widget_word, ON_OFF, 1)
+    val W_SUN = Option("opt_w_sun", R.string.widget_sun, ON_OFF, 1)
+    val W_QUAKES = Option("opt_w_quakes", R.string.widget_quakes, ON_OFF, 1)
+    /** Hold a widget on My feed to move it. */
+    val W_HOLD = Option("opt_w_hold", R.string.option_w_hold, ON_OFF, 0)
+    val QUAKES_NEAR = Option("opt_quakes_near", R.string.option_quakes_near, intArrayOf(R.string.near_100, R.string.near_300, R.string.near_1000, R.string.near_all), 1)
+    // My radio: see [com.custom.glassdiscover.listen.Radio]
+    val RADIO = Option("opt_radio", R.string.option_radio, SHOWN_HIDDEN, 0)
+    val RADIO_PLAYS = Option("opt_radio_plays", R.string.option_radio_plays, intArrayOf(R.string.radio_mixed, R.string.radio_articles_first, R.string.radio_episodes_first, R.string.radio_articles, R.string.radio_episodes), 0)
+    val RADIO_DATA = Option("opt_radio_data", R.string.option_radio_data, intArrayOf(R.string.radio_data_here, R.string.radio_data_articles, R.string.radio_data_all), 0)
+    val RADIO_SLEEP = Option("opt_radio_sleep", R.string.option_radio_sleep, intArrayOf(R.string.option_off, R.string.sleep_15, R.string.sleep_30, R.string.sleep_45, R.string.sleep_60), 0)
     val SURPRISE = Option("opt_surprise", R.string.option_surprise, intArrayOf(R.string.surprise_shake, R.string.surprise_button, R.string.option_off), 0)
     val SWIPE = Option(
         "opt_swipe", R.string.option_swipe,
         intArrayOf(R.string.swipe_shortest, R.string.swipe_short, R.string.swipe_long), 1
     )
+
+    /** One card for the same news from several sites, on My feed. */
+    val ONE_CARD = Option("opt_one_card", R.string.option_one_card, ON_OFF, 0)
+
+    // The morning and the night: see [Modes]
+    val MODES = Option("opt_modes", R.string.option_modes, ON_OFF, 1)
+    private val MODE_SHAPES = intArrayOf(
+        R.string.mode_usual, R.string.option_usual, R.string.shape_cards, R.string.shape_outlined, R.string.shape_bubbles, R.string.shape_glass,
+        R.string.shape_big, R.string.shape_tight, R.string.shape_lines
+    )
+    private val MODE_TABS = intArrayOf(R.string.mode_usual, R.string.tab_discover, R.string.feed_source_news, R.string.tab_mine, R.string.tab_later)
+    private val MODE_FIRST = intArrayOf(R.string.mode_usual, R.string.first_news, R.string.first_fun, R.string.first_sound)
+    val MORNING_SHAPE = Option("opt_morning_shape", R.string.option_morning_shape, MODE_SHAPES, 0)
+    val NIGHT_SHAPE = Option("opt_night_shape", R.string.option_night_shape, MODE_SHAPES, 0)
+    val MORNING_TAB = Option("opt_morning_tab", R.string.option_morning_tab, MODE_TABS, 3)
+    val NIGHT_TAB = Option("opt_night_tab", R.string.option_night_tab, MODE_TABS, 3)
+    val MORNING_FIRST = Option("opt_morning_first", R.string.option_morning_first, MODE_FIRST, 1)
+    val NIGHT_FIRST = Option("opt_night_first", R.string.option_night_first, MODE_FIRST, 2)
 
     val ANIMATIONS = Option("opt_animations", R.string.option_animations, ON_OFF, 0)
 
@@ -93,6 +133,9 @@ object FeedOptions {
         ), Shape.USUAL
     )
     val GLASS = Option("opt_glass", R.string.option_glass, intArrayOf(R.string.glass_light, R.string.option_usual, R.string.glass_strong), 1)
+    /** What the page does below the status bar: see [Edge]. Chosen from pictures, too. The first one is how it was before version 28. */
+    val BAR = Option("opt_bar", R.string.option_bar, intArrayOf(R.string.bar_goes_along, R.string.bar_plain, R.string.bar_frost, R.string.bar_shade, R.string.bar_clear), 0)
+    val BAR_THROUGH = Option("opt_bar_through", R.string.option_bar_through, intArrayOf(R.string.bar_little, R.string.option_usual, R.string.bar_lot), 1)
     /** Until version 25 a story's background was an option of its own: none, filled, or lines between. */
     const val OLD_BOX = "opt_story_box"
     fun shapeOf(oldBox: Int): Int = when (oldBox) { 1 -> Shape.CARDS; 2 -> Shape.LINES; else -> Shape.USUAL }
@@ -108,18 +151,23 @@ object FeedOptions {
     val TAB_MARK = Option("opt_tab_mark", R.string.option_tab_mark, intArrayOf(R.string.mark_line, R.string.mark_pill, R.string.mark_color), 0)
     val PICTURE_TONE = Option("opt_picture_tone", R.string.option_picture_tone, intArrayOf(R.string.option_usual, R.string.tone_soft, R.string.tone_grey), 0)
 
-    val STYLE = listOf(SHAPE, GLASS, CORNERS, FONT, TEXT_STRENGTH, TAB_MARK, PICTURE_TONE)
+    val STYLE = listOf(SHAPE, BAR, GLASS, BAR_THROUGH, CORNERS, FONT, TEXT_STRENGTH, TAB_MARK, PICTURE_TONE)
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, ALERTS,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
         TABS, FIRST_TAB, MY_TAB, LATER_TAB, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES
     )
 
     private const val KEY_HIDDEN = "hidden_words"
     private const val MAX_HIDDEN = 200
 
-    fun get(context: Context, option: Option): Int {
+    /** What counts now. The feed style can be another one in the morning and at night. */
+    fun get(context: Context, option: Option): Int = (if (option === SHAPE) Modes.shape(context) else null) ?: chosen(context, option)
+
+    /** What the person chose for the whole day. */
+    fun chosen(context: Context, option: Option): Int {
         val prefs = ThemePreferences.prefs(context)
         // Version 4 kept this one as a yes or no
         val usual = if (option === GOOGLE_TOP && !prefs.getBoolean("google_top", true)) 1
@@ -128,18 +176,23 @@ object FeedOptions {
     }
 
     fun set(context: Context, option: Option, value: Int) {
+        if (option === SHAPE && Modes.takeShape(context, value)) return
         ThemePreferences.prefs(context).edit().putInt(option.key, value).apply()
         // Nothing is remembered that isn't used
         if (option === SEEN && value == SEEN_SAME) ReadStories(context).clear()
         if (option === RECAP && value == 1) com.custom.glassdiscover.mine.Recap(context).clear()
+        if (option === OFF_STORIES || option === OFF_EPISODES || option === OFF_SPACE) com.custom.glassdiscover.mine.Offline.chosen(context)
         ThemePreferences.noteWebChange(context)
     }
 
     /** Back to the usual values. The hidden words stay, since they took work to write. */
     fun reset(context: Context) {
         val editor = ThemePreferences.prefs(context).edit().remove("google_top").remove(KEY_TAB_ORDER)
-        ALL.forEach { if (it !== SHAPE) editor.remove(it.key) } // that one is part of the style
+        ALL.forEach { if (it !== SHAPE && it !== BAR) editor.remove(it.key) } // those are part of the style
+        Modes.reset(editor)
+        com.custom.glassdiscover.mine.Widgets.reset(editor)
         editor.apply()
+        com.custom.glassdiscover.mine.Offline.chosen(context)
         ThemePreferences.noteWebChange(context)
     }
 
@@ -173,7 +226,7 @@ object FeedOptions {
     fun refreshAfterMs(context: Context): Long = REFRESH_MINUTES[get(context, REFRESH)] * 60_000L
 
     /** Mobile data, or Wi-Fi that the person marked as limited. */
-    private fun isMetered(context: Context): Boolean = runCatching {
+    fun isMetered(context: Context): Boolean = runCatching {
         context.getSystemService(android.net.ConnectivityManager::class.java)!!.isActiveNetworkMetered
     }.getOrDefault(true)
 
@@ -183,6 +236,12 @@ object FeedOptions {
     /** Whether a video on My feed may start without a tap right now. */
     fun startsAlone(context: Context): Boolean =
         playsHere(context) && (get(context, AUTOPLAY) == 1 || get(context, AUTOPLAY) == 0 && !isMetered(context))
+
+    /** False when the phone itself says that nothing is connected, or that what is connected leads nowhere. */
+    fun isConnected(context: Context): Boolean = runCatching {
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java)!!
+        net.getNetworkCapabilities(net.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(true)
 
     fun hidden(context: Context): List<String> =
         ThemePreferences.prefs(context).getString(KEY_HIDDEN, "").orEmpty().split('\n').filter { it.isNotBlank() }
@@ -215,6 +274,8 @@ object FeedOptions {
         .put("share", isOn(context, SHARE))
         .put("shareLabel", context.getString(R.string.share_story))
         .put("animate", animate(context))
+        .put("hold", isOn(context, W_HOLD))
+        .put("radio", isOn(context, RADIO))
         .put("more", get(context, MORE) != 1)
         .put("ahead", arrayOf("auto", "", "less", "most")[get(context, MORE)])
         .put("metered", isMetered(context))

@@ -46,6 +46,14 @@ class PullToRefreshLayout @JvmOverloads constructor(
         visibility = View.GONE
     }
 
+    /** The page has the finger to itself until it's lifted: no pull, no spring, and no swipe further out. */
+    fun keepOut() {
+        if (!touching || mode != Mode.NONE) return
+        keptOut = true
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+    private var keptOut = false
+
     private enum class Mode { NONE, PULLING, BOTTOM }
 
     /** Room at the top that a bar covers. The spinner comes out below it. */
@@ -103,6 +111,7 @@ class PullToRefreshLayout @JvmOverloads constructor(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
+                keptOut = false
                 scrollCount = 0
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
@@ -129,7 +138,7 @@ class PullToRefreshLayout @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (ev.pointerCount != 1) return false
+                if (keptOut || ev.pointerCount != 1) return false
                 val dy = ev.y - downY
                 val upright = abs(dy) > abs(ev.x - downX) * 1.5f
                 // Each end takes over only once the finger keeps going, counted from where the page

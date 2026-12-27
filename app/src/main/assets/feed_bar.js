@@ -15,27 +15,38 @@
     document.documentElement.style.setProperty('--feed-low', B + 'px');
   };
   measure();
+  let drawnFor = [H, S0, B, window.__feedEdge || ''].join();
   const animate = () => (window.__feedOptions || {}).animate !== false;
   const news = /(^|\.)news\.google\./.test(location.hostname);
   const followers = new Map(); // Google's own bars, with the top that Google gave them
   const lowered = [];
   let shown = true, told = null, box = null;
 
-  // Under glass, what passes below the bar is blurred. The bar itself only adds a thin color
-  const frost = (window.__feedLook || {}).shape === 'glass' ? document.createElement('div') : null;
-  if (frost) {
+  // What passes below the bar can be blurred. The bar itself, a view of the app's, only adds a thin color
+  let frost = null;
+  const edge = () => window.__feedEdge || '';
+  const blurs = () => /^(frost|clear)$/.test(edge()) || edge() !== 'shade' && (window.__feedLook || {}).shape === 'glass';
+  const make = () => {
+    frost = document.createElement('div');
     frost.id = 'feed-frost';
     frost.className = 'feed-tool';
     frost.style.cssText = `position:fixed;left:0;right:0;top:0;z-index:9000;pointer-events:none;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)`;
-  }
+  };
   const frosted = () => {
-    if (!frost) return;
+    if (!blurs()) { if (frost) frost.remove(); frost = null; return; }
+    if (!frost) make();
     // Next to the page's body and not in it, where Google's scripts look after everything
     if (!frost.isConnected) document.documentElement.appendChild(frost);
-    frost.style.height = H + 'px';
-    frost.style.transition = animate() ? 'transform .18s ease-out' : 'none';
+    // With a clear status bar only the tabs are frosted, and they float: the numbers are those of Edge in the app
+    const clear = edge() === 'clear', c = (window.__feedLook || {}).corners, high = clear ? Math.max(0, H - S0 - 6) : H;
+    frost.style.top = clear ? S0 + 'px' : '0';
+    frost.style.left = frost.style.right = clear ? '8px' : '0';
+    frost.style.borderRadius = clear ? (c >= 0 ? Math.min(c, 22) : 22) + 'px' : '0';
+    frost.style.opacity = clear && !shown ? '0' : '1';
+    frost.style.height = high + 'px';
+    frost.style.transition = animate() ? 'transform .18s ease-out,opacity .14s ease-out' : 'none';
     frost.style.display = told === false ? 'none' : '';
-    frost.style.transform = shown ? 'none' : `translateY(-${H - S0}px)`;
+    frost.style.transform = shown ? 'none' : `translateY(-${clear ? high : H - S0}px)`;
   };
 
   const style = document.createElement('style');
@@ -140,13 +151,15 @@
 
   // The screen turned, or its edges were only known after the page
   const size = () => {
-    const was = H;
+    const was = H, all = () => [H, S0, B, edge()].join(), before = drawnFor;
     measure();
+    drawnFor = all();
     if (H !== was) lowered.forEach(([el, own]) => el.style.setProperty('margin-top', `${own + H}px`, 'important'));
     followers.forEach((own, el) => put(el, own));
     if (told !== false) room();
     frosted();
     run();
+    if (told !== null && before !== drawnFor) app.setBarRoom(told);
   };
   window.__feedBar = { run, size, covers: () => (told === false ? 0 : shown ? H : S0), isShown: () => shown, shown: (now) => { shown = now; frosted(); followers.forEach((own, el) => put(el, own)); } };
   run();

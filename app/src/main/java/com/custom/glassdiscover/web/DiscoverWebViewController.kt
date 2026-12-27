@@ -20,6 +20,7 @@ import com.custom.glassdiscover.BuildConfig
 import com.custom.glassdiscover.compat.PullToRefreshLayout
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.mine.MyFeed
+import com.custom.glassdiscover.mine.Offline
 import com.custom.glassdiscover.mine.ReadLater
 import com.custom.glassdiscover.mine.ReadStories
 import com.custom.glassdiscover.mine.YouTube
@@ -39,6 +40,9 @@ interface TabBarRoom {
     /** How much of it the status bar takes, which never goes away, and the same at the bottom. Usually 0. */
     fun top(): Int = 0
     fun bottom(): Int = 0
+
+    /** One of the names in Edge, for what the page itself has to draw there. */
+    fun edge(): String = ""
 
     /** The page keeps that room free, or could not make it. */
     fun onRoom(ready: Boolean)
@@ -105,7 +109,8 @@ class DiscoverWebViewController(
         onWeather = { onWeather?.invoke() },
         onSetup = { step ->
             leaveTo { from -> runCatching { from.startActivity(Intent(from, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", step).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
-        }
+        },
+        onOpen = { what -> leaveTo { from -> runCatching { from.startActivity(what) }.isSuccess } }
     ).also { myFeed = it }
 
     private val searchScript: String by lazy {
@@ -171,7 +176,7 @@ class DiscoverWebViewController(
     /** The feed was opened again with its page still there. */
     fun lookForNews() {
         mine().refreshWeather()
-        if (isMine() && MyFeed.isPage(webView.url)) mine().refreshIfOld()
+        if (isMine() && MyFeed.isPage(webView.url)) mine().run { refreshIfOld(); lookAtWidgets() }
     }
 
     private fun injectMyFeed() {
@@ -232,10 +237,11 @@ class DiscoverWebViewController(
     /** An episode plays at the bottom of the feed. [otherwise] when it isn't one that My feed has. */
     private fun listen(link: String, otherwise: () -> Unit) {
         mine().episode(link) { found ->
-            if (found == null) return@episode otherwise()
+            // One that was saved long ago may be gone from My feed
+            val episode = found ?: Offline(context).episode(link) ?: return@episode otherwise()
             video?.pause()
             panel?.quiet()
-            com.custom.glassdiscover.listen.Podcast.play(context, found)
+            com.custom.glassdiscover.listen.Podcast.play(context, episode)
         }
     }
 
@@ -287,7 +293,7 @@ class DiscoverWebViewController(
     }
 
     private fun showLater() {
-        if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage()})", null)
+        if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage(Offline(context).episodes())})", null)
     }
 
     /** The bookmarks on the open page follow what the reading view saved or removed. */
@@ -298,12 +304,17 @@ class DiscoverWebViewController(
     }
 
     private fun save(story: ReaderPanel.Story, on: Boolean) {
-        if (!on) return readLater.remove(story.url)
+        if (!on) return readLater.remove(story.url).also { Offline.soon(context) }
         if (!readLater.add(story.title, story.url, story.source, story.image)) return
         mine().recap.count("saved")
         fun text(url: String) { reader()?.keepText(url) { showLater() } }
         val link = Uri.parse(story.url)
-        if (!ArticleFinder.isGoogleNews(link)) return text(story.url)
+        if (!ArticleFinder.isGoogleNews(link)) return mine().episode(story.url) { found ->
+            if (found == null) text(story.url)
+            else if (FeedOptions.get(context, FeedOptions.OFF_EPISODES) != 3) Offline(context).want(found)
+            Offline.soon(context)
+            showLater()
+        }
         saveFinder.find(link) { article ->
             if (article == link || !readLater.has(story.url)) return@find
             readLater.found(story.url, article.toString())
@@ -331,7 +342,28 @@ class DiscoverWebViewController(
             showLater()
             return if (watch(link)) Unit else openStoryPage(link)
         }
-        if (mine().sites.everHeard()) listen(story.url) { readText(story, link, view) } else readText(story, link, view)
+        if (mine().sites.everHeard() || Offline(context).episode(story.url) != null) listen(story.url) { readText(story, link, view) } else readText(story, link, view)
+    }
+
+    /** What the radio reads aloud, as text. The radio goes on. */
+    fun showArticle(title: String, link: String, source: String, image: String) {
+        val view = reader() ?: return openStoryPage(Uri.parse(link))
+        readText(ReaderPanel.Story(title, link, source, image), Uri.parse(link), view)
+    }
+
+    /** On the way without a connection, a browser would only say so. The saved article opens here instead. */
+    private fun readWithoutConnection(link: Uri): Boolean {
+        if (FeedOptions.isConnected(context)) return false
+        val url = link.toString()
+        if (readLater.text(url) == null && Offline(context).text(url) == null) return false
+        val view = reader() ?: return false
+        readText(ReaderPanel.Story("", url, "", ""), link, view)
+        return true
+    }
+
+    private val onSaved: () -> Unit = {
+        if (isMine() && MyFeed.isPage(webView.url)) mine().savedMore()
+        showLater()
     }
 
     private fun readText(story: ReaderPanel.Story, link: Uri, view: ReaderPanel) {
@@ -356,7 +388,7 @@ class DiscoverWebViewController(
         leave?.invoke(go) ?: go(context)
     }
 
-    private fun roomForPage() = "window.__feedBarPx = ${tabBar?.height() ?: 0}; window.__feedTopPx = ${tabBar?.top() ?: 0}; window.__feedLowPx = ${tabBar?.bottom() ?: 0};"
+    private fun roomForPage() = "window.__feedBarPx = ${tabBar?.height() ?: 0}; window.__feedTopPx = ${tabBar?.top() ?: 0}; window.__feedLowPx = ${tabBar?.bottom() ?: 0}; window.__feedEdge = '${tabBar?.edge().orEmpty()}';"
 
     /** The screen's edges changed after the page was drawn, as they do when it turns. */
     fun tellRoom() {
@@ -519,14 +551,14 @@ class DiscoverWebViewController(
         val wait = pace.resting(Now.ms())
         val from = clock(kept.newestAt())
         val why = when {
-            lastKind.startsWith("signed out") -> "Google has signed this app out. Open the Feed for Nocebo app and tap Setup and permissions to sign in again."
-            lastKind.startsWith("consent") -> "Google asks for your consent first."
-            lastKind == "check" -> "Google wants to check that you're a person."
-            lastKind == "code 429" || lastKind == "code 503" -> "Google asked the app to slow down."
-            lastKind == "no connection" || lastKind.startsWith("code ") || lastKind.startsWith("still loading") -> "Google didn't answer."
-            else -> "Google sent no new stories."
+            lastKind.startsWith("signed out") -> "You've been signed out of Google. To sign in again, open the Feed for Nocebo app and tap Setup and permissions."
+            lastKind.startsWith("consent") -> "Google needs your consent before it shows stories."
+            lastKind == "check" -> "Google wants to make sure you're not a robot."
+            lastKind == "code 429" || lastKind == "code 503" -> "Google is limiting requests right now."
+            lastKind == "no connection" || lastKind.startsWith("code ") || lastKind.startsWith("still loading") -> "Couldn't reach Google."
+            else -> "No new stories right now."
         }
-        return kept.answer(some, emptySet()).put("frame", kept.frame()).put("wait", wait).put("note", "$why These are from $from.").toString()
+        return kept.answer(some, emptySet()).put("frame", kept.frame()).put("wait", wait).put("note", "$why These stories are from $from.").toString()
     }
 
     private fun clock(at: Long): String {
@@ -691,6 +723,18 @@ class DiscoverWebViewController(
             webView.post { storyOf(title, link, source, image)?.let { this@DiscoverWebViewController.read(it) } }
         }
 
+        /** The button for My radio, on My feed and Read later. */
+        @JavascriptInterface
+        fun radio() {
+            webView.post {
+                if (!drawnHere()) return@post
+                video?.pause()
+                inline?.hide()
+                panel?.quiet()
+                com.custom.glassdiscover.listen.Radio.start(context)
+            }
+        }
+
         /** A tap on an episode. */
         @JavascriptInterface
         fun episode(link: String?) {
@@ -712,6 +756,16 @@ class DiscoverWebViewController(
         @JavascriptInterface
         fun tick() {
             webView.post { webView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+        }
+
+        /** From the My feed page only: a finger rested on a widget and moves it now, so no swipe or pull may begin until it's let go. */
+        @JavascriptInterface
+        fun widgetHeld() {
+            webView.post {
+                if (!isMine() || !MyFeed.isPage(webView.url)) return@post
+                swipeRefreshLayout?.keepOut()
+                webView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            }
         }
 
         /** What came of a swipe, for Copy Diagnostics. */
@@ -788,6 +842,7 @@ class DiscoverWebViewController(
 
     @SuppressLint("SetJavaScriptEnabled")
     fun configure() {
+        Offline.listen(onSaved)
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
@@ -896,7 +951,7 @@ class DiscoverWebViewController(
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                if (request.url?.host != MyFeed.HOST) return null
+                if (request.url?.host != MyFeed.HOST) return if (isMine() || isLater()) MyFeed.savedPicture(context, request) else null
                 return MyFeed.page(context, request.isForMainFrame && request.url.path.orEmpty().trim('/') in listOf("", MyFeed.KEPT, MyFeed.LATER))
             }
 
@@ -935,6 +990,7 @@ class DiscoverWebViewController(
                 // Unwrap Google /url?q=... redirect links so Custom Tabs opens the final article directly
                 val targetUri = unwrapGoogleRedirect(uri) ?: uri
                 if (isStoryPage(view.url) && watch(targetUri)) return true
+                if (isStoryPage(view.url) && readWithoutConnection(targetUri)) return true
                 // External news articles and third-party sites open in Chrome Custom Tabs
                 val ownApp = MyFeed.isPage(view.url)
                 leaveTo { ownApp && openInItsOwnApp(it, targetUri) || openInCustomTab(it, targetUri) }
@@ -1164,6 +1220,7 @@ class DiscoverWebViewController(
     fun destroy() {
         flushCookies()
         stopJudging()
+        Offline.forget(onSaved)
         main.removeCallbacksAndMessages(null)
         sharer.stop()
         saveFinder.stop()

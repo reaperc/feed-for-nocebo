@@ -85,7 +85,11 @@ class ReadLater(context: Context) {
 
     fun text(url: String): JSONObject? = runCatching { JSONObject(textFile(url).readText()) }.getOrNull()
 
-    fun forPage(): JSONArray = JSONArray(list().map { it.json().put("kept", textFile(it.url).exists()) })
+    /** [sounds]: for each episode, whether its sound is on the phone. */
+    @JvmOverloads
+    fun forPage(sounds: Map<String, Boolean> = emptyMap()): JSONArray = JSONArray(list().map {
+        it.json().put("kept", sounds[it.url] ?: textFile(it.url).exists()).apply { if (it.url in sounds) put("a", true) }
+    })
 
     private companion object {
         val LOCK = Any()

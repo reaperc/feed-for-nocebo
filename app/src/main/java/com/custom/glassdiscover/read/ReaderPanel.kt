@@ -19,7 +19,9 @@ import android.widget.TextView
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.mine.MyFeed
+import com.custom.glassdiscover.mine.Offline
 import com.custom.glassdiscover.mine.ReadLater
+import com.custom.glassdiscover.theme.Edge
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.Looks
 import com.custom.glassdiscover.theme.Motion
@@ -60,8 +62,9 @@ class ReaderPanel(
         val now = ++turn
         if (view == null) build()
         showSaved()
-        saved.text(what.url)?.let {
+        (saved.text(what.url) ?: Offline(context).text(what.url))?.let {
             saved.opened(what.url)
+            if (what.title.isEmpty()) story = Story(it.optString("title"), what.url, it.optString("site"), what.image)
             given(it)
             return show(ArticlePage.article(it, style()))
         }
@@ -159,8 +162,12 @@ class ReaderPanel(
 
     private fun style() = ArticlePage.Style(
         Looks.current(context), Looks.font(context), Looks.corners(context),
-        arrayOf("", "soft", "grey")[FeedOptions.get(context, FeedOptions.PICTURE_TONE)], FeedOptions.isOn(context, FeedOptions.PICTURES)
+        arrayOf("", "soft", "grey")[FeedOptions.get(context, FeedOptions.PICTURE_TONE)], FeedOptions.isOn(context, FeedOptions.PICTURES),
+        under(), Looks.current(context).let { Edge.css(it, Edge.whiteOnLight(context, it), under()) }
     )
+
+    /** How much of the article's page lies below the status bar, in the page's own pixels. */
+    private fun under(): Int = if (Looks.current(context).edge == Edge.PLAIN) 0 else Math.round(insets()[1] / context.resources.displayMetrics.density)
 
     private fun show(html: String) {
         web?.loadDataWithBaseURL("https://${MyFeed.HOST}/article", html, "text/html", "utf-8", null)
@@ -190,6 +197,8 @@ class ReaderPanel(
             settings.textZoom = zoom()
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = MyFeed.savedPicture(context, request)
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     request.url?.takeIf { it.scheme == "https" || it.scheme == "http" }?.let(openPage)
                     return true
@@ -264,7 +273,7 @@ class ReaderPanel(
             addView(row)
             addView(bar)
             val (left, top, right, bottom) = insets().toList()
-            setPadding(left, top, right, 0)
+            setPadding(left, if (look.edge == Edge.PLAIN) top else 0, right, 0)
             bar.setPadding(0, 0, 0, bottom) // its color goes on below the phone's own buttons
         }
         web = article

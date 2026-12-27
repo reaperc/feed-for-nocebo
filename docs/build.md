@@ -2,7 +2,7 @@
 
 [Back to the main page](../README.md)
 
-The code here is still version 27's, so an app you build from it won't have what newer versions added.
+The code here is version 37's. If Releases has a newer version, its code may not be here yet.
 
 There is no Gradle project. `build.sh` builds the APK with Ubuntu's Android tools and the Kotlin compiler, and the top of the file lists what it needs.
 
@@ -17,9 +17,9 @@ npm install jsdom
 node test/story-tools-check.js
 ```
 
-Each one runs the same way and ends with "all passed", apart from `discover-cleanup-check.js` and `google-settings-check.js`, which only print what they find.
+Each one runs the same way and ends with "all passed", apart from `discover-cleanup-check.js`, `google-settings-check.js`, and `radio-button-check.js`, which only print what they find.
 
-`test/FeedTest.java` holds the Android tests, written for JUnit 4 and Robolectric. There's no script for running them yet.
+`test/FeedTest.java` holds the Android tests, written for JUnit 4 and Robolectric. `test/DownloadTest.java` is a small program of its own that checks how the app downloads files. There's no script for running either of them yet.
 
 A build signed with your own key can't install over the APK from Releases. Uninstall that one first.
 

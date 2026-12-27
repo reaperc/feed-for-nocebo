@@ -5,10 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.custom.glassdiscover.BuildConfig
+import com.custom.glassdiscover.mine.Clocks
 import com.custom.glassdiscover.mine.MySites
 import com.custom.glassdiscover.mine.Net
+import com.custom.glassdiscover.mine.Notes
+import com.custom.glassdiscover.mine.Rates
 import com.custom.glassdiscover.mine.ReadLater
 import com.custom.glassdiscover.mine.Weather
+import com.custom.glassdiscover.mine.Widgets
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
@@ -37,17 +41,18 @@ object Backup {
     fun make(context: Context): JSONObject {
         val prefs = ThemePreferences.prefs(context)
         val options = JSONObject()
-        FeedOptions.ALL.forEach { options.put(it.key, FeedOptions.get(context, it)) }
+        FeedOptions.ALL.forEach { options.put(it.key, FeedOptions.chosen(context, it)) }
         val sites = JSONArray(MySites(context).list().map { JSONObject().put("feed", it.feed).put("title", it.title).apply { if (it.group.isNotEmpty()) put("group", it.group) } })
         val later = JSONArray(ReadLater(context).list().map { it.json() })
         return JSONObject().put("format", FORMAT).put("version", 1).put("app", BuildConfig.VERSION_NAME)
             .put("options", options).put("tabs", JSONArray(FeedOptions.tabOrder(context).map { it.key })).put("hidden", JSONArray(FeedOptions.hidden(context)))
             .put("theme", ThemePreferences.getThemeMode(context).key).put("source", ThemePreferences.getFeedSource(context).key)
-            .put("dark", Looks.chosen(context, true).id).put("light", Looks.chosen(context, false).id)
+            .put("dark", Looks.usual(context, true).id).put("light", Looks.usual(context, false).id).put("modes", Modes.save(context))
             .put("own_dark", Tones.hex(Looks.ownColor(context, true))).put("own_light", Tones.hex(Looks.ownColor(context, false)))
             .put("accent", Looks.accent(context)).put("sites", sites)
             .put("town", Weather(context).town() ?: JSONObject.NULL).put("fahrenheit", prefs.getBoolean(Weather.FAHRENHEIT, false))
             .put("later", later).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
+            .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save())
     }
 
     /** Writes to the file that the person picked, and remembers it. Call it away from the screen's own thread. */
@@ -122,6 +127,7 @@ object Backup {
             // From version 25 or older
             if (!options.has(FeedOptions.SHAPE.key) && options.has(FeedOptions.OLD_BOX)) prefs.putInt(FeedOptions.SHAPE.key, FeedOptions.shapeOf(options.optInt(FeedOptions.OLD_BOX)))
             prefs.apply()
+            Modes.restore(context, from.optJSONObject("modes"))
             from.optJSONArray("tabs")?.let { a -> FeedOptions.setTabOrder(context, FeedOptions.orderFrom((0 until minOf(a.length(), 20)).map { a.optString(it) })) }
             ThemeMode.entries.firstOrNull { it.key == from.optString("theme") }?.let { ThemePreferences.setThemeMode(context, it) }
             FeedSource.entries.firstOrNull { it.key == from.optString("source") }?.let { ThemePreferences.setFeedSource(context, it) }
@@ -141,6 +147,10 @@ object Backup {
             }
             ReadLater(context).merge(later)
             com.custom.glassdiscover.mine.Countdowns(context).merge(from.optJSONArray("countdowns"))
+            from.optJSONArray("widgets")?.let { a -> Widgets.setOrder(context, Widgets.orderFrom((0 until minOf(a.length(), 40)).map { a.optString(it) })) }
+            Notes(context).merge(from.optJSONArray("notes"))
+            Clocks(context).merge(from.optJSONArray("clocks"))
+            Rates(context).merge(from.optJSONArray("pairs"))
             ThemePreferences.noteWebChange(context)
         }
     }

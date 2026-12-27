@@ -25,7 +25,11 @@ class StylePreview @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val box = RectF()
     private val clip = Path()
 
-    fun show(look: Palette, small: Boolean = false, chosen: Boolean = false) {
+    private var top = false
+
+    /** [top]: a closer look at the upper end of the feed while it is scrolled, for the choice of the status bar. */
+    fun show(look: Palette, small: Boolean = false, chosen: Boolean = false, top: Boolean = false) {
+        this.top = top
         this.look = look
         this.small = small
         this.chosen = chosen
@@ -45,11 +49,109 @@ class StylePreview @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.clipPath(clip)
         canvas.drawColor(look.page)
         if (look.shape == Shape.GLASS) lights(canvas, w, h)
-        if (small) thumbnail(canvas, w, h, dp) else feed(canvas, w, h, dp)
+        if (top) upperEnd(canvas, w, h, dp)
+        else if (small) thumbnail(canvas, w, h, dp)
+        else if (look.edge == Edge.PLAIN) feed(canvas, w, h, dp)
+        else {
+            // Another story passes below the clock and the tabs
+            val strip = 24 * dp
+            passing(canvas, w, -70 * dp, strip + 38 * dp, dp)
+            canvas.save()
+            canvas.clipRect(0f, strip + 40 * dp, w, h)
+            canvas.drawColor(look.page)
+            if (look.shape == Shape.GLASS) lights(canvas, w, h)
+            canvas.restore()
+            edge(canvas, w, strip, strip + 40 * dp, dp, 12f)
+            canvas.translate(0f, strip)
+            feed(canvas, w, h - strip, dp)
+        }
         canvas.restore()
         stroke.strokeWidth = edge
         stroke.color = if (chosen) look.accent else Tones.mix(look.line, look.soft, 0.5)
         canvas.drawRoundRect(box, round, round, stroke)
+    }
+
+    /** One story of the chosen feed style, partly out of the picture. */
+    private fun passing(canvas: Canvas, w: Float, from: Float, to: Float, dp: Float) {
+        val side = if (small) 5 * dp else 6 * dp
+        if (look.shape == Shape.BIG) return poster(canvas, side, from, w - side, to, dp)
+        ground(canvas, side, from, w - side, to + (if (small) 20 else 0) * dp, 0, dp)
+        picture(canvas, side, from, w - side, to, 0f)
+    }
+
+    /** The strip behind the clock and the bar of the tabs below it, as the feed draws them. */
+    private fun edge(canvas: Canvas, w: Float, strip: Float, foot: Float, dp: Float, size: Float) {
+        val evening = Tones.mix(0xFF2B3A67.toInt(), 0xFFE0785A.toInt(), 0.4)
+        fun flat(from: Float, to: Float, color: Int) { fill.color = color; canvas.drawRect(0f, from, w, to, fill) }
+        val bar = Edge.veil(look.page, Shape.BAR)
+        when (look.edge) {
+            Edge.PLAIN -> flat(0f, foot, look.page)
+            Edge.CLEAR -> {
+                val area = RectF(5 * dp, strip, w - 5 * dp, foot - 2 * dp)
+                val round = area.height() / 2
+                fill.color = evening
+                canvas.drawRoundRect(area, round, round, fill)
+                fill.color = bar
+                canvas.drawRoundRect(area, round, round, fill)
+                stroke.strokeWidth = dp
+                stroke.color = if (look.dark) 0x33FFFFFF else 0x1F000000
+                canvas.drawRoundRect(area, round, round, stroke)
+            }
+            else -> {
+                // Blurred, a picture is little more than its colors
+                if (look.edge == Edge.FROST) flat(0f, foot, evening)
+                fill.color = WHITE
+                fill.shader = LinearGradient(0f, 0f, 0f, strip, Edge.veil(look.page, look.through), bar, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, w, strip, fill)
+                fill.shader = null
+                flat(strip, foot, bar)
+                if (look.edge == Edge.SHADE) {
+                    fill.color = WHITE
+                    fill.shader = LinearGradient(0f, foot, 0f, foot + 6 * dp, bar, bar and 0xFFFFFF, Shader.TileMode.CLAMP)
+                    canvas.drawRect(0f, foot, w, foot + 6 * dp, fill)
+                    fill.shader = null
+                }
+            }
+        }
+        // The clock and the battery, in the color that Android gives them on such a feed
+        val sign = if (look.dark || look.edge == Edge.CLEAR) WHITE else 0xFF202124.toInt()
+        text.color = sign
+        text.typeface = Typeface.DEFAULT_BOLD
+        text.textSize = size * dp
+        canvas.drawText("9:41", (if (size < 10) 9 else 18) * dp, strip / 2 + size * 0.36f * dp, text)
+        bar(canvas, sign, w - (if (size < 10) 20 else 36) * dp, strip / 2 - size * 0.28f * dp, w - (if (size < 10) 9 else 18) * dp, size * 0.56f * dp)
+    }
+
+    private fun upperEnd(canvas: Canvas, w: Float, h: Float, dp: Float) {
+        if (look.shape == Shape.TIGHT) {
+            for (i in 0..6) {
+                val y = -9 * dp + i * 21 * dp
+                bar(canvas, look.ink, 8 * dp, y + 2 * dp, w - (28 + i % 2 * 8) * dp, 4 * dp)
+                bar(canvas, look.soft, 8 * dp, y + 10 * dp, 32 * dp, 3 * dp)
+                picture(canvas, w - 23 * dp, y, w - 8 * dp, y + 15 * dp, corner(dp, 8f))
+                bar(canvas, look.line, 8 * dp, y + 17.5f * dp, w - 8 * dp, 0.8f * dp)
+            }
+            return tabsOver(canvas, w, dp)
+        }
+        val split = h * 0.6f
+        passing(canvas, w, -14 * dp, split, dp)
+        val side = 10 * dp
+        val on = look.shape in listOf(Shape.CARDS, Shape.OUTLINED, Shape.BUBBLES, Shape.GLASS)
+        bar(canvas, look.ink, side, split + 8 * dp, w - side - 6 * dp, 4 * dp)
+        bar(canvas, look.ink, side, split + 16 * dp, w - side - 24 * dp, 4 * dp)
+        bar(canvas, look.soft, side, split + 25 * dp, side + 24 * dp, 3 * dp)
+        if (on) ground(canvas, 5 * dp, h - 13 * dp, w - 5 * dp, h + 20 * dp, 1, dp) else bar(canvas, look.line, if (look.shape == Shape.LINES) 0f else side, h - 13 * dp, if (look.shape == Shape.LINES) w else w - side, dp)
+        tabsOver(canvas, w, dp)
+    }
+
+    private fun tabsOver(canvas: Canvas, w: Float, dp: Float) {
+        val side = 10 * dp
+        val strip = 17 * dp
+        edge(canvas, w, strip, strip + 17 * dp, dp, 8f)
+        val y = strip + (if (look.edge == Edge.CLEAR) 5.5f else 6.5f) * dp
+        bar(canvas, look.accent, side + 3 * dp, y, side + 20 * dp, 4 * dp)
+        bar(canvas, look.soft, side + 27 * dp, y, side + 43 * dp, 4 * dp)
+        bar(canvas, look.soft, side + 50 * dp, y, w - side - 3 * dp, 4 * dp)
     }
 
     private fun corner(dp: Float, usual: Float): Float = Looks.corners(context).let { if (it < 0) usual else it.toFloat() } * dp * if (small) 0.4f else 1f

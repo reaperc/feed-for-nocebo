@@ -16,6 +16,7 @@ import android.os.PowerManager
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.mine.Net
+import com.custom.glassdiscover.mine.Offline
 import com.custom.glassdiscover.theme.ThemePreferences
 import org.json.JSONObject
 
@@ -55,6 +56,9 @@ object Podcast {
     private var length = 0
     private var from = 0
     private var interrupted = false
+    /** The sound comes from a file that was saved before. */
+    var onPhone = false
+        private set
     private var listening = false
     private var ticks = 0
 
@@ -72,8 +76,11 @@ object Podcast {
     fun listen(listener: () -> Unit) { listeners.add(listener) }
     fun forget(listener: () -> Unit) { listeners.remove(listener) }
 
-    private fun changed() {
-        app?.let { PodcastService.follow(it) }
+    private fun changed() = app?.let(::tell) ?: Unit
+
+    /** Something about what plays is different now: for the notice and the buttons in the feed. */
+    internal fun tell(context: Context) {
+        PodcastService.follow(context)
         listeners.toList().forEach { it() }
     }
 
@@ -83,7 +90,7 @@ object Podcast {
 
     /** The episode from last time, silent, until the person presses play. Nothing is loaded for it. */
     fun remember(context: Context) {
-        if (state != State.OFF || episode != null) return
+        if (state != State.OFF || episode != null || Radio.isOn) return
         app = context.applicationContext ?: context
         val last = Episode.from(ThemePreferences.prefs(context).getString(LAST, null)) ?: return
         val place = Heard(context).of(last.url)
@@ -93,7 +100,10 @@ object Podcast {
         state = State.PAUSED
     }
 
-    fun play(context: Context, what: Episode) {
+    /** Something that the person picks ends the radio. */
+    @JvmOverloads
+    fun play(context: Context, what: Episode, forRadio: Boolean = false) {
+        if (!forRadio && Radio.makeWay(what)) return
         app = context.applicationContext ?: context
         if (episode?.url == what.url && state != State.OFF && state != State.TROUBLE) {
             if (state == State.PAUSED) toggle()
@@ -127,7 +137,9 @@ object Podcast {
                 if (which === player) fail("$code/$more")
                 true
             }
-            new.setDataSource(context, Uri.parse(what.url), mapOf("User-Agent" to Net.USER_AGENT))
+            val here = Offline(context).sound(what.url)
+            onPhone = here != null
+            if (here != null) new.setDataSource(here.path) else new.setDataSource(context, Uri.parse(what.url), mapOf("User-Agent" to Net.USER_AGENT))
             new.prepareAsync()
         }.onFailure { return fail(it.javaClass.simpleName) }
         main.removeCallbacks(noAnswer)
@@ -155,7 +167,8 @@ object Podcast {
             now.playbackParams = now.playbackParams.setSpeed(speed() / 100f)
         }
         state = State.PLAYING
-        OverlayDiagnostics.recordPodcast(app ?: return, "played")
+        OverlayDiagnostics.recordPodcast(app ?: return, if (onPhone) "played from the phone" else "played")
+        Radio.sounds()
         listenForUnplugging(true)
         ticks = 0
         main.removeCallbacks(tick)
@@ -184,16 +197,24 @@ object Podcast {
         OverlayDiagnostics.recordPodcast(app ?: return, "to the end")
         release() // so that closing doesn't write down the place again
         close()
+        Radio.over()
     }
 
     private fun fail(why: String) {
         val context = app ?: return
         keepPlace()
         release()
-        OverlayDiagnostics.recordPodcast(context, "error $why")
+        OverlayDiagnostics.recordPodcast(context, (if (onPhone) "saved file, " else "") + "error $why")
+        if (onPhone) {
+            // A file that doesn't play is worth nothing. The internet may still have the episode
+            episode?.let { Offline(context).noSound(it.url) }
+            onPhone = false
+            return load()
+        }
         state = State.TROUBLE
         quiet()
         changed()
+        Radio.broke(why)
     }
 
     fun words(context: Context): Int = when (state) {
@@ -226,6 +247,9 @@ object Podcast {
         changed()
     }
 
+    /** Between 0 and 1, for the sleep timer. */
+    fun volume(how: Float) { if (prepared) runCatching { player?.setVolume(how, how) } }
+
     fun skip(by: Int) = goTo(position() + by)
 
     fun goTo(ms: Int) {
@@ -253,6 +277,7 @@ object Podcast {
         app?.let { ThemePreferences.prefs(it).edit().remove(LAST).apply() }
         episode = null
         state = State.OFF
+        if (!Radio.isOn) Sleep.cancel()
         changed()
     }
 

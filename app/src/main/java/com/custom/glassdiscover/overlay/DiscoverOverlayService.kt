@@ -48,9 +48,11 @@ import com.custom.glassdiscover.compat.PullToRefreshLayout
 import com.custom.glassdiscover.listen.PodcastBar
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
+import com.custom.glassdiscover.theme.Edge
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Modes
 import com.custom.glassdiscover.theme.Motion
 import com.custom.glassdiscover.theme.Shape
 import com.custom.glassdiscover.theme.Palette
@@ -89,6 +91,7 @@ class DiscoverOverlayService : Service() {
     private var pageHasRoom = false
     /** The page on the screen left room for the status bar as well, and shows below it. */
     private var underBars = false
+    private var roomEdge = -1
 
     /** What a playing video takes from the feed's top. */
     private var videoRoom = 0
@@ -154,13 +157,30 @@ class DiscoverOverlayService : Service() {
 
     /** A while after the feed has closed, so that the tab chosen to open first is ready for the next time. */
     private val goToFirstTab = Runnable {
-        val first = FeedOptions.firstTab(this) ?: return@Runnable
+        val first = firstTab() ?: return@Runnable
         val now = ThemePreferences.getFeedSource(this)
         if (currentProgress > 0f || reopenOnResume || now.opensOtherApp || now == first || webViewController == null) return@Runnable
         ThemePreferences.setFeedSource(this, first)
         lastAppliedFeedSource = first
         noCardsDismissed = false
         reloadFeed("opens first")
+    }
+
+    /** The tab that always comes first. In the morning and at night that can be another one. */
+    private fun firstTab(): FeedSource? = FeedOptions.firstTab(this)?.let { Modes.tab(this) ?: it }
+
+    /** The time of day that the closed feed is ready for. An open feed never changes under the reader. */
+    private var modeNow: Modes.Mode? = null
+    private val modeTurn = Runnable { if (rootView != null && restsNow()) syncThemeIfChanged(forceReload = true) }
+    private fun restsNow() = currentProgress < 0.001f && !reopenOnResume && !leaving
+
+    private fun turnMode() {
+        Modes.release()
+        modeNow = Modes.now(this)
+        // My feed has other stories on top now, also where its colors stay the same
+        if (Modes.turned(this) && ThemePreferences.getFeedSource(this) == FeedSource.MINE) ThemePreferences.noteWebChange(this)
+        mainHandler.removeCallbacks(modeTurn)
+        Modes.untilNext(this)?.let { mainHandler.postDelayed(modeTurn, it + 1_000L) }
     }
 
     /** The stories have become old while the feed was closed. */
@@ -485,6 +505,7 @@ class DiscoverOverlayService : Service() {
     }
 
     private fun closeImmediately() {
+        if (!reopenOnResume) Modes.release()
         mainHandler.removeCallbacks(coverTimeout)
         isDragging = false
         progressAnimator?.cancel()
@@ -498,6 +519,7 @@ class DiscoverOverlayService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         screenWidthPx = computeScreenWidth()
         com.custom.glassdiscover.mine.Alerts.schedule(this)
+        com.custom.glassdiscover.mine.Offline.schedule(this)
         if (!screenOffReceiverRegistered) {
             registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
             screenOffReceiverRegistered = true
@@ -562,7 +584,8 @@ class DiscoverOverlayService : Service() {
         }
 
         val view = rootView ?: run {
-            FeedOptions.firstTab(this)?.let { if (!ThemePreferences.getFeedSource(this).opensOtherApp) ThemePreferences.setFeedSource(this, it) }
+            turnMode()
+            firstTab()?.let { if (!ThemePreferences.getFeedSource(this).opensOtherApp) ThemePreferences.setFeedSource(this, it) }
             inflateOverlayView().also { rootView = it }
         }
 
@@ -704,7 +727,6 @@ class DiscoverOverlayService : Service() {
             barInsets = bars
             placeTabs()
             if (moved) webViewController?.tellRoom()
-            sScrim.layoutParams = sScrim.layoutParams.apply { height = bars.top }
             nScrim.layoutParams = nScrim.layoutParams.apply { height = bars.bottom }
             val lp = banner.layoutParams as? android.view.ViewGroup.MarginLayoutParams
             if (lp != null) {
@@ -752,12 +774,15 @@ class DiscoverOverlayService : Service() {
                 }
             },
             tabBar = object : TabBarRoom {
-                override fun height() = (if (seeThrough()) barInsets.top else 0) + if (tabsHide() || seeThrough() && tabsShow()) tabHeight() else 0
+                override fun height() = (if (seeThrough()) barInsets.top else 0) + (if (tabsHide() || seeThrough() && tabsShow()) tabHeight() + tabGap() else 0)
+                override fun edge() = if (seeThrough()) Edge.IDS[Looks.current(this@DiscoverOverlayService).edge] else ""
                 override fun top() = if (seeThrough()) barInsets.top else 0
                 override fun bottom() = if (seeThrough()) barInsets.bottom else 0
                 override fun onRoom(ready: Boolean) {
                     val now = ready && seeThrough()
-                    if (pageHasRoom == ready && underBars == now) return
+                    val how = Looks.current(this@DiscoverOverlayService).edge
+                    if (pageHasRoom == ready && underBars == now && roomEdge == how) return
+                    roomEdge = how
                     pageHasRoom = ready
                     underBars = now
                     placeTabs()
@@ -857,7 +882,8 @@ class DiscoverOverlayService : Service() {
                 podcastRoom = it
                 placeTabs()
             },
-            openPage = { controller.openStoryPage(it) }
+            openPage = { controller.openStoryPage(it) },
+            openArticle = { controller.showArticle(it.title, it.link, it.show, it.picture) }
         ).also { it.start() }
 
         root.onBackPressed = {
@@ -967,11 +993,7 @@ class DiscoverOverlayService : Service() {
                 // Done here already, so the feed needn't load again for it
                 lastAppliedWebChanges = ThemePreferences.getWebChanges(this)
             },
-            onAll = { page ->
-                leave(returns = true) { from ->
-                    runCatching { from.startActivity(Intent(from, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-                }
-            },
+            onAll = { page -> openSettings(page) },
             onClosed = {
                 quick = null
                 // From dark to light or back: Google's pages only follow in a new web view
@@ -980,6 +1002,10 @@ class DiscoverOverlayService : Service() {
             fallNote = { fallNote() },
             onSurprise = { surprise() }
         ).also { it.open() }
+    }
+
+    private fun openSettings(page: String) = leave(returns = true) { from ->
+        runCatching { from.startActivity(Intent(from, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     /** Google's pages can take other colors in place, but not another shape or a change from dark to light. */
@@ -1024,22 +1050,13 @@ class DiscoverOverlayService : Service() {
     /** What lies between the page and the clock, and between the page and the phone's own buttons below. */
     private fun styleEdges() {
         val look = Looks.current(this)
-        val systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        fun veil(through: Double) = look.page and 0xFFFFFF or (((1 - through) * 255).roundToInt() shl 24)
-        val most = Shape.strip(look.page, look.dark)
-        // Clearest at the very edge, and as thick as the tab bar where the two meet
-        fun edge(way: GradientDrawable.Orientation) = GradientDrawable(way, intArrayOf(veil(most), veil(Shape.BAR)))
-        if (!look.dark && systemIsDark) {
-            // The phone's icons stay white there
-            statusScrim?.setBackgroundColor(Color.parseColor("#B3202124"))
-            navScrim?.setBackgroundColor(Color.parseColor("#B3202124"))
-        } else if (underBars) {
-            statusScrim?.background = edge(GradientDrawable.Orientation.TOP_BOTTOM)
-            navScrim?.background = if (podcastRoom > 0) null else ColorDrawable(veil(most))
-        } else {
-            statusScrim?.background = null
-            navScrim?.background = null
+        val white = Edge.whiteOnLight(this, look)
+        val soft = if (underBars && look.edge == Edge.SHADE) (Edge.SOFT_DP * resources.displayMetrics.density).roundToInt() else 0
+        statusScrim?.let {
+            if (it.layoutParams.height != barInsets.top + soft) it.layoutParams = it.layoutParams.apply { height = barInsets.top + soft }
+            it.background = if (underBars) Edge.top(look, white, barInsets.top, soft) else if (white) ColorDrawable(Color.parseColor("#B3202124")) else null
         }
+        navScrim?.background = if (underBars) (if (podcastRoom > 0) null else Edge.low(look, white)) else if (white) ColorDrawable(Color.parseColor("#B3202124")) else null
     }
 
     private fun styleNoCardsBanner(look: Palette) {
@@ -1102,8 +1119,11 @@ class DiscoverOverlayService : Service() {
 
     private fun tabHeight() = (TAB_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
 
-    /** Under glass the page goes on below the status bar and the phone's own buttons. */
-    private fun seeThrough() = Looks.current(this).shape == Shape.GLASS && !ThemePreferences.getFeedSource(this).opensOtherApp
+    /** The page goes on below the status bar and the phone's own buttons. */
+    private fun seeThrough() = Looks.current(this).edge != Edge.PLAIN && !ThemePreferences.getFeedSource(this).opensOtherApp
+
+    /** Tabs that float leave a little room below them. */
+    private fun tabGap() = if (Looks.current(this).edge == Edge.CLEAR) (Edge.GAP_DP * resources.displayMetrics.density).roundToInt() else 0
 
     private fun tabsShow() = FeedOptions.hasTabs(this) && !ThemePreferences.getFeedSource(this).opensOtherApp
 
@@ -1137,9 +1157,10 @@ class DiscoverOverlayService : Service() {
         val bottom = if (podcastRoom > 0) barInsets.bottom + podcastRoom else if (underBars) 0 else barInsets.bottom
         refresh.setPadding(barInsets.left, top, barInsets.right, bottom)
         podcast?.place()
-        refresh.coveredTop = (if (over) tabHeight() else 0) + if (underBars) barInsets.top else 0
+        refresh.coveredTop = (if (over) tabHeight() + tabGap() else 0) + if (underBars) barInsets.top else 0
         styleEdges()
         tabBarHider?.height = tabHeight()
+        tabBarHider?.floats = floats()
         val hides = over && tabsHide()
         if (tabBarHider?.enabled != hides) tabBarHider?.enabled = hides
         val how = if (!show) "off" else if (!tabsHide()) "always" else if (over) "hides" else "stays, no room in page"
@@ -1201,8 +1222,21 @@ class DiscoverOverlayService : Service() {
         val face = Typeface.create(Looks.font(this).ifEmpty { "sans-serif" }, Typeface.BOLD)
         val source = ThemePreferences.getFeedSource(this)
         val density = resources.displayMetrics.density
-        // Glass: the page blurs what passes below, and the bar stays thick enough to read the names on it
-        tabBar?.setBackgroundColor(if (look.shape == Shape.GLASS) look.page and 0xFFFFFF or (((1 - Shape.BAR) * 255).roundToInt() shl 24) else look.page)
+        // What passes below shows a little, blurred by the page itself. The bar stays thick enough to read the names on it
+        val thin = Edge.veil(look.page, Shape.BAR)
+        val side = (Edge.SIDE_DP * density).roundToInt()
+        tabBar?.let {
+            if (floats()) {
+                val round = Looks.corners(this).let { c -> if (c < 0) TAB_HEIGHT_DP / 2f else c.toFloat().coerceAtMost(TAB_HEIGHT_DP / 2f) }
+                it.background = InsetDrawable(GradientDrawable().apply {
+                    cornerRadius = round * density
+                    setColor(thin)
+                    setStroke(density.roundToInt().coerceAtLeast(1), if (look.dark) 0x33FFFFFF else 0x1F000000)
+                }, side, 0, side, 0)
+            } else it.setBackgroundColor(if (look.shape == Shape.GLASS || underBars) thin else look.page)
+            val room = if (floats()) side + (4 * density).roundToInt() else 0
+            it.setPadding(room, 0, room, 0)
+        }
         tabWeather?.setTextColor(look.ink)
         btnQuick?.imageTintList = ColorStateList.valueOf(look.soft)
         btnQuick?.let { Motion.touch(it, look, round = true) }
@@ -1235,6 +1269,9 @@ class DiscoverOverlayService : Service() {
 
     private var markedTab: FeedSource? = null
 
+    /** With a clear status bar, a bar from side to side would cut the page in two. The tabs float on it instead. */
+    private fun floats() = underBars && Looks.current(this).edge == Edge.CLEAR
+
     /** The line under a newly chosen tab opens from its middle. */
     private fun grow(line: LayerDrawable, density: Float) {
         ValueAnimator.ofFloat(12f, 56f).apply {
@@ -1248,12 +1285,17 @@ class DiscoverOverlayService : Service() {
         }
     }
 
-    /** One line at the bottom when GitHub has a newer version. It only opens that version's page. */
+    /** True while the notice says that an update is in. */
+    private var updatedNow = false
+
+    /** One line at the bottom when GitHub has a newer version, or once after an update. */
     private fun showUpdateNotice() {
         val root = rootView ?: return
         updateNotice?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         updateNotice = null
-        val new = Updates.toShow(this) ?: return
+        val new = Updates.toShow(this)
+        if (new == null && !(updatedNow || Updates.justUpdated(this))) return
+        updatedNow = new == null
         val look = Looks.current(this)
         val density = resources.displayMetrics.density
         fun px(dp: Int) = (dp * density).roundToInt()
@@ -1272,9 +1314,12 @@ class DiscoverOverlayService : Service() {
             }
         }
         fun done() {
-            Updates.pass(this, new.version)
+            updatedNow = false
+            new?.let { Updates.pass(this, it.version) }
             showUpdateNotice()
         }
+        val news = if (new == null) getString(R.string.update_now_have, BuildConfig.VERSION_CODE) else getString(R.string.update_out, new.version, BuildConfig.VERSION_CODE)
+        val says = if (new == null) R.string.update_notes else if (new.file == null) R.string.update_see else R.string.update_do
         val bar = android.widget.LinearLayout(root.context).apply {
             id = R.id.update_notice
             gravity = Gravity.CENTER_VERTICAL
@@ -1286,11 +1331,17 @@ class DiscoverOverlayService : Service() {
                 setColor(look.card)
                 setStroke(px(1).coerceAtLeast(1), Tones.mix(look.line, look.soft, 0.4))
             }
-            addView(words(View.NO_ID, getString(R.string.update_out, new.version, BuildConfig.VERSION_CODE), look.ink, null), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(words(R.id.update_pass, getString(R.string.update_not_now), look.soft) { done() })
-            addView(words(R.id.update_open, getString(R.string.update_see), look.accent) {
-                webViewController?.openStoryPage(android.net.Uri.parse(new.page))
-                done()
+            addView(words(View.NO_ID, news, look.ink, null), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(words(R.id.update_pass, getString(if (new == null) R.string.update_fine else R.string.update_not_now), look.soft) { done() })
+            addView(words(R.id.update_open, getString(says), look.accent) {
+                if (new?.file != null) {
+                    // The settings do it: Android's questions need a screen of the app
+                    com.custom.glassdiscover.web.Updater.want(this@DiscoverOverlayService, "feed")
+                    openSettings("about")
+                } else {
+                    webViewController?.openStoryPage(android.net.Uri.parse(new?.page ?: (Updates.home(this@DiscoverOverlayService) + "/releases")))
+                    done()
+                }
             })
         }
         root.addView(bar, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
@@ -1314,6 +1365,7 @@ class DiscoverOverlayService : Service() {
     }
 
     private fun syncThemeIfChanged(forceReload: Boolean) {
+        if (restsNow()) turnMode()
         val desiredDark = ThemePreferences.isDarkResolved(this)
         val desiredSource = ThemePreferences.getFeedSource(this)
         val themeChanged = lastAppliedDark != null && lastAppliedDark != desiredDark
@@ -1464,13 +1516,19 @@ class DiscoverOverlayService : Service() {
         if (rootView?.visibility != target) {
             rootView?.visibility = target
             mainHandler.removeCallbacks(goToFirstTab)
+            if (visible) Modes.hold(modeNow)
             if (!visible) {
+                if (!reopenOnResume) {
+                    Modes.release()
+                    if (Modes.now(this) != modeNow) mainHandler.postDelayed(modeTurn, FIRST_TAB_MS)
+                }
                 quick?.close(atOnce = true)
                 mainHandler.postDelayed(goToFirstTab, FIRST_TAB_MS)
             }
             if (visible) tabBarHider?.show(atOnce = true) else com.custom.glassdiscover.theme.Backup.keepUp(this)
             if (visible) webViewController?.lookForNews()
             if (visible) {
+                updatedNow = false
                 showUpdateNotice()
                 Updates.check(this) { mainHandler.post { showUpdateNotice() } }
             }

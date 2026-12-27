@@ -133,6 +133,15 @@
   (opts().goneKeys || []).forEach(n => gone.add(n));
   const isGone = s => gone.size > 0 && !!s.url && !later && gone.has(numberOf(s));
 
+  // For My feed, which has to know this before it puts stories together in one card
+  window.__feedHides = x => {
+    readRules();
+    let u;
+    try { u = new URL(x.u); } catch (_) { return false; }
+    const s = { box: {}, url: u.href, host: u.hostname, title: x.t, source: x.s || '', text: plain(x.t + ' ' + (x.s || '')) };
+    return matches(s) || isGone(s);
+  };
+
   // ---- opened stories --------------------------------------------------------------------
 
   // Known by a number made from the address, so the phone keeps no list of what was read
@@ -152,6 +161,8 @@
     const on = !!opts().seen && !!s.url && seen.has(numberOf(s));
     if (on !== s.box.hasAttribute('data-feed-read')) s.box.toggleAttribute('data-feed-read', on);
   };
+
+  window.__feedDimSame = box => box.querySelectorAll('[data-same]').forEach(a => dim({ box: a, url: a.href }));
 
   const filter = (stories) => {
     readRules();
@@ -322,7 +333,8 @@
     const right = (menu ? menu.left : area.right - 8) - area.left;
     const L = window.__feedLearned;
     const usual = L && (L[isSmall(s) ? 'small' : 'big'] || L.big || L.small); // added stories have no menu to line up with
-    const y = menu ? menu.top + menu.height / 2 - SIZE / 2 - area.top : (news ? 0 : area.height - SIZE / 2 - (usual ? usual.middle : 26));
+    const same = s.box.querySelector('.same'), under = same ? same.offsetHeight : 0; // the list in a card of several sites
+    const y = menu ? menu.top + menu.height / 2 - SIZE / 2 - area.top : (news ? 0 : area.height - under - SIZE / 2 - (usual ? usual.middle : 26));
     return () => wanted.forEach((kind, i) => place(have[kind], right - SIZE * (i + 1), y));
   };
 
@@ -431,9 +443,9 @@
       });
     };
     const setGone = (story, on) => {
-      const n = numberOf(story);
-      if (on) gone.add(n); else gone.delete(n);
-      bridge('hideStory', n, on);
+      // A card with several sites is one story, so it goes as a whole
+      const all = story.box.__stack ? story.box.__stack.map(x => numberOf({ box: {}, url: new URL(x.u).href })) : [numberOf(story)];
+      all.forEach(n => { if (on) gone.add(n); else gone.delete(n); bridge('hideStory', n, on); });
       window.__feedToolsRun();
     };
     const said = what => bridge('swiped', what);
@@ -537,7 +549,7 @@
   window.__feedRead = (e) => {
     const a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.target.closest('.feed-tool, button, [role="button"]') ) return;
-    const s = (news ? newsStories() : discoverStories()).find(x => x.box.contains(a) && x.url);
+    const s = a.hasAttribute('data-same') ? { box: a, url: a.href, title: a.__story.t, source: a.__story.s } : (news ? newsStories() : discoverStories()).find(x => x.box.contains(a) && x.url);
     if (!s) return;
     if (news ? !a.matches(READ) : !(window.__feedShared.articleUrl(a.getAttribute('href')))) return;
     bridge('counted', a.hasAttribute('data-sound') ? 'episode' : /^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) ? 'video' : 'story', sourceOf(s) || '');
@@ -574,6 +586,7 @@
       if (opts().pictures === false) hidePictures(s);
       if (!news && opts().wide) s.box.style.setProperty('margin-bottom', '20px', 'important');
       dim(s);
+      if (s.box.__stack) window.__feedDimSame(s.box);
       if (window.__feedLookStory) window.__feedLookStory(s.box, news);
       s.box.__feedDecorated = true;
     });
@@ -582,6 +595,7 @@
   const run = () => {
     if (!document.body || !document.head) return;
     style();
+    if (window.__mine && window.__mine.restack) window.__mine.restack();
     const stories = news ? newsStories() : discoverStories();
     const hidden = filter(stories);
     shown = stories.filter(s => !s.box.closest('[data-feed-hidden]'));

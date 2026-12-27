@@ -42,6 +42,8 @@ object YouTube {
         return Video(id, path.firstOrNull() == "shorts", start)
     }
 
+    fun isVideo(link: String): Boolean = video(Uri.parse(link)) != null
+
     fun videosPage(id: String) = "https://www.youtube.com/channel/$id/videos?hl=en"
 
     /** The page or feed to read for what was typed, or null when that isn't about YouTube. */

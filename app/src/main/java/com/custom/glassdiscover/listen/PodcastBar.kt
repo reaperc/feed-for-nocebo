@@ -3,7 +3,10 @@ package com.custom.glassdiscover.listen
 import android.content.Context
 import android.content.res.ColorStateList
 import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ImageSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,14 +19,16 @@ import com.custom.glassdiscover.R
 import com.custom.glassdiscover.theme.Looks
 import com.custom.glassdiscover.theme.Motion
 
-/** The buttons for the episode that plays, at the bottom of the feed on every tab. */
+/** The buttons for what plays, an episode or the radio, at the bottom of the feed on every tab. */
 class PodcastBar(
     private val context: Context,
     private val host: ViewGroup,
     private val insets: () -> IntArray,
     /** How much of the feed's bottom it takes, in pixels. */
     private val room: (Int) -> Unit,
-    private val openPage: (Uri) -> Unit
+    private val openPage: (Uri) -> Unit,
+    /** An article of the radio opens as text. */
+    private val openArticle: (Playing.What) -> Unit = {}
 ) {
     private val density = context.resources.displayMetrics.density
     private fun px(dp: Int) = (dp * density).toInt()
@@ -32,6 +37,7 @@ class PodcastBar(
     private lateinit var below: TextView
     private lateinit var play: ImageView
     private lateinit var speed: TextView
+    private lateinit var sleep: TextView
     private lateinit var line: SeekBar
     private var dragging = false
     private var fresh = true
@@ -75,14 +81,33 @@ class PodcastBar(
         bar.layoutParams = (bar.layoutParams as FrameLayout.LayoutParams).apply { height = px(HIGH_DP) + bottom }
     }
 
+    private var builtFor = false
+    private var said = ""
+    private val hush = Runnable { said = ""; show() }
+
+    /** A few words under the title for a moment. */
+    private fun say(words: String) {
+        said = words
+        host.removeCallbacks(hush)
+        host.postDelayed(hush, 4_000L)
+        show()
+    }
+
     private fun show() {
-        val what = Podcast.episode
-        if (what == null || Podcast.state == Podcast.State.OFF) {
+        val what = Playing.what
+        if (what == null || Playing.state == Podcast.State.OFF) {
+            host.removeCallbacks(hush)
+            said = ""
             if (view == null) return
             val gone = view
             view = null
             gone?.let { Motion.leave(it, 40f) { host.removeView(it) } }
             return room(0)
+        }
+        if (view != null && builtFor != Playing.isRadio) {
+            view?.let(host::removeView)
+            view = null
+            fresh = false
         }
         if (view == null) {
             build()
@@ -91,24 +116,30 @@ class PodcastBar(
             room(height)
         }
         title.text = what.title
-        val note = Podcast.words(context)
-        val at = Podcast.position()
-        val of = Podcast.length()
-        below.text = when {
-            note != 0 -> context.getString(note)
-            of > 0 -> "${Podcast.clock(at)} / ${Podcast.clock(of)} · ${what.show}"
-            else -> what.show
-        }
-        val on = Podcast.state == Podcast.State.PLAYING || Podcast.state == Podcast.State.LOADING
+        val at = Playing.position()
+        val of = Playing.length()
+        below.text = said.ifEmpty { Playing.words(context) }
+        val on = Playing.sounds
         play.setImageResource(if (on) R.drawable.ic_pause else R.drawable.ic_play)
         play.contentDescription = context.getString(if (on) R.string.listen_pause else R.string.listen_play)
-        speed.text = "${java.text.DecimalFormat("0.#").format(Podcast.speed() / 100.0)}\u00D7"
+        speed.text = "${java.text.DecimalFormat("0.#").format(Playing.speed() / 100.0)}\u00D7"
         speed.contentDescription = context.getString(R.string.listen_speed_says, speed.text)
+        val left = Sleep.left()
+        sleep.text = if (Sleep.atEnd) context.getString(R.string.sleep_end_short) else if (left > 0) context.getString(R.string.sleep_short, left) else moon()
+        sleep.contentDescription = context.getString(R.string.sleep_says, Sleep.words(context))
+        sleep.setTextColor(Looks.current(context).let { if (Sleep.isOn) it.accent else it.soft })
         line.isEnabled = of > 0
         if (!dragging) {
-            line.max = maxOf(1, of / 1000)
-            line.progress = at / 1000
+            line.max = if (Playing.inParts) maxOf(1, of - 1) else maxOf(1, of / 1000)
+            line.progress = if (Playing.inParts) at else at / 1000
         }
+    }
+
+    private fun moon() = SpannableString(" ").apply {
+        val icon = context.getDrawable(R.drawable.ic_moon)!!.mutate()
+        icon.setTint(Looks.current(context).ink)
+        icon.setBounds(0, 0, px(20), px(20))
+        setSpan(ImageSpan(icon, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
     private fun button(viewId: Int, icon: Int, says: Int, size: Int, press: () -> Unit) = ImageView(context).apply {
@@ -126,6 +157,7 @@ class PodcastBar(
 
     private fun build() {
         val look = Looks.current(context)
+        builtFor = Playing.isRadio
         val bar = LinearLayout(context).apply {
             id = R.id.podcast_bar
             orientation = LinearLayout.VERTICAL
@@ -155,14 +187,16 @@ class PodcastBar(
             addView(title)
             addView(below)
             // Its notes are on its own page
-            setOnClickListener { Podcast.episode?.link?.takeIf { it.isNotEmpty() && it != Podcast.episode?.url }?.let { openPage(Uri.parse(it)) } }
+            setOnClickListener { Playing.what?.let { if (it.isArticle) openArticle(it) else if (it.link.isNotEmpty()) openPage(Uri.parse(it.link)) } }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         val size = px(48)
-        row.addView(button(R.id.podcast_back, R.drawable.ic_back, R.string.podcast_back, 24) { Podcast.skip(Podcast.BACK_MS) }, size, size)
-        play = button(R.id.podcast_play, R.drawable.ic_play, R.string.listen_play, 32) { Podcast.toggle() }
+        val back = button(R.id.podcast_back, R.drawable.ic_back, if (builtFor) R.string.radio_back else R.string.podcast_back, 24) { Playing.back() }
+        if (!builtFor) row.addView(back, size, size)
+        play = button(R.id.podcast_play, R.drawable.ic_play, R.string.listen_play, 32) { Playing.toggle() }
         row.addView(play, size, size)
-        row.addView(button(R.id.podcast_on, R.drawable.ic_on, R.string.podcast_on, 24) { Podcast.skip(Podcast.ON_MS) }, size, size)
-        row.addView(button(R.id.podcast_close, R.drawable.ic_close, R.string.podcast_close, 20) { Podcast.close() }, size, size)
+        val on = button(R.id.podcast_on, R.drawable.ic_on, if (builtFor) R.string.radio_on_a_bit else R.string.podcast_on, 24) { Playing.on() }
+        if (builtFor) row.addView(button(R.id.radio_next, R.drawable.ic_next, R.string.radio_next, 24) { Playing.next() }, size, size) else row.addView(on, size, size)
+        row.addView(button(R.id.podcast_close, R.drawable.ic_close, if (builtFor) R.string.radio_stop else R.string.podcast_close, 20) { Playing.close() }, size, size)
         bar.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(52)))
         val low = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         line = SeekBar(context).apply {
@@ -174,17 +208,29 @@ class PodcastBar(
             setPadding(px(16), 0, px(16), 0)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, byPerson: Boolean) {
-                    if (byPerson) below.text = "${Podcast.clock(value * 1000)} / ${Podcast.clock(Podcast.length())}"
-                    if (byPerson && !dragging) Podcast.goTo(value * 1000) // with TalkBack or keys
+                    if (byPerson) below.text = if (Playing.inParts) context.getString(R.string.listen_at, value + 1, Playing.length()) else "${Podcast.clock(value * 1000)} / ${Podcast.clock(Playing.length())}"
+                    if (byPerson && !dragging) go(value) // with TalkBack or keys
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
                 override fun onStopTrackingTouch(bar: SeekBar) {
                     dragging = false
-                    Podcast.goTo(bar.progress * 1000)
+                    go(bar.progress)
                 }
             })
         }
         low.addView(line, LinearLayout.LayoutParams(0, px(36), 1f))
+        // With the radio there is one button more, and the title keeps its room
+        if (builtFor) listOf(back, on).forEach { low.addView(it.apply { setPadding(px(9), px(7), px(9), px(7)) }, px(42), px(36)) }
+        sleep = TextView(context).apply {
+            id = R.id.sleep_timer
+            textSize = 13f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            isFocusable = true
+            Motion.touch(this, look, round = true)
+            setOnClickListener { Sleep.press(context); say(Sleep.words(context)) }
+        }
+        low.addView(sleep, px(52), px(36))
         speed = TextView(context).apply {
             id = R.id.podcast_speed
             textSize = 13f
@@ -192,7 +238,7 @@ class PodcastBar(
             setTextColor(look.accent)
             isFocusable = true
             Motion.touch(this, look, round = true)
-            setOnClickListener { Podcast.nextSpeed() }
+            setOnClickListener { Playing.nextSpeed() }
         }
         low.addView(speed, px(56), px(36))
         bar.addView(low)
@@ -200,6 +246,8 @@ class PodcastBar(
         host.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(HIGH_DP), Gravity.BOTTOM))
         place()
     }
+
+    private fun go(to: Int) = Playing.goTo(if (Playing.inParts) to else to * 1000)
 
     private companion object {
         const val HIGH_DP = 90

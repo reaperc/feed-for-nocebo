@@ -5,6 +5,8 @@
     <item name="styles_dark" type="id" />
     <item name="shapes" type="id" />
     <item name="shapes_title" type="id" />
+    <item name="bars_title" type="id" />
+    <item name="bars" type="id" />
     <item name="styles_light" type="id" />
     <item name="row_accent" type="id" />
     <item name="edit_color_code" type="id" />
@@ -54,4 +56,26 @@
     <item name="btn_reset_options" type="id" />
     <item name="quick_style_more" type="id" />
     <item name="quick_videos_more" type="id" />
+    <item name="row_morning_from" type="id" />
+    <item name="row_morning_to" type="id" />
+    <item name="row_morning_look" type="id" />
+    <item name="row_night_from" type="id" />
+    <item name="row_night_to" type="id" />
+    <item name="row_night_look" type="id" />
+    <item name="row_notes" type="id" />
+    <item name="row_github" type="id" />
+    <item name="row_problem" type="id" />
+    <item name="row_licenses" type="id" />
+    <item name="row_widget_order" type="id" />
+    <item name="arrange_lines" type="id" />
+    <item name="radio_next" type="id" />
+    <item name="sleep_timer" type="id" />
+    <item name="row_style_share" type="id" />
+    <item name="row_style_use" type="id" />
+    <item name="row_style_back" type="id" />
+    <item name="style_code" type="id" />
+    <item name="edit_style_code" type="id" />
+    <item name="style_trouble" type="id" />
+    <item name="style_trial" type="id" />
+    <item name="style_words" type="id" />
 </resources>

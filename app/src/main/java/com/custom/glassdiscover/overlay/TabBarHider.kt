@@ -27,6 +27,14 @@ class TabBarHider(
     /** The bar's height in pixels, which is also the empty room at the top of the page. */
     var height = 0
 
+    /** A bar that floats over the page fades on its way, since there is no edge to go behind. */
+    var floats = false
+        set(value) {
+            if (field == value) return
+            field = value
+            place(offset)
+        }
+
     /** False while the page keeps itself below the bar, because hiding it would leave a gap. */
     var enabled = false
         set(value) {
@@ -95,8 +103,9 @@ class TabBarHider(
     private fun place(up: Float) {
         offset = up
         bar.translationY = -up
+        bar.alpha = if (floats && height > 0) (1f - 1.4f * up / height).coerceIn(0f, 1f) else 1f
         // Cut off at the status bar's edge, so the names never pass behind the clock
-        bar.clipBounds = if (up <= 0f) null else Rect(0, up.toInt(), bar.width, bar.height)
+        bar.clipBounds = if (up <= 0f || floats) null else Rect(0, up.toInt(), bar.width, bar.height)
     }
 
     private companion object {

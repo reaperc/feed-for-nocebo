@@ -39,12 +39,13 @@ class PodcastService : Service() {
         Podcast.remember(this)
         session = MediaSession(this, "Feed for Nocebo").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { if (Podcast.state == Podcast.State.PAUSED || Podcast.state == Podcast.State.TROUBLE) Podcast.toggle() }
-                override fun onPause() = Podcast.pause()
-                override fun onStop() = Podcast.pause()
-                override fun onSeekTo(pos: Long) = Podcast.goTo(pos.toInt())
-                override fun onRewind() = Podcast.skip(Podcast.BACK_MS)
-                override fun onFastForward() = Podcast.skip(Podcast.ON_MS)
+                override fun onPlay() { if (!Playing.sounds) Playing.toggle() }
+                override fun onPause() = Playing.pause()
+                override fun onStop() = Playing.pause()
+                override fun onSeekTo(pos: Long) { if (!Playing.inParts) Playing.goTo(pos.toInt()) }
+                override fun onRewind() = Playing.back()
+                override fun onFastForward() = Playing.on()
+                override fun onSkipToNext() = Playing.next()
                 override fun onCustomAction(action: String, extras: Bundle?) = handle(action, null)
             }, Handler(Looper.getMainLooper()))
             isActive = true
@@ -62,10 +63,11 @@ class PodcastService : Service() {
     private fun handle(action: String?, intent: Intent?) {
         when (action) {
             PLAY -> Podcast.Episode.from(intent?.getStringExtra(EPISODE))?.let { Podcast.play(this, it) }
-            TOGGLE -> Podcast.toggle()
-            BACK -> Podcast.skip(Podcast.BACK_MS)
-            ON -> Podcast.skip(Podcast.ON_MS)
-            CLOSE -> Podcast.close()
+            TOGGLE -> Playing.toggle()
+            BACK -> Playing.back()
+            ON -> Playing.on()
+            NEXT -> Playing.next()
+            CLOSE -> Playing.close()
         }
     }
 
@@ -75,7 +77,7 @@ class PodcastService : Service() {
 
     private fun show() {
         describe()
-        when (Podcast.state) {
+        when (Playing.state) {
             Podcast.State.OFF -> {
                 inFront = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -96,33 +98,39 @@ class PodcastService : Service() {
 
     private fun describe() {
         val now = session ?: return
-        val what = Podcast.episode ?: return
+        val what = Playing.what ?: return
         now.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, what.title).putString(MediaMetadata.METADATA_KEY_ARTIST, what.show)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, Podcast.length().toLong().takeIf { it > 0 } ?: -1L)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, Playing.length().toLong().takeIf { it > 0 && !Playing.inParts } ?: -1L)
             .apply { picture(what.picture)?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) } }.build())
-        val playing = Podcast.state == Podcast.State.PLAYING
+        val playing = Playing.state == Podcast.State.PLAYING
+        // An article has no length in time, so there's no line to show for it
+        val at = if (Playing.inParts) PlaybackState.PLAYBACK_POSITION_UNKNOWN else Playing.position().toLong()
         now.setPlaybackState(PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP)
-            .setState(if (playing) PlaybackState.STATE_PLAYING else if (Podcast.state == Podcast.State.LOADING) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PAUSED, Podcast.position().toLong(), if (playing) Podcast.speed() / 100f else 0f)
-            .addCustomAction(BACK, getString(R.string.podcast_back), R.drawable.ic_back)
-            .addCustomAction(ON, getString(R.string.podcast_on), R.drawable.ic_on)
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP or
+                (if (Playing.inParts) 0L else PlaybackState.ACTION_SEEK_TO) or (if (Playing.isRadio) PlaybackState.ACTION_SKIP_TO_NEXT else 0L))
+            .setState(if (playing) PlaybackState.STATE_PLAYING else if (Playing.state == Podcast.State.LOADING) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PAUSED, at, if (playing) Playing.speed() / 100f else 0f)
+            .addCustomAction(BACK, getString(if (Playing.isRadio) R.string.radio_back else R.string.podcast_back), R.drawable.ic_back)
+            .addCustomAction(ON, getString(if (Playing.isRadio) R.string.radio_on_a_bit else R.string.podcast_on), R.drawable.ic_on)
+            .apply { if (Playing.isRadio) addCustomAction(CLOSE, getString(R.string.radio_stop), R.drawable.ic_close) }
             .build())
     }
 
     private fun notice(): Notification {
         val manager = getSystemService(NotificationManager::class.java)!!
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.podcast_channel), NotificationManager.IMPORTANCE_LOW))
-        val what = Podcast.episode
-        val playing = Podcast.state == Podcast.State.PLAYING || Podcast.state == Podcast.State.LOADING
+        val what = Playing.what
+        val playing = Playing.sounds
+        val radio = Playing.isRadio
         fun action(icon: Int, name: Int, does: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), getString(name), press(this, does)).build()
         return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_podcast)
-            .setContentTitle(what?.title ?: getString(R.string.app_name)).setContentText(what?.show.orEmpty())
+            .setContentTitle(what?.title ?: getString(R.string.app_name)).setContentText(what?.show.orEmpty()).apply { if (radio) setSubText(getString(R.string.radio)) }
             .setLargeIcon(what?.let { picture(it.picture) })
             .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).setOngoing(playing)
             .setDeleteIntent(press(this, CLOSE))
-            .addAction(action(R.drawable.ic_back, R.string.podcast_back, BACK))
+            .addAction(action(R.drawable.ic_back, if (radio) R.string.radio_back else R.string.podcast_back, BACK))
             .addAction(if (playing) action(R.drawable.ic_pause, R.string.listen_pause, TOGGLE) else action(R.drawable.ic_play, R.string.listen_play, TOGGLE))
-            .addAction(action(R.drawable.ic_on, R.string.podcast_on, ON))
+            .addAction(if (radio) action(R.drawable.ic_next, R.string.radio_next, NEXT) else action(R.drawable.ic_on, R.string.podcast_on, ON))
+            .apply { if (radio) addAction(action(R.drawable.ic_close, R.string.radio_stop, CLOSE)) }
             .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
@@ -138,7 +146,7 @@ class PodcastService : Service() {
             main.post {
                 if (running !== this || art?.first != from) return@post
                 art = from to found
-                if (Podcast.state != Podcast.State.OFF) show()
+                if (Playing.state != Podcast.State.OFF) show()
             }
         }.start()
         return null
@@ -166,6 +174,7 @@ class PodcastService : Service() {
         const val TOGGLE = "toggle"
         const val BACK = "back"
         const val ON = "on"
+        const val NEXT = "next"
         const val CLOSE = "close"
         const val EPISODE = "episode"
         private var running: PodcastService? = null
@@ -178,7 +187,7 @@ class PodcastService : Service() {
         /** After every change of the player. */
         fun follow(context: Context) {
             val now = running
-            val sounds = Podcast.state == Podcast.State.PLAYING || Podcast.state == Podcast.State.LOADING
+            val sounds = Playing.sounds
             if (now != null && (now.inFront || !sounds)) return now.show()
             // Without it the episode still plays, only not for long once the feed is closed
             if (sounds) runCatching { context.startForegroundService(Intent(context, PodcastService::class.java)) }

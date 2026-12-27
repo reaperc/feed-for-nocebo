@@ -70,6 +70,8 @@
       document.querySelectorAll('c-wiz, nav, div').forEach((el) => {
         const cs = window.getComputedStyle(el);
         if (cs.position !== 'fixed') return;
+        // A short message or a small menu at the bottom is no navigation
+        if (el.matches('[role], [aria-live], [aria-modal]') && !el.matches('[role="navigation"], [role="tablist"]') || el.querySelector('[role="menu"], [role="dialog"], [role="alert"], [role="status"], [aria-live]')) return;
         const bottomVal = parseFloat(cs.bottom);
         if (Number.isNaN(bottomVal) || Math.abs(bottomVal) > 4) return;
         const r = el.getBoundingClientRect();

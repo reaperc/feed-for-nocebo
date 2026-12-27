@@ -169,7 +169,7 @@ You don't have to sign in. Only Discover needs it, and everything else works wit
 
 If you do want to sign in, you should know two things first.
 
-**You're trusting this app with your sign-in.** You type your password on Google's own page, but that page opens inside this app. The app doesn't read your password, and your sign-in stays on your phone. Still, any app that shows a web page this way could read what you type, so don't just take this page's word for it. You can check the code here or build the app yourself, but the code is still version 27's, so it doesn't have what newer versions added.
+**You're trusting this app with your sign-in.** You type your password on Google's own page, but that page opens inside this app. The app doesn't read your password, and your sign-in stays on your phone. Still, any app that shows a web page this way could read what you type, so don't just take this page's word for it. You can check the code here, which is version 37's, or build the app yourself.
 
 **Google might not like it.** Google limits signing in from inside other apps, so this app tells Google that it's Chrome. Google could block that or send you a security alert. Doing that, hiding ads, and loading extra stories in the background may also be against Google's terms. It's your account, so it's up to you.
 
@@ -185,9 +185,9 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 ## What's been tested
 
-So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed*, YouTube videos, and the Update button all work there.
+So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, and the Update button all work there.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio, style codes, dragging widgets, the row of icons on *My feed*, and every widget except the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

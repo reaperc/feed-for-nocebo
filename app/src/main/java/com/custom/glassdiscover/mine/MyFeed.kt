@@ -6,6 +6,7 @@ import android.os.Looper
 import android.webkit.WebResourceResponse
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Modes
 import com.custom.glassdiscover.theme.ThemePreferences
 import com.custom.glassdiscover.theme.Tones
 import org.json.JSONObject
@@ -15,12 +16,13 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** The My feed tab: a page of our own, filled with weather and the stories of the person's sites. */
-class MyFeed(private val context: Context, private val runInPage: (String) -> Unit, private val onDone: () -> Unit, private val onWeather: () -> Unit = {}, private val onSetup: (String) -> Unit = {}) {
+class MyFeed(private val context: Context, private val runInPage: (String) -> Unit, private val onDone: () -> Unit, private val onWeather: () -> Unit = {}, private val onSetup: (String) -> Unit = {}, private val onOpen: (android.content.Intent) -> Unit = {}) {
     val sites = MySites(context, PageReader(context)::read)
     val weather = Weather(context)
     private val daily = Daily(context)
     private val counts = Countdowns(context)
     val recap = Recap(context)
+    private val widgets = Widgets(context)
     private val main = Handler(Looper.getMainLooper())
     private val jobs: ExecutorService = Executors.newCachedThreadPool()
     private val readers: ExecutorService = Executors.newFixedThreadPool(4)
@@ -41,7 +43,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     /** What the page sends. Only our own page can, and it only sends what the person pressed or typed. */
     fun ask(what: String, value: String) {
         when (what) {
-            "backup", "list" -> onSetup(what)
+            "backup", "list", "modes", "widgets", "calendar" -> onSetup(what)
             "podcast" -> work({ tell("podcasts", "none") }) { val found = FindPodcast.named(value); main.post { tell("podcasts", found ?: "none") } }
             "alert" -> {
                 val how = runCatching { JSONObject(value) }.getOrNull() ?: return
@@ -77,6 +79,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
             "place" -> {
                 runCatching { weather.choose(JSONObject(value)) }
                 work { weather.refresh(force = true); main.post { show() } }
+                refreshWidgets(force = true)
             }
             "no_weather" -> { weather.forget(); show() }
             "count" -> { runCatching { counts.put(JSONObject(value)) }; show() }
@@ -85,6 +88,19 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
             "recap_clear" -> { recap.clear(); show() }
             "daily_away" -> { daily.putAway(); show() }
             "unit" -> { weather.switchUnit(); show() }
+            "fold" -> { Widgets.fold(context, value.removePrefix("-"), !value.startsWith("-")) }
+            "widget_order" -> Widgets.move(context, value.split(','))
+            "event" -> Agenda.open(value)?.let(onOpen)
+            "note" -> { runCatching { widgets.notes.put(JSONObject(value)) }; tellWidgets() }
+            "note_gone" -> { if (value == "done") widgets.notes.removeDone() else widgets.notes.remove(value.removePrefix("id:")); tellWidgets() }
+            "city" -> work({ tell("cities", "none") }) { val found = Clocks.find(value); main.post { tell("cities", found ?: "none") } }
+            "clock" -> { runCatching { widgets.clocks.add(JSONObject(value)) }; tellWidgets() }
+            "clock_gone" -> { runCatching { widgets.clocks.remove(JSONObject(value)) }; tellWidgets() }
+            "pair", "pair_gone", "pair_turn" -> value.split('/').takeIf { it.size == 2 }?.let { (from, to) ->
+                when (what) { "pair" -> widgets.rates.add(from, to); "pair_gone" -> widgets.rates.remove(from, to); else -> widgets.rates.turn(from, to) }
+                tellWidgets()
+                if (what == "pair") refreshWidgets(force = false)
+            }
         }
     }
 
@@ -93,6 +109,14 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         if (weather.townName().isEmpty()) return
         work { weather.refresh(force = false); main.post(onWeather) }
     }
+
+    /** The widgets that ask a service each have a job of their own, so a slow one holds up neither the stories nor the others. */
+    private fun refreshWidgets(force: Boolean) = widgets.jobs(force).forEach { job -> work { if (job()) main.post { tellWidgets() } } }
+
+    private fun tellWidgets() = work { val now = widgets.forPage(); main.post { tell("widgets", now) } }
+
+    /** The feed was opened again: the calendar, and what has grown old. */
+    fun lookAtWidgets() { tellWidgets(); refreshWidgets(force = false) }
 
     /** Looks among the kept stories, away from the screen's own thread. */
     fun episode(link: String, then: (com.custom.glassdiscover.listen.Podcast.Episode?) -> Unit) = work({ then(null) }) {
@@ -131,6 +155,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
             return
         }
         val all = sites.list()
+        refreshWidgets(force)
         reading = true
         tell("busy", true)
         work({ reading = false; tell("busy", false); onDone() }) {
@@ -145,7 +170,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
                 reading = false
                 show {
                     tell("busy", false)
-                    tell("failed", org.json.JSONArray(failed))
+                    if (failed.isNotEmpty() && !com.custom.glassdiscover.theme.FeedOptions.isConnected(context)) tell("offline", true) else tell("failed", org.json.JSONArray(failed))
                     onDone()
                 }
                 if (again) { again = false; refresh(force = true) }
@@ -164,6 +189,11 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         return out
     }
 
+    private fun onPhone(stories: org.json.JSONArray) = org.json.JSONArray(Offline(context).here((0 until stories.length()).map { stories.getJSONObject(it).optString("u") }))
+
+    /** Something more was saved, or removed. Only the marks change. */
+    fun savedMore() = work { val now = onPhone(sites.stories()); main.post { tell("phone", now) } }
+
     /** For Copy Diagnostics: a site's number of stories and the age of the newest, without its name. */
     private fun held(site: MySites.Site): String {
         val (count, newest) = sites.holds(site.id)
@@ -175,10 +205,10 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     private fun show(first: Boolean = false, then: () -> Unit = {}) {
         val turn = ++asked
         work({ if (turn > shown) tell("broke", true); onWeather(); then() }) {
-            val stories = sites.stories()
+            val stories = arranged()
             Alerts.seen(context, sites)
-            val data = JSONObject().put("sites", sites.forPage()).put("stories", stories).put("heard", heard(stories))
-                .put("weather", weather.forPage() ?: JSONObject.NULL).put("first", first).put("daily", daily.forPage() ?: JSONObject.NULL)
+            val data = JSONObject().put("sites", sites.forPage()).put("stories", stories).put("heard", heard(stories)).put("phone", onPhone(stories)).put("off", !com.custom.glassdiscover.theme.FeedOptions.isConnected(context))
+                .put("weather", weather.forPage() ?: JSONObject.NULL).put("first", first).put("lead", Modes.first(context)).put("mode", Modes.now(context)?.let { context.getString(it.title) }.orEmpty()).put("daily", daily.forPage() ?: JSONObject.NULL).put("widgets", widgets.forPage())
                 .put("counts", if (com.custom.glassdiscover.theme.FeedOptions.isOn(context, com.custom.glassdiscover.theme.FeedOptions.COUNTDOWNS)) counts.list() else JSONObject.NULL).put("recap", recap.forPage() ?: JSONObject.NULL)
                 .put("view", ThemePreferences.prefs(context).getString(VIEW, "").orEmpty())
                 .put("backup", com.custom.glassdiscover.theme.Backup.state(context)?.at ?: 0L)
@@ -195,6 +225,17 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
                 then()
             }
         }
+    }
+
+    /** The stories in their order for this time of day, and those that tell the same marked. */
+    private fun arranged(): org.json.JSONArray {
+        val stories = sites.stories()
+        val first = Modes.first(context)
+        val oneCard = com.custom.glassdiscover.theme.FeedOptions.isOn(context, com.custom.glassdiscover.theme.FeedOptions.ONE_CARD)
+        if (first.isEmpty() && !oneCard) return stories
+        val all = (0 until stories.length()).map { stories.getJSONObject(it) }
+        if (oneCard) SameStory.mark(all)
+        return org.json.JSONArray(Modes.arrange(all, first, sites.list().associate { it.id to "${it.title} ${it.group}" }, YouTube::isVideo))
     }
 
     private fun tell(what: String, value: Any) = runInPage("window.__mine && window.__mine.$what(${JSONObject.wrap(value).let { if (it is String) JSONObject.quote(it) else it.toString() }})")
@@ -220,7 +261,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     }
 
     companion object {
-        private const val VIEW = "mine_view"
+        private const val VIEW = com.custom.glassdiscover.theme.Modes.VIEW
 
         /** Never looked up on the internet: the web view gets this page from the app itself. */
         const val HOST = "my-feed.invalid"
@@ -238,6 +279,13 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         private const val RULES = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
         fun isPage(url: String?): Boolean = url != null && (url == URL || url.startsWith("$URL#"))
+
+        /** A picture that was saved for the way without a connection, or null to get it from its site. */
+        fun savedPicture(context: Context, request: android.webkit.WebResourceRequest): WebResourceResponse? {
+            if (request.isForMainFrame || request.method != "GET" || request.url?.scheme != "https") return null
+            val (bytes, type) = Offline(context).picture(request.url.toString()) ?: return null
+            return WebResourceResponse(type, null, 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
+        }
 
         fun page(context: Context, mainFrame: Boolean): WebResourceResponse {
             val look = Looks.current(context)

@@ -21,15 +21,19 @@ import android.widget.TextView
 import com.custom.glassdiscover.BuildConfig
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.mine.MySites
+import com.custom.glassdiscover.mine.Offline
+import com.custom.glassdiscover.mine.Widgets
 import com.custom.glassdiscover.theme.Backup
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Modes
 import com.custom.glassdiscover.theme.Palette
 import com.custom.glassdiscover.theme.SetupColors
 import com.custom.glassdiscover.theme.ThemeMode
 import com.custom.glassdiscover.theme.ThemePreferences
 import com.custom.glassdiscover.theme.Tones
+import com.custom.glassdiscover.web.Updates
 
 /**
  * The settings as a short list with a page behind each line, and a search over all of them. What a line does when it's
@@ -83,6 +87,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
     private val cards = ArrayList<View>()
     private val titles = ArrayList<TextView>()
     private val folded = HashMap<Item, Folded>()
+    /** Cards that only show while an option is on. */
+    private val depends = ArrayList<Pair<View, FeedOptions.Option>>()
 
     var page: Page? = null
         private set
@@ -141,8 +147,10 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             setPadding(px(4), px(4), px(4), px(8))
             isAccessibilityHeading = true
             titles += this
+            section.needs?.let { depends += this to it }
         })
         val card = card(into)
+        section.needs?.let { depends += card to it }
         var inside = card
         if (section.more) {
             val names = section.items.joinToString(", ") { screen.getString(nameOf(it)) }
@@ -157,11 +165,11 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         section.items.forEach { item ->
             val option = item.option
             val two = option != null && isSwitch(option)
-            byItem[item] = row(inside, screen.getString(nameOf(item)), 0, { valueOf(item) }, if (two) ({ isOn(option!!) }) else null, arrow = item.special != null && item.special != Special.DIAGNOSTICS && item.special != Special.RESET) {
+            byItem[item] = row(inside, screen.getString(nameOf(item)), 0, { valueOf(item) }, if (two) ({ isOn(option!!) }) else null, arrow = item.special != null && item.special !in TIMED && item.special != Special.DIAGNOSTICS && item.special != Special.RESET) {
                 if (option != null) onOption(option) else onSpecial(item.special!!)
             }.also {
                 item.special?.let { s -> it.view.id = s.id }
-                it.plain = option != null || item.special == Special.HIDDEN_WORDS || item.special == Special.TAB_ORDER
+                it.plain = option != null || item.special == Special.HIDDEN_WORDS || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special!! in TIMED
             }
         }
     }
@@ -213,15 +221,37 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         return Row(line, label, value, switch, sign, point, says, isOn).also { rows += it }
     }
 
+    /** A minute of the day the way the phone writes times. */
+    fun clock(minute: Int): String = android.text.format.DateFormat.getTimeFormat(screen).format(java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, minute / 60); set(java.util.Calendar.MINUTE, minute % 60) }.time)
+
+    private fun colorsOf(mode: Modes.Mode) = screen.getString(Modes.styleOf(screen, mode)?.name ?: R.string.mode_usual)
+
     private fun nameOf(item: Item) = item.option?.title ?: item.special!!.title
 
     private fun valueOf(item: Item): String = item.option?.let { screen.getString(it.labels[FeedOptions.get(screen, it)]) } ?: when (item.special!!) {
         Special.HIDDEN_WORDS -> FeedOptions.hidden(screen).size.let { if (it == 0) screen.getString(R.string.hidden_none) else it.toString() }
         Special.TAB_ORDER -> FeedOptions.tabOrder(screen).joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
+        Special.WIDGET_ORDER -> shown()
         Special.PREVIEW -> screen.getString(R.string.preview_says)
         Special.DIAGNOSTICS -> screen.getString(R.string.diagnostics_says)
         Special.RESET -> screen.getString(R.string.reset_says)
+        Special.MORNING_FROM -> clock(Modes.from(screen, Modes.Mode.MORNING))
+        Special.MORNING_TO -> clock(Modes.to(screen, Modes.Mode.MORNING))
+        Special.MORNING_LOOK -> colorsOf(Modes.Mode.MORNING)
+        Special.NIGHT_FROM -> clock(Modes.from(screen, Modes.Mode.NIGHT))
+        Special.NIGHT_TO -> clock(Modes.to(screen, Modes.Mode.NIGHT))
+        Special.NIGHT_LOOK -> colorsOf(Modes.Mode.NIGHT)
+        Special.NOTES -> screen.getString(R.string.about_notes_says)
+        Special.GITHUB -> screen.getString(R.string.about_github_says)
+        Special.PROBLEM -> screen.getString(R.string.about_problem_says)
+        Special.LICENSES -> screen.getString(R.string.about_licenses_says)
+        Special.STYLE_SHARE -> screen.getString(R.string.style_share_says)
+        Special.STYLE_USE -> screen.getString(R.string.style_use_says)
+        Special.STYLE_BACK -> screen.getString(R.string.style_back_says)
     }
+
+    /** The widgets that are on, in their order. */
+    private fun shown() = Widgets.order(screen).filter { Widgets.isOn(screen, it) }.joinToString(", ") { screen.getString(it.title) }.ifEmpty { screen.getString(R.string.widgets_none) }
 
     // ---- what shows --------------------------------------------------------------------------
 
@@ -237,17 +267,37 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         val look = Looks.current(screen)
         cards.forEach { SetupColors.card(it, look) }
         titles.forEach { it.setTextColor(look.soft) }
+        depends.forEach { (view, option) -> view.visibility = if (FeedOptions.isOn(screen, option)) View.VISIBLE else View.GONE }
         rows.forEach { it.refresh(look) }
+        // Only once there is something to go back to
+        byItem.entries.first { it.key.special == Special.STYLE_BACK }.value.view.visibility = if (com.custom.glassdiscover.theme.StyleCode.hasBefore(screen)) View.VISIBLE else View.GONE
         search.setHintTextColor(look.soft)
         screen.requireViewById<ImageView>(R.id.search_icon).imageTintList = ColorStateList.valueOf(look.soft)
         (clear as ImageView).imageTintList = ColorStateList.valueOf(look.soft)
         screen.requireViewById<ImageView>(R.id.page_back).imageTintList = ColorStateList.valueOf(look.ink)
         val sites = MySites(screen).list().size
         screen.requireViewById<TextView>(R.id.text_sites).text = if (sites == 0) screen.getString(R.string.sites_none) else screen.resources.getQuantityString(R.plurals.sites_some, sites, sites)
-        screen.requireViewById<TextView>(R.id.text_media).setText(R.string.media_note)
-        screen.requireViewById<TextView>(R.id.text_about).text = screen.getString(R.string.about, BuildConfig.VERSION_CODE) + " " + screen.getString(R.string.setup_footer_hint)
+        screen.requireViewById<TextView>(R.id.text_offline).text = offline()
+        screen.requireViewById<TextView>(R.id.text_media).text = screen.getString(R.string.radio_note) + "\n\n" + screen.getString(R.string.media_note)
         setupLeft.text = screen.resources.getQuantityString(R.plurals.setup_left, stepsLeft, stepsLeft)
         show()
+    }
+
+    private fun count(words: Int, n: Int) = screen.resources.getQuantityString(words, n, n)
+
+    private fun saved(holds: Offline.Holds): String {
+        val stories = count(R.plurals.offline_stories, holds.stories)
+        val episodes = count(R.plurals.offline_episodes, holds.episodes)
+        return if (holds.episodes == 0) stories else if (holds.stories == 0) episodes else screen.getString(R.string.offline_both, stories, episodes)
+    }
+
+    /** What is on the phone for the way without a connection. */
+    private fun offline(): String {
+        val holds = Offline(screen).holds()
+        val at = Offline.lastLook(screen)
+        if (holds.stories + holds.episodes == 0) return screen.getString(if (Offline.isOn(screen)) R.string.offline_none else R.string.offline_off)
+        return screen.getString(R.string.offline_holds, saved(holds), android.text.format.Formatter.formatShortFileSize(screen, holds.bytes)) +
+            if (at == 0L) "" else " " + screen.getString(R.string.offline_looked, ago(screen, at))
     }
 
     /** What stands under a line of the list: its page in a few words. */
@@ -259,13 +309,24 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
                 if (ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM) screen.getString(R.string.sum_look_follow) else ""
             Page.STORIES -> FeedOptions.hidden(screen).size.let { screen.getString(if (FeedOptions.get(screen, FeedOptions.OPEN) == 0) R.string.sum_stories_web else R.string.sum_stories_reader) + if (it == 0) "" else ", " + screen.resources.getQuantityString(R.plurals.sum_hidden, it, it) }
             Page.MINE -> MySites(screen).list().size.let { if (it == 0) screen.getString(R.string.sum_mine_none) else screen.resources.getQuantityString(R.plurals.backup_sites, it, it) }
+            Page.WIDGETS -> Widgets.order(screen).filter { Widgets.isOn(screen, it) }.map { screen.getString(it.title) }.let { if (it.size < 4) shown() else screen.getString(R.string.sum_widgets, it[0], it[1], it.size - 2) }
             Page.MEDIA -> if (!FeedOptions.playsHere(screen)) screen.getString(R.string.sum_media_outside) else screen.getString(R.string.sum_media, now(FeedOptions.AUTOPLAY).replaceFirstChar { it.lowercase() })
+            Page.OFFLINE -> Offline(screen).holds().let {
+                if (!Offline.isOn(screen)) screen.getString(R.string.sum_offline_off)
+                else if (it.stories + it.episodes == 0) screen.getString(R.string.sum_offline_none)
+                else screen.getString(R.string.sum_offline, saved(it))
+            }
             Page.TABS -> {
                 val source = ThemePreferences.getFeedSource(screen)
                 if (source.opensOtherApp) screen.getString(R.string.sum_tabs_other, screen.getString(if (source == FeedSource.GOOGLE_APP) R.string.feed_source_google_app else R.string.feed_source_browser))
                 else FeedOptions.tabOrder(screen).filterNot { (it == FeedSource.MINE && FeedOptions.get(screen, FeedOptions.MY_TAB) == 1) || (it == FeedSource.LATER && FeedOptions.get(screen, FeedOptions.LATER_TAB) == 1) }
                     .joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
             }
+            Page.MODES -> if (!Modes.isOn(screen)) screen.getString(R.string.option_off) else Modes.now(screen).let { now ->
+                if (now == null) screen.getString(R.string.sum_modes_on, clock(Modes.from(screen, Modes.Mode.MORNING)), clock(Modes.from(screen, Modes.Mode.NIGHT)))
+                else screen.getString(if (now == Modes.Mode.MORNING) R.string.sum_modes_morning else R.string.sum_modes_night, clock(Modes.to(screen, now)))
+            }
+            Page.ABOUT -> Updates.known(screen).let { if (it == null) screen.getString(R.string.about, BuildConfig.VERSION_CODE) else screen.getString(R.string.sum_about_newer, BuildConfig.VERSION_CODE, it.version) }
             Page.BACKUP -> Backup.state(screen).let {
                 screen.getString(if (it == null) R.string.sum_backup_none else if (it.lost || it.held) R.string.sum_backup_look else if (it.stays) R.string.sum_backup_kept else R.string.sum_backup_once)
             }
@@ -408,9 +469,9 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         }
         Plan.PLACES.forEach { p -> look(p.page, p.title, p.find, "", "") { screen.findViewById(p.view) } }
         Plan.SECTIONS.forEach { (page, sections) ->
-            sections.flatMap { it.items }.forEach { item ->
+            sections.filter { s -> s.needs?.let { FeedOptions.isOn(screen, it) } ?: true }.flatMap { it.items }.filter { it.special != Special.STYLE_BACK || com.custom.glassdiscover.theme.StyleCode.hasBefore(screen) }.forEach { item ->
                 val choices = item.option?.labels?.joinToString(" ") { screen.getString(it) }.orEmpty()
-                val plain = item.option != null || item.special == Special.TAB_ORDER || item.special == Special.HIDDEN_WORDS
+                val plain = item.option != null || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special == Special.HIDDEN_WORDS || item.special in TIMED
                 look(page, nameOf(item), item.find, choices, if (plain) valueOf(item) else "") { byItem[item]?.view }
             }
         }
@@ -441,6 +502,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
     companion object {
         private const val NEWS = "news"
         private const val MOST = 12
+        private val TIMED = listOf(Special.MORNING_FROM, Special.MORNING_TO, Special.MORNING_LOOK, Special.NIGHT_FROM, Special.NIGHT_TO, Special.NIGHT_LOOK)
 
         /** An option that is only there or not gets a switch. All others open their choices. */
         fun isSwitch(option: FeedOptions.Option) = option.labels.size == 2 && option.labels.toSet().let { it == setOf(R.string.option_on, R.string.option_off) || it == setOf(R.string.option_shown, R.string.option_hidden) }

@@ -14,4 +14,11 @@ const css=w=>w.document.querySelector('#feed-bar-style').textContent,frost=w=>w.
  w.eval('window.__feedBar.shown(true)');w.edges(180,48,0);w.eval('window.__feedBar.size()');ok('other edges, as when the screen turns',/padding-top:60px/.test(css(w))&&!/padding-bottom/.test(css(w))&&frost(w).height==='60px'&&w.document.querySelector('#own').style.top==='60px',css(w)+frost(w).height);w.close();
  w=open([108,108,72]);await sleep(500);ok('without tabs: only the strip, always',/padding-top:36px/.test(css(w))&&frost(w).height==='36px');w.eval('window.__feedBar.shown(false)');ok('and it never goes',/^(none|translateY\(-?0px\))$/.test(frost(w).transform),frost(w).transform);w.close();
  w=open([132,0,0]);await sleep(500);ok('other styles: as before',/padding-top:44px!important\}/.test(css(w)),css(w));w.close();
+ const plain={...look,shape:'',extra:[]};const f=w=>w.document.querySelector('#feed-frost');const set=(w,e,...px)=>{w.edges(...px);w.eval(`window.__feedEdge='${e}';window.__feedBar.size()`)};
+ w=open([240,108,72]);w.eval(`window.__feedLook=${JSON.stringify(plain)}`);await sleep(500);w.room.length=0;
+ set(w,'clear',258,108,72);ok('fully clear: only the tabs are frosted, and they float',f(w).style.top==='36px'&&f(w).style.height==='44px'&&f(w).style.left==='8px'&&f(w).style.borderRadius==='22px',f(w).style.cssText);ok('room for them and a gap',/padding-top:86px/.test(css(w)));ok('the app hears of the change',w.room.join()==='true',w.room.join());
+ w.eval('window.__feedBar.shown(false)');ok('away: nothing is left at the top',f(w).style.opacity==='0'&&w.eval('window.__feedBar.covers()')===36);w.eval('window.__feedBar.shown(true)');
+ set(w,'shade',240,108,72);ok('shaded: no blur at all',!f(w));set(w,'frost',240,108,72);ok('frosted: any feed style, from side to side',f(w)&&f(w).style.height==='80px'&&f(w).style.left==='0px'&&f(w).style.opacity==='1',f(w)&&f(w).style.cssText);
+ set(w,'',132,0,0);ok('plain: as it always was',!f(w)&&/padding-top:44px!important\}/.test(css(w)),css(w));
+ w.eval(`window.__feedLook=${JSON.stringify(look)}`);set(w,'',132,0,0);ok('plain under glass: the tabs keep their frost',f(w)&&f(w).style.height==='44px');w.eval('window.__feedBar.shown(false)');ok('and take it along',f(w).style.transform==='translateY(-44px)',f(w).style.transform);w.close();
  console.log(bad?bad+' FAILED':'all passed');process.exit()})();

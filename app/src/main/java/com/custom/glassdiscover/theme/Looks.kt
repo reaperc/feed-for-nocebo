@@ -14,11 +14,13 @@ class Palette @JvmOverloads constructor(
     /** One of [Shape]. */
     val shape: Int = Shape.USUAL,
     /** For [Shape.BUBBLES] and [Shape.GLASS]: their own backgrounds, or the lights behind the glass. */
-    val extra: List<Int> = emptyList(), val clear: Shape.Clear = Shape.NONE
+    val extra: List<Int> = emptyList(), val clear: Shape.Clear = Shape.NONE,
+    /** One of [Edge], and how much of the page shows there. */
+    val edge: Int = Edge.PLAIN, val through: Double = Shape.BAR
 ) {
     /** Changes when any color does, also when the phone's own colors follow a new wallpaper. */
     val key: String = listOf(page, card, line, ink, soft, accent).joinToString("") { Tones.hex(it) } + (if (dark) "d" else "l") +
-        (if (shape == Shape.USUAL) "" else Shape.IDS[shape]) + (if (shape == Shape.GLASS) "${clear.glow}" else "")
+        (if (shape == Shape.USUAL) "" else Shape.IDS[shape]) + (if (shape == Shape.GLASS) "${clear.glow}" else "") + Edge.IDS[edge] + through
 }
 
 /**
@@ -85,12 +87,19 @@ object Looks {
 
     fun of(dark: Boolean): List<Style> = if (dark) DARK else LIGHT
 
-    fun chosen(context: Context, dark: Boolean): Style {
+    /** What shows now, or would if the feed went dark or light. */
+    fun chosen(context: Context, dark: Boolean): Style = Modes.style(context)?.takeIf { it.dark == dark } ?: usual(context, dark)
+
+    /** What the person chose for the whole day. */
+    fun usual(context: Context, dark: Boolean): Style {
         val id = ThemePreferences.prefs(context).getString(slot(dark), null)
         return of(dark).firstOrNull { it.id == id } ?: of(dark).first()
     }
 
     fun choose(context: Context, style: Style) = put(context, slot(style.dark), style.id)
+
+    /** A tap on a style: it changes what shows now, so during a mode with its own colors it goes there. True if it did. */
+    fun pick(context: Context, style: Style): Boolean = Modes.takeLook(context, style.id).also { if (!it) choose(context, style) }
 
     fun accent(context: Context): String = ThemePreferences.prefs(context).getString(KEY_ACCENT, ACCENT_STYLE).orEmpty()
     fun setAccent(context: Context, value: String) = put(context, KEY_ACCENT, value)
@@ -120,8 +129,9 @@ object Looks {
     /** What the feed and the setup screen use now. */
     fun current(context: Context): Palette = ThemePreferences.isDarkResolved(context).let { palette(context, chosen(context, it)) }
 
-    fun palette(context: Context, style: Style, accent: String = accent(context), shape: Int = FeedOptions.get(context, FeedOptions.SHAPE)): Palette =
-        make(style.colors(context), style.dark, accentColor(context, accent, style.dark), FeedOptions.get(context, FeedOptions.TEXT_STRENGTH), shape, FeedOptions.get(context, FeedOptions.GLASS))
+    @JvmOverloads
+    fun palette(context: Context, style: Style, accent: String = accent(context), shape: Int = FeedOptions.get(context, FeedOptions.SHAPE), bar: Int = FeedOptions.get(context, FeedOptions.BAR)): Palette =
+        make(style.colors(context), style.dark, accentColor(context, accent, style.dark), FeedOptions.get(context, FeedOptions.TEXT_STRENGTH), shape, FeedOptions.get(context, FeedOptions.GLASS), Edge.of(bar, shape), FeedOptions.get(context, FeedOptions.BAR_THROUGH))
 
     fun accentColor(context: Context, accent: String, dark: Boolean): Int? = when (accent) {
         ACCENT_STYLE -> null
@@ -131,7 +141,7 @@ object Looks {
 
     /** [strength]: 0 is usual, 1 is softer text, and 2 is stronger text. */
     @JvmOverloads
-    fun make(c: IntArray, dark: Boolean, accent: Int?, strength: Int, shape: Int = Shape.USUAL, glass: Int = 1): Palette {
+    fun make(c: IntArray, dark: Boolean, accent: Int?, strength: Int, shape: Int = Shape.USUAL, glass: Int = 1, edge: Int = Edge.PLAIN, much: Int = 1): Palette {
         val all = c.map { it or (0xFF shl 24) }
         val page = Tones.background(all[0], dark)
         val card = Tones.background(all[1], dark)
@@ -158,7 +168,8 @@ object Looks {
         val shade = Tones.readable(accent ?: all[5], if (shape == Shape.GLASS) listOf(page, card) + Shape.behindGlass(page, plain, dark, clear, pictures = false) else backs, 4.5, dark)
         val on = if (Tones.contrast(shade, Color.BLACK) >= Tones.contrast(shade, Color.WHITE)) Color.BLACK else Color.WHITE
         return Palette(
-            dark, page, card, all[2], Tones.readable(ink, backs, 7.0, dark), Tones.readable(soft, backs, 4.5, dark), shade, on, shape, extra, clear
+            dark, page, card, all[2], Tones.readable(ink, backs, 7.0, dark), Tones.readable(soft, backs, 4.5, dark), shade, on, shape, extra, clear,
+            edge, Edge.through(page, dark, much)
         )
     }
 

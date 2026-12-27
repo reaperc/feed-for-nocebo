@@ -38,9 +38,10 @@ object Shape {
     const val BAR = 0.22
 
     /** The strip behind the clock lets more through, as long as white or black signs can be read on whatever passes there. */
-    fun strip(page: Int, dark: Boolean): Double {
+    @JvmOverloads
+    fun strip(page: Int, dark: Boolean, most: Int = 55, least: Double = 4.5): Double {
         val end = if (dark) Color.WHITE else Color.BLACK
-        return (55 downTo 22).map { it / 100.0 }.firstOrNull { Tones.contrast(end, Tones.mix(page, end, it)) >= 4.5 } ?: BAR
+        return (most downTo 22).map { it / 100.0 }.firstOrNull { Tones.contrast(end, Tones.mix(page, end, it)) >= least } ?: BAR
     }
 
     /** [color] with its hue turned by [by] degrees. A grey one stays as it is. */

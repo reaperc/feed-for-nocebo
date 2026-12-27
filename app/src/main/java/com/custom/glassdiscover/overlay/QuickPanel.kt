@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Modes
 import com.custom.glassdiscover.theme.Motion
 import com.custom.glassdiscover.theme.Palette
 import com.custom.glassdiscover.theme.ThemeMode
@@ -108,8 +109,11 @@ class QuickPanel(
         textRow(look)
         title(R.string.option_shape, look, R.id.quick_style_more, R.string.quick_more_look, "look")
         shapeRow(look)
+        title(R.string.option_bar, look)
+        barRow(look)
         title(R.string.quick_colors, look)
         styleRow(look, place)
+        Modes.now(context)?.takeIf { Modes.style(context) != null }?.let { small(context.getString(if (it == Modes.Mode.MORNING) R.string.quick_mode_morning else R.string.quick_mode_night), look) }
         if (later) small(context.getString(R.string.quick_look_later), look)
         title(R.string.quick_videos, look, R.id.quick_videos_more, R.string.quick_more_videos, "videos")
         videoRow(look)
@@ -257,9 +261,8 @@ class QuickPanel(
                     setPadding(0, px(4), 0, 0)
                 }, LinearLayout.LayoutParams(full, wrap))
                 setOnClickListener {
-                    Looks.choose(context, style)
                     // Following the phone's own dark and light only stays while the style belongs to what it shows now
-                    if (style.dark != look.dark || ThemePreferences.getThemeMode(context) != ThemeMode.SYSTEM) {
+                    if (!Looks.pick(context, style) && (style.dark != look.dark || ThemePreferences.getThemeMode(context) != ThemeMode.SYSTEM)) {
                         ThemePreferences.setThemeMode(context, if (style.dark) ThemeMode.DARK else ThemeMode.LIGHT)
                     }
                     change(What.LOOK)
@@ -275,24 +278,30 @@ class QuickPanel(
         sheet.addView(styles)
     }
 
-    private var shapes: HorizontalScrollView? = null
+    private val sliders = HashMap<Int, HorizontalScrollView>()
 
-    private fun shapeRow(look: Palette) {
+    private fun shapeRow(look: Palette) = slider(R.id.shapes, FeedOptions.SHAPE, look)
+    private fun barRow(look: Palette) = slider(R.id.bars, FeedOptions.BAR, look)
+
+    /** A row of buttons that slides, for an option of the look with more of them than fit side by side. */
+    private fun slider(viewId: Int, option: FeedOptions.Option, look: Palette) {
         val row = LinearLayout(context)
-        val before = shapes?.scrollX
-        FeedOptions.SHAPE.labels.forEachIndexed { value, name ->
-            row.addView(pill(context.getString(name), value == look.shape, look) {
-                FeedOptions.set(context, FeedOptions.SHAPE, value)
+        val before = sliders[viewId]?.scrollX
+        val now = FeedOptions.get(context, option)
+        option.labels.forEachIndexed { value, name ->
+            row.addView(pill(context.getString(name), value == now, look) {
+                FeedOptions.set(context, option, value)
                 change(What.LOOK)
             }.apply { setPadding(px(16), 0, px(16), 0) }, LinearLayout.LayoutParams(wrap, px(44)).apply { marginEnd = px(8) })
         }
-        shapes = HorizontalScrollView(context).apply {
-            id = R.id.shapes
+        val view = HorizontalScrollView(context).apply {
+            id = viewId
             isHorizontalScrollBarEnabled = false
             addView(row)
-            post { scrollTo(before ?: (row.getChildAt(look.shape).left - px(60)).coerceAtLeast(0), 0) }
+            post { scrollTo(before ?: (row.getChildAt(now).left - px(60)).coerceAtLeast(0), 0) }
         }
-        sheet.addView(shapes)
+        sliders[viewId] = view
+        sheet.addView(view)
     }
 
     private fun videoRow(look: Palette) {

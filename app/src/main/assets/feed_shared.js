@@ -24,7 +24,7 @@
   };
   const split = (el, depth) => {
     if (depth > 5) return [el];
-    const kids = Array.from(el.children).filter(k => k.id !== 'glass-discover-refresh' && !k.matches('.feed-tool, script, style'));
+    const kids = Array.from(el.children).filter(k => k.id !== 'glass-discover-refresh' && !k.matches('.feed-tool, .same, script, style'));
     const holders = kids.filter(k => linkOf(k) && k.textContent.trim().length > 15);
     if (new Set(holders.map(linkOf)).size >= 2) return kids.flatMap(k => split(k, depth + 1));
     if (holders.length === 1) {

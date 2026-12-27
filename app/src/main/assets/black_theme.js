@@ -3,14 +3,17 @@
   // so each of those becomes the matching color of the look. The usual look is AMOLED black, which
   // only turns the dark greys into pure black.
   if (!document.head) return;
-  const look = window.__feedLook || (window.__feedBlack ? { key: 'amoled', dark: true, page: '#000000', card: '#141414' } : null);
+  const look = window.__feedLook || (window.__feedBlack ? { key: 'amoled', dark: true, page: '#000000', card: '#141414', line: '#2C2D30', ink: '#E8EAED', soft: '#9AA0A6', accent: '#8AB4F8', onAccent: '#000000' } : null);
   if (!look) return;
 
   const rgb = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   const css = (hex, a) => { const [r, g, b] = rgb(hex); return a < 1 ? `rgba(${r}, ${g}, ${b}, ${a})` : `rgb(${r}, ${g}, ${b})`; };
   const COLOR = /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\s*\)/;
   const COLORS = new RegExp(COLOR.source, 'g');
-  const parse = (value) => { const m = COLOR.exec(value || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+  // Newer pages mix their colors, and those are given in parts of one
+  const flat = (value) => (value || '').replace(/color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)/g, (m, r, g, b, a) =>
+    `rgb${a ? 'a' : ''}(${[r, g, b].map(v => Math.round(v * 255)).join(', ')}${a ? ', ' + a : ''})`);
+  const parse = (value) => { if (/^#/.test(value)) return [...rgb(value), 1]; const m = COLOR.exec(value || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
   const mine = new Set(['page', 'card', 'line', 'ink', 'soft', 'accent'].filter(k => look[k]).map(k => rgb(look[k]).join()));
   const { dark } = look;
 
@@ -61,24 +64,108 @@
     return false;
   };
 
+  // ---- menus, dialogs, and everything else that opens above the stories ---------------------
+  // They need a solid background of their own in every style, also where the stories are see-through. Google's
+  // class names change, so a layer is known by the role that screen readers go by, or else by how it is drawn:
+  // placed freely, with a background, and with a shadow or several things to tap.
+  const ROLES = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [aria-modal="true"], dialog';
+  const TAPS = 'a[href], button, [role="button"], [role^="menuitem"], [role="option"], [tabindex]';
+  const words = (el) => (el.textContent || '').trim();
+  const light = (c) => { const [r, g, b] = c.map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const x = light(a.slice(0, 3)), y = light(b.slice(0, 3)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // Google's own light colors stay on a white page, and its menus there are white already
+  const paints = dark || look.text;
+  let pass = { layers: new Set(), buttons: new Set(), grounds: new Map() };
+  const up = (el, test) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) if (test(e)) return e; return null; };
+  const layerOf = (el) => el && up(el, e => pass.layers.has(e) || e.hasAttribute('data-feed-layer'));
+  const buttonOf = (el) => up(el, e => pass.buttons.has(e) || e.hasAttribute('data-feed-accent'));
+  const solid = (c) => !!c && c[3] >= 0.9;
+  const free = (cs) => /absolute|fixed/.test(cs.position);
+  const isLayer = (el, cs, c) => {
+    if (/^(HTML|BODY|MAIN|HEADER|NAV|BUTTON|IMG|svg|path)$/i.test(el.tagName)) return false;
+    const named = el.matches(ROLES);
+    if (solid(c)) {
+      // A list that drops down inside a dialog has its own edge
+      if (layerOf(el.parentElement)) return free(cs) && (named || /\d/.test(cs.boxShadow || ''));
+      if (named) return true;
+      // The panel inside a dialog whose own box is only the dimmed screen around it
+      if (el.closest(ROLES)) return cs.opacity !== '0' && words(el) !== '';
+      if (!free(cs)) return false;
+      // The box around a menu, and nothing more than that menu
+      const inner = el.querySelector(ROLES);
+      if (inner && !inner.matches('[role="tooltip"]') && words(el).length <= words(inner).length + 40) return true;
+      if (cs.position === 'fixed' || words(el) === '') return false;
+      return /\d/.test(cs.boxShadow || '') || el.querySelectorAll(TAPS).length > 1;
+    }
+    // A menu without a background anywhere: neither its own, nor around it, nor inside it
+    if (!el.matches('[role="menu"], [role="listbox"], [role="tooltip"]') || layerOf(el)) return false;
+    let floating = false;
+    for (let e = el, i = 0; e && e !== document.body && i < 5; e = e.parentElement, i++) {
+      const s = e === el ? cs : window.getComputedStyle(e);
+      if (free(s)) { floating = true; break; }
+    }
+    if (!floating) return false;
+    const all = words(el).length;
+    return !Array.from(el.querySelectorAll('*')).some(e => solid(parse(flat(window.getComputedStyle(e).backgroundColor))) && words(e).length > all / 2);
+  };
+  const sheet = (el) => !!el.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog') && !el.closest('[role="menu"], [role="listbox"]');
+  // The background a text in a layer really stands on
+  const ground = (el) => {
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const c = pass.grounds.has(e) ? pass.grounds.get(e) : parse(flat(window.getComputedStyle(e).backgroundColor));
+      if (solid(c)) return c;
+    }
+    return rgb(look.page);
+  };
+
   // Everything is read first and written after, so the page lays out once and not for each element
   const read = (el, todo) => {
     if (el.nodeType !== 1 || el.matches(OURS)) return;
     const cs = window.getComputedStyle(el);
-    const set = (name, value) => todo.push([el, name, value]);
-    const bg = cs.backgroundColor || '';
+    const set = (name, value) => {
+      if (name === 'background-color') pass.grounds.set(el, value === 'transparent' ? null : parse(value));
+      todo.push([el, name, value]);
+    };
+    const bg = flat(cs.backgroundColor);
     const c = parse(bg);
     let button = false;
-    if (recolor && c && c[3] === 1 && blue(c[0], c[1], c[2]) && !mine.has(c.slice(0, 3).join())) {
+    if (isLayer(el, cs, c)) {
+      pass.layers.add(el);
+      todo.push([el, null, 'data-feed-layer']);
+    }
+    const layer = layerOf(el);
+    const own = c && c.slice(0, 3).join();
+    if (recolor && c && c[3] === 1 && blue(c[0], c[1], c[2]) && (own === rgb(look.accent).join() || !mine.has(own))) {
       set('background-color', css(look.accent, 1));
       button = true;
-      todo.push([el]);
-    } else {
+      pass.buttons.add(el);
+      todo.push([el, null, 'data-feed-accent']);
+    } else if (layer) {
+      // Inside, Google's page color is the layer's own, and its boxes stand out from that in the page's color
+      if (layer === el) {
+        if (solid(c) && !el.__feedOwn) el.__feedOwn = own; // Google's color for it
+        // A dialog or a sheet has the corners that Google gave it. A menu gets the style's, and nothing inside sticks out
+        if (!sheet(el)) {
+          todo.push([el, null, 'data-feed-round']);
+          if (/visible/.test(cs.overflowX || cs.overflow || 'visible') && !el.querySelector('[role="tooltip"]')) set('overflow', 'clip');
+          // Boxes right around the menu may draw its shadow or a line. The menu has its own, so those would only show square corners
+          for (let e = el.parentElement, i = 0; e && i < 3 && e !== document.body && !e.classList.contains('feed-story') && words(e) === words(el); e = e.parentElement, i++) {
+            if (free(window.getComputedStyle(e))) todo.push([e, null, 'data-feed-plain']);
+          }
+        }
+        if (paints || !solid(c)) set('background-color', css(paints ? look.card : look.page, 1));
+      } else if (solid(c)) {
+        const same = own === layer.__feedOwn || paints && own === rgb(look.card).join(), to = mine.has(own) ? null : back(...c);
+        // What only repeats the menu's background would cover the line around it, with square corners
+        if ((to === 'page' || same) && !sheet(layer) && !/sticky|fixed/.test(cs.position)) set('background-color', 'transparent');
+        else if (to) set('background-color', css(to === 'page' ? look.card : look.page, 1));
+      }
+    } else if (!el.classList.contains('feed-story')) { // a story has its background already
       const now = swap(bg);
       if (glass && now === pageColor && !floats(el)) set('background-color', 'transparent');
-      else if (now !== bg) set('background-color', boxed && now === pageColor && el.closest('.feed-story') ? 'transparent' : now);
+      else if (now !== bg) set('background-color', boxed && now === pageColor && cs.position !== 'fixed' && el.closest('.feed-story') ? 'transparent' : now);
     }
-    const img = cs.backgroundImage || '';
+    const img = flat(cs.backgroundImage);
     if (img.includes('gradient(')) {
       const now = swap(img);
       if (now !== img) set('background-image', now);
@@ -86,22 +173,56 @@
     if (look.text) {
       for (const side of ['top', 'bottom']) {
         if (parseFloat(cs[`border${side === 'top' ? 'Top' : 'Bottom'}Width`]) > 0) {
-          const b = parse(cs[`border${side === 'top' ? 'Top' : 'Bottom'}Color`]);
+          const b = parse(flat(cs[`border${side === 'top' ? 'Top' : 'Bottom'}Color`]));
           if (b && b[3] > 0 && Math.max(b[0], b[1], b[2]) - Math.min(b[0], b[1], b[2]) <= 14 && !mine.has(b.slice(0, 3).join())) set(`border-${side}-color`, css(look.line, 1));
         }
       }
     }
+    bars(el, cs, todo);
+    // What stands on a button has the button's own color
     if (button) return;
-    if (recolor && /^(path|svg|circle|rect|polygon)$/i.test(el.tagName)) {
-      const to = front(cs.fill);
-      if (to) set('fill', to);
+    const onButton = !!buttonOf(el);
+    // Whatever Google meant it to stand on, in a layer it has to be readable on the layer's background
+    const clear = (to, least) => {
+      const now = layer && paints && parse(flat(to));
+      if (!now || now[3] === 0) return null;
+      const on = ground(el);
+      const seen = now.slice(0, 3).map((v, i) => v * now[3] + on[i] * (1 - now[3]));
+      return contrast(seen, on) >= least ? null : contrast(rgb(look.ink), on) >= contrast(rgb(look.page), on) ? look.ink : look.page;
+    };
+    if (/^(path|svg|circle|rect|polygon)$/i.test(el.tagName) && !onButton) {
+      const to = recolor && front(flat(cs.fill));
+      const better = clear(to || cs.fill, 3);
+      if (better || to) set('fill', better || to);
     }
-    if ((recolor || look.font) && speaks(el) && !el.closest('[data-feed-accent]')) {
-      const to = recolor && front(cs.color);
-      if (to) set('color', to);
+    if ((recolor || look.font || layer) && speaks(el) && !onButton) {
+      const to = recolor && front(flat(cs.color));
+      const better = clear(to || cs.color, 4.5);
+      if (better || to) set('color', better || to);
       if (look.font && !/icon|symbol/i.test(cs.fontFamily || '')) set('font-family', look.font);
     }
   };
+  // Google also draws the thick bars between its sections as a shadow, or with something that is not an element.
+  // They are as quiet as the look's boxes, and thin ones are lines.
+  const grey = (c) => solid(c) && !mine.has(c.slice(0, 3).join()) && Math.max(...c.slice(0, 3)) - Math.min(...c.slice(0, 3)) <= 14 && back(...c);
+  const bars = (el, cs, todo) => {
+    if (!look.text || !/^(DIV|C-WIZ|SECTION|ARTICLE|HR|UL|LI|MAIN|HEADER|FOOTER|NAV)$/.test(el.tagName) || layerOf(el)) return;
+    const shadow = /^rgb\((\d+), (\d+), (\d+)\) (-?\d+px) (-?\d+px)(?: 0px)?(?: (-?\d+px))?$/.exec(flat(cs.boxShadow));
+    if (shadow && grey([+shadow[1], +shadow[2], +shadow[3], 1])) {
+      const thick = Math.max(...shadow.slice(4).map(v => Math.abs(parseFloat(v) || 0))) >= 4;
+      todo.push([el, 'box-shadow', `${css(thick ? look.card : look.line, 1)} ${shadow.slice(4, 6).join(' ')} 0px ${shadow[6] || '0px'}`]);
+    }
+    for (const side of ['before', 'after']) {
+      const p = window.getComputedStyle(el, '::' + side);
+      if (!p || !p.content || /^(none|normal)$/.test(p.content)) continue;
+      const as = (thick) => parseFloat(thick) >= 4 ? 'bar' : 'line';
+      if (grey(parse(flat(p.backgroundColor)))) todo.push([el, null, 'data-feed-' + side, back(...parse(flat(p.backgroundColor))) === 'page' ? 'page' : as(p.height)]);
+      const edge = ['Top', 'Bottom'].find(k => parseFloat(p[`border${k}Width`]) > 0 && grey(parse(flat(p[`border${k}Color`]))));
+      if (edge) todo.push([el, null, 'data-feed-edge-' + side, as(p[`border${edge}Width`])]);
+    }
+  };
+  const MARKS = ['data-feed-accent', 'data-feed-layer', 'data-feed-round', 'data-feed-plain', 'data-feed-wide', 'data-feed-open', 'data-feed-before', 'data-feed-after', 'data-feed-edge-before', 'data-feed-edge-after'];
+
   // What was there before is kept, so that another look can start from Google's own colors again
   const dress = (el, name, value) => {
     const old = el.__feedWas = el.__feedWas || {};
@@ -114,16 +235,17 @@
         Object.entries(el.__feedWas).forEach(([name, [value, how]]) => { if (value) el.style.setProperty(name, value, how); else el.style.removeProperty(name); });
         el.__feedWas = undefined;
       }
-      if (el.hasAttribute('data-feed-accent')) el.removeAttribute('data-feed-accent');
+      MARKS.forEach(name => { if (el.hasAttribute(name)) el.removeAttribute(name); });
       if (el.classList.contains('feed-story')) el.classList.remove('feed-story', 'feed-loose');
     });
   };
   const worn = JSON.stringify(look);
   if (window.__feedWorn && window.__feedWorn !== worn) undress();
   window.__feedWorn = worn;
-  const write = (todo) => todo.forEach(([el, name, value]) => {
-    if (name) dress(el, name, value); else el.setAttribute('data-feed-accent', '');
-  });
+  const write = (todo) => {
+    todo.forEach(([el, name, value, how]) => { if (name) dress(el, name, value); else el.setAttribute(value, how || ''); });
+    pass = { layers: new Set(), buttons: new Set(), grounds: new Map() };
+  };
   const fixTree = (root, todo) => {
     read(root, todo);
     if (root.querySelectorAll) root.querySelectorAll('*').forEach(el => read(el, todo));
@@ -163,10 +285,22 @@
   // Soft lights in tones of the accent. The one at the top edge shows below the clock
   const lights = () => [['12% 34%', 0, 1], ['96% 60%', 1, 1], ['28% 96%', 2, 0.8], ['78% -4%', 2, 0.9]].map(([at, i, part]) =>
     `radial-gradient(circle 78vw at ${at}, ${css(extra[i], +(look.glow * part).toFixed(3))}, ${css(extra[i], 0.001)} 100%)`).join(', ');
+  // Menus are as round as the stories look. The line around one is an inner shadow, since that always follows the corners.
+  // Not every browser bends an outline
+  const menuCorner = look.corners < 0 ? 18 : { 0: 0, 8: 14 }[look.corners] ?? Math.min(look.corners, 24);
   const tone = { soft: 'brightness(.78)', grey: 'grayscale(1)' }[look.tone];
   style.textContent = `html, body { background: ${look.page} !important; background-color: ${look.page} !important; }` +
     (look.text ? `\nbody { color: ${look.ink}; } ::placeholder { color: ${look.soft} !important; opacity: 1 !important; }` : '') +
     (recolor ? `\n[data-feed-accent], [data-feed-accent] * { color: ${look.onAccent} !important; fill: ${look.onAccent} !important; }` : '') +
+    `\n[data-feed-layer] { outline: 1px solid ${look.line} !important; outline-offset: -1px !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+      [data-feed-round] { border-radius: ${menuCorner}px !important; } [data-feed-plain] { outline: none !important; box-shadow: none !important; border-color: transparent !important; } [data-feed-layer][data-feed-round] :is([role="menu"], [role="listbox"]) { outline: none !important; box-shadow: none !important; } [data-feed-layer] [data-feed-plain] { border-radius: inherit !important; }
+      [data-feed-layer][data-feed-round] { outline: none !important; border-color: transparent !important; box-shadow: inset 0 0 0 1px ${look.line}, 0 3px 14px ${css('#000000', dark ? 0.5 : 0.22)} !important; } [data-feed-round][role="tooltip"] { border-radius: ${look.corners < 0 ? 8 : Math.min(look.corners, 8)}px !important; }
+      [data-feed-wide="low"] { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; } [data-feed-wide="full"] { border-radius: 0 !important; }` +
+    (paints ? `\n[data-feed-layer] :is([role^="menuitem"], [role="option"]):is(:hover, :focus-visible, :active) { background-color: ${css(look.ink, 0.1)} !important; }` : '') +
+    // A story with an open menu stands above the next ones and cuts nothing off, and a read story's menu isn't dimmed
+    `\n.feed-story[data-feed-open] { z-index: 2 !important; overflow: visible !important; opacity: 1 !important; }` +
+    (look.text ? ['before', 'after'].map(at => `\n[data-feed-${at}="page"]::${at} { background-color: ${look.page} !important; }` + [['bar', look.card], ['line', look.line]].map(([how, color]) =>
+      `\n[data-feed-${at}="${how}"]::${at} { background-color: ${color} !important; } [data-feed-edge-${at}="${how}"]::${at} { border-color: ${color} !important; }`).join('')).join('') : '') +
     (tone ? `\n.feed-story img { filter: ${tone} !important; }` : '') +
     (filled ? `\n.feed-story { background-color: ${look.card} !important; border-radius: ${look.corners < 0 ? 16 : look.corners}px !important; }
       .feed-story.feed-loose { box-shadow: 0 0 0 8px ${look.card} !important; } .feed-story:not(.feed-loose) { margin-bottom: 10px !important; }` : '') +
@@ -199,7 +333,7 @@
       // On the story itself, since Google's own color there was already changed in the same way
       const own = filled ? css(look.card, 1) : shape === 'bubbles' ? css(extra[+box.getAttribute('data-feed-tint')], 1) : glass ? css('#FFFFFF', look.pane) : null;
       if (own) dress(box, 'background-color', own);
-      Array.from(box.querySelectorAll('*')).filter(el => !el.matches(OURS) && window.getComputedStyle(el).backgroundColor === page)
+      Array.from(box.querySelectorAll('*')).filter(el => !el.matches(OURS) && !el.closest('[data-feed-layer]') && window.getComputedStyle(el).backgroundColor === page)
         .forEach(el => dress(el, 'background-color', 'transparent'));
     }
     if (look.corners >= 0) {
@@ -227,8 +361,61 @@
   window.__feedBlackFix = (records) => {
     const todo = [];
     records.forEach((rec) => rec.addedNodes.forEach((n) => { if (n.nodeType === 1 && n.isConnected) fixTree(n, todo); }));
+    const menus = todo.some(t => t[2] === 'data-feed-layer');
     write(todo);
+    if (menus) window.__feedLift();
+    // Google sends some of its styles only after what they belong to, so then everything is looked at once more
+    const late = [];
+    records.forEach((rec) => rec.addedNodes.forEach((n) => { if (/^(STYLE|LINK)$/.test(n.nodeName) && !/^(feed|glass)-/.test(n.id || n.className)) late.push(n); }));
+    if (!late.length) return;
+    const again = () => {
+      clearTimeout(window.__feedAgain);
+      window.__feedAgain = setTimeout(() => { const all = []; fixTree(document.body, all); write(all); window.__feedLift(); }, 200);
+    };
+    again();
+    late.forEach(n => { if (n.nodeName === 'LINK') n.addEventListener('load', again, { once: true }); });
   };
+
+  // Which stories have a menu open. Under Glass every story is drawn as a whole, so the next one would cover the menu
+  const seen = (el) => {
+    const r = el.getBoundingClientRect(), s = window.getComputedStyle(el);
+    return r.width > 20 && r.height > 20 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
+  };
+  const lift = () => {
+    // A menu that only now became one, so it wasn't known when it was added
+    const todo = [];
+    document.querySelectorAll(ROLES).forEach(el => { if (!el.closest('[data-feed-layer]') && !el.querySelector('[data-feed-layer]') && seen(el)) fixTree(el, todo); });
+    write(todo);
+    const marks = []; // all is measured first and marked after, so the page lays out once
+    // One as wide as the screen has round corners only where it doesn't touch the edge
+    document.querySelectorAll('[data-feed-round]').forEach(el => {
+      const b = el.getBoundingClientRect(), wide = b.width > 20 && b.height > 20 && b.left <= 1 && b.right >= document.documentElement.clientWidth - 1;
+      const how = !wide ? '' : b.bottom >= window.innerHeight - 1 && b.top > 1 ? 'low' : 'full';
+      // Anything else that is drawn as large as the menu, whatever Google calls it
+      if (b.width > 20 && b.height > 20) el.querySelectorAll('*').forEach(e => {
+        const x = e.getBoundingClientRect();
+        if ([x.left - b.left, x.right - b.right, x.top - b.top, x.bottom - b.bottom].some(v => Math.abs(v) > 10)) return;
+        if (!e.hasAttribute('data-feed-plain')) marks.push([e, 'data-feed-plain', '']);
+      });
+      if (how !== (el.getAttribute('data-feed-wide') || '')) marks.push([el, 'data-feed-wide', how]);
+    });
+    marks.forEach(([el, name, value]) => { if (value || name !== 'data-feed-wide') el.setAttribute(name, value); else el.removeAttribute(name); });
+    const open = new Set();
+    document.querySelectorAll('.feed-story [data-feed-layer]:not([role="tooltip"])').forEach(el => { if (seen(el)) up(el, e => { if (e.classList.contains('feed-story')) open.add(e); return false; }); });
+    document.querySelectorAll('.feed-story[data-feed-open]').forEach(el => { if (!open.has(el)) el.removeAttribute('data-feed-open'); });
+    open.forEach(el => { if (!el.hasAttribute('data-feed-open')) el.setAttribute('data-feed-open', ''); });
+  };
+  // At once, and again when Google's animation is over
+  window.__feedLift = () => {
+    clearTimeout(window.__feedLiftLater);
+    lift();
+    window.__feedLiftLater = setTimeout(() => { lift(); window.__feedLiftLater = setTimeout(lift, 400); }, 120);
+  };
+  if (!window.__feedLiftObserver) {
+    window.__feedLiftObserver = new MutationObserver(() => window.__feedLift());
+    window.__feedLiftObserver.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-hidden', 'open', 'role'] });
+    document.addEventListener('click', () => setTimeout(() => window.__feedLift(), 0), true);
+  }
   if (!window.__feedBlackObserver) {
     window.__feedBlackObserver = new MutationObserver((records) => window.__feedBlackFix(records));
     window.__feedBlackObserver.observe(document.documentElement, { childList: true, subtree: true });

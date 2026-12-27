@@ -44,7 +44,7 @@
     toggle,
     results: (q, found) => {
       if (!open || q !== asked) return; // typed on in the meantime
-      say(!found.length ? `Nothing found for “${q}”.` : found.length === 100 ? 'The first 100 found' : found.length === 1 ? '1 story found' : `${found.length} stories found`);
+      say(!found.length ? `Nothing found for “${q}”.` : found.length === 100 ? 'Showing the first 100 results' : found.length === 1 ? '1 result' : `${found.length} results`);
       use(found);
       top();
     }

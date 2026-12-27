@@ -16,8 +16,8 @@
     body{color:${c.ink};font:16px/1.4 ${c.font || 'Roboto,system-ui,sans-serif'};-webkit-text-size-adjust:none;overflow-wrap:break-word}
     button{font:inherit;color:${c.accent};background:none;border:0;padding:0 6px;margin:0;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
     button{transition:opacity .16s}button:active{opacity:.55;transition-duration:.04s}.card a{transition:opacity .18s}.card a:active{opacity:.7;transition-duration:.05s}
-    #later-top{display:flex;align-items:center;padding:4px 16px}
-    #later-top span{flex:1;color:${c.soft};font-size:13px}
+    #later-top{display:flex;flex-wrap:wrap;align-items:center;padding:4px 16px}
+    #later-top button{white-space:nowrap}#later-top span{flex:1;white-space:nowrap;color:${c.soft};font-size:13px}
     #later-end{padding:32px 24px;text-align:center;color:${c.soft};font-size:14px}
     .card{position:relative;padding:0 0 12px;margin:0 0 4px;border-bottom:1px solid ${c.line}}
     .card a{display:flex;flex-direction:row-reverse;align-items:flex-start;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
@@ -34,7 +34,7 @@
   const look = el('button', '', 'Search');
   look.type = 'button';
   look.addEventListener('click', () => window.__search.toggle());
-  const top = el('div'), count = el('span'), clear = el('button', '', 'Remove opened'), list = el('div'), end = el('div');
+  const top = el('div'), count = el('span'), clear = el('button', '', 'Remove read'), list = el('div'), end = el('div');
   top.id = 'later-top'; list.id = 'later-list'; end.id = 'later-end';
   clear.type = 'button';
   // Asks once more in the same place, since this one takes away several at once
@@ -43,14 +43,17 @@
     const n = data.filter(s => s.opened).length;
     if (Date.now() - sure > 4000) {
       sure = Date.now();
-      clear.textContent = `Remove ${n}? Tap again`;
-      setTimeout(() => { clear.textContent = 'Remove opened'; }, 4000);
+      clear.textContent = `Tap again to remove ${n}`;
+      setTimeout(() => { clear.textContent = 'Remove read'; }, 4000);
       return;
     }
     sure = 0;
     ask('clear');
   });
-  top.append(count, clear, look);
+  const radio = el('button', '', 'My radio');
+  radio.type = 'button';
+  radio.addEventListener('click', () => window.GlassBridge.radio());
+  top.append(count, clear, ...(opts().radio && window.GlassBridge && window.GlassBridge.radio ? [radio] : []), look);
   document.body.append(top, finder, list, end);
 
   let found = null; // what a search found, or null
@@ -81,7 +84,8 @@
     let host = '';
     try { host = new URL(s.u).hostname.replace(/^www\./, ''); } catch (_) {}
     const meta = el('div', 'meta', s.s || host);
-    if (s.kept) meta.append(el('span', '', ' · text on phone'));
+    if (s.a) meta.append(el('span', '', s.kept ? ' · saved on phone' : ' · will be saved on Wi-Fi'));
+    else if (s.kept) meta.append(el('span', '', ' · saved on phone'));
     box.append(a, meta);
     return box;
   };
@@ -94,7 +98,7 @@
     const left = data.length - gone;
     count.textContent = left ? `${left} saved` : '';
     clear.style.display = data.some(s => s.opened) ? '' : 'none';
-    end.textContent = left ? '' : 'Nothing saved yet. Tap the bookmark on a story in any tab, and it waits for you here.';
+    end.textContent = left ? '' : 'Nothing saved yet. Tap the bookmark on any story to save it here.';
     end.style.display = left || found ? 'none' : '';
   };
   const draw = (upTo) => {

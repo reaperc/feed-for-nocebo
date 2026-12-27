@@ -37,11 +37,14 @@ class LookChooser(
             into.findViewById<HorizontalScrollView>(id)?.let { if (it.width > 0) places[dark] = it.scrollX }
         }
         into.findViewById<HorizontalScrollView>(R.id.shapes)?.let { if (it.width > 0) shapesAt = it.scrollX }
+        into.findViewById<HorizontalScrollView>(R.id.bars)?.let { if (it.width > 0) barsAt = it.scrollX }
         into.removeAllViews()
         val look = Looks.current(screen)
         val follow = ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM
         into.addView(heading(screen.getString(R.string.option_shape), look).apply { id = R.id.shapes_title })
         into.addView(shapes(look))
+        into.addView(heading(screen.getString(R.string.option_bar), look).apply { id = R.id.bars_title })
+        into.addView(bars(look))
         listOf(look.dark, !look.dark).forEach { dark ->
             val name = if (dark) (if (follow) R.string.styles_night else R.string.styles_dark) else if (follow) R.string.styles_day else R.string.styles_light
             into.addView(heading(screen.getString(name), look))
@@ -74,7 +77,23 @@ class LookChooser(
         return sliding(R.id.shapes, row, if (shapesAt >= 0) shapesAt else (look.shape * px(98) - px(60)).coerceAtLeast(0))
     }
 
-    private fun item(name: String, chosen: Boolean, look: Palette, mark: String, shown: Palette, press: () -> Unit) = LinearLayout(screen).apply {
+    private var barsAt = -1
+
+    /** What the feed does below the status bar, in the style in use now. */
+    private fun bars(look: Palette): View {
+        val row = LinearLayout(screen)
+        val style = Looks.chosen(screen, look.dark)
+        val now = FeedOptions.get(screen, FeedOptions.BAR)
+        FeedOptions.BAR.labels.forEachIndexed { value, label ->
+            row.addView(item(screen.getString(label), value == now, look, "bar_$value", Looks.palette(screen, style, bar = value), top = true) {
+                FeedOptions.set(screen, FeedOptions.BAR, value)
+                onChange()
+            }, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = px(10) })
+        }
+        return sliding(R.id.bars, row, if (barsAt >= 0) barsAt else (now * px(98) - px(60)).coerceAtLeast(0))
+    }
+
+    private fun item(name: String, chosen: Boolean, look: Palette, mark: String, shown: Palette, top: Boolean = false, press: () -> Unit) = LinearLayout(screen).apply {
         orientation = LinearLayout.VERTICAL
         isClickable = true
         isFocusable = true
@@ -82,7 +101,7 @@ class LookChooser(
         contentDescription = if (chosen) screen.getString(R.string.style_chosen, name) else name
         setOnClickListener { press() }
         Motion.touch(this, look, 12f)
-        addView(StylePreview(screen).apply { show(shown, small = true, chosen = chosen) }, LinearLayout.LayoutParams(px(88), px(124)))
+        addView(StylePreview(screen).apply { show(shown, small = true, chosen = chosen, top = top) }, LinearLayout.LayoutParams(px(88), px(124)))
         addView(TextView(screen).apply {
             text = name
             textSize = 11.5f
@@ -106,6 +125,25 @@ class LookChooser(
         })
     }
 
+    /** The colors of a mode of the day, from pictures of all of them. */
+    fun chooseFor(mode: Modes.Mode) {
+        val look = Looks.current(screen)
+        val now = Modes.lookOf(screen, mode)
+        val usual = Looks.usual(screen, ThemePreferences.usuallyDark(screen))
+        val grid = GridLayout(ContextThemeWrapper(screen, dialogTheme())).apply { columnCount = 3 }
+        var dialog: AlertDialog? = null
+        fun add(name: String, id: String, style: Looks.Style) = grid.addView(item(name, id == now, look, "mode_$id", Looks.palette(screen, style)) {
+            Modes.setLook(screen, mode, id)
+            dialog?.dismiss()
+            onChange()
+        }, GridLayout.LayoutParams().apply { setMargins(px(3), px(3), px(3), px(3)) })
+        add(screen.getString(R.string.mode_usual), Modes.USUAL, usual)
+        (Looks.DARK + Looks.LIGHT).forEach { add(screen.getString(it.name), it.id, it) }
+        val holder = LinearLayout(screen).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(px(4), px(8), px(4), 0); addView(grid, LinearLayout.LayoutParams(wrap, wrap)) }
+        dialog = AlertDialog.Builder(screen, dialogTheme()).setTitle(if (mode == Modes.Mode.MORNING) R.string.option_morning_look else R.string.option_night_look)
+            .setView(ScrollView(screen).apply { addView(holder) }).setNegativeButton(android.R.string.cancel, null).show()
+    }
+
     fun accentName(): String = when (val accent = Looks.accent(screen)) {
         Looks.ACCENT_STYLE -> screen.getString(R.string.accent_style)
         Looks.ACCENT_PHONE -> screen.getString(R.string.accent_phone)
@@ -116,7 +154,7 @@ class LookChooser(
         val row = LinearLayout(screen)
         val now = Looks.chosen(screen, dark)
         // In use now, or kept for when the phone changes over
-        val counts = look.dark == dark || ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM
+        val counts = look.dark == dark || ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM && Modes.style(screen) == null
         var at = 0
         Looks.of(dark).forEachIndexed { i, style ->
             val chosen = counts && style.id == now.id
@@ -131,7 +169,7 @@ class LookChooser(
     }
 
     private fun choose(style: Looks.Style) {
-        Looks.choose(screen, style)
+        if (Looks.pick(screen, style)) return onChange()
         // Always light or always dark goes along with the style; following the phone stays as it is
         if (ThemePreferences.getThemeMode(screen) != ThemeMode.SYSTEM) {
             ThemePreferences.setThemeMode(screen, if (style.dark) ThemeMode.DARK else ThemeMode.LIGHT)

@@ -79,7 +79,10 @@ object ThemePreferences {
         prefs.edit().putString(KEY_THEME_MODE, mode.key).apply()
     }
 
-    fun isDarkResolved(context: Context): Boolean {
+    /** What shows now. A mode of the day with its own colors decides for itself. */
+    fun isDarkResolved(context: Context): Boolean = Modes.style(context)?.dark ?: usuallyDark(context)
+
+    fun usuallyDark(context: Context): Boolean {
         return when (getThemeMode(context)) {
             ThemeMode.DARK -> true
             ThemeMode.LIGHT -> false
@@ -93,7 +96,7 @@ object ThemePreferences {
 
     /** Light/dark override for the setup screen, or null to follow the phone's own setting. */
     fun nightOverride(context: Context): Configuration? {
-        val night = when (getThemeMode(context)) {
+        val night = Modes.style(context)?.let { if (it.dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO } ?: when (getThemeMode(context)) {
             ThemeMode.SYSTEM -> return null
             ThemeMode.LIGHT -> Configuration.UI_MODE_NIGHT_NO
             ThemeMode.DARK -> Configuration.UI_MODE_NIGHT_YES

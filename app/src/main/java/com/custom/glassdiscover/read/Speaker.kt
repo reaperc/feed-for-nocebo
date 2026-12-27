@@ -40,6 +40,13 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
     var trouble = ""
         private set
 
+    /** The same in one word, for [com.custom.glassdiscover.listen.Radio]: engine, voice, busy, or broke. */
+    var why = ""
+        private set
+
+    /** It read to the very end. Not after [stop]. */
+    var onEnd: (() -> Unit)? = null
+
     private val main = Handler(Looper.getMainLooper())
     private val audio = context.getSystemService(AudioManager::class.java)
     private var voice: TextToSpeech? = null
@@ -58,10 +65,12 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         override fun onReceive(c: Context?, i: Intent?) = pause()
     }
 
-    fun play(article: JSONObject) {
+    @JvmOverloads
+    fun play(article: JSONObject, from: Int = 0) {
         stop()
         pieces = piecesOf(article)
         if (pieces.isEmpty()) return
+        at = from.coerceIn(0, pieces.lastIndex)
         language = languageOf(article.optString("lang"), pieces.joinToString(" ").take(3000))
         state = State.STARTING
         val now = turn
@@ -75,27 +84,27 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
                     } else {
                         voice?.shutdown()
                         voice = null
-                        if (state == State.STARTING) fail(context.getString(R.string.listen_no_engine))
+                        if (state == State.STARTING) fail("engine", context.getString(R.string.listen_no_engine))
                     }
                 }
             }
         }
         // An engine that never answers
-        main.postDelayed({ if (now == turn && state == State.STARTING) fail(context.getString(R.string.listen_no_engine)) }, 10_000L)
+        main.postDelayed({ if (now == turn && state == State.STARTING) fail("engine", context.getString(R.string.listen_no_engine)) }, 10_000L)
         onChange()
     }
 
     private fun start() {
         val tts = voice ?: return
-        if (!chooseVoice(tts)) return fail(context.getString(R.string.listen_no_voice, language.getDisplayLanguage(context.resources.configuration.locales[0])))
+        if (!chooseVoice(tts)) return fail("voice", context.getString(R.string.listen_no_voice, language.getDisplayLanguage(context.resources.configuration.locales[0])))
         tts.setAudioAttributes(sound)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) = told(id) { at = it; onChange() }
-            override fun onDone(id: String) = told(id) { if (it == pieces.lastIndex) stop() }
+            override fun onDone(id: String) = told(id) { if (it == pieces.lastIndex) { stop(); onEnd?.invoke() } }
 
             @Deprecated("Older engines call this one")
-            override fun onError(id: String) = told(id) { fail(context.getString(R.string.listen_broke)) }
-            override fun onError(id: String, code: Int) = told(id) { fail(context.getString(R.string.listen_broke)) }
+            override fun onError(id: String) = told(id) { fail("broke", context.getString(R.string.listen_broke)) }
+            override fun onError(id: String, code: Int) = told(id) { fail("broke", context.getString(R.string.listen_broke)) }
         })
         speak()
     }
@@ -123,14 +132,14 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         val tts = voice ?: return
         turn++
         tts.stop()
-        if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return fail(context.getString(R.string.listen_busy))
+        if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return fail("busy", context.getString(R.string.listen_busy))
         listenForUnplugging(true)
         tts.setSpeechRate(speed() / 100f)
         state = State.PLAYING
         // All at once, so that the engine goes on by itself while the screen is off
         for (i in at..pieces.lastIndex) {
             val how = if (i == at) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            if (tts.speak(pieces[i], how, Bundle(), "$turn:$i") != TextToSpeech.SUCCESS) return fail(context.getString(R.string.listen_broke))
+            if (tts.speak(pieces[i], how, Bundle(), "$turn:$i") != TextToSpeech.SUCCESS) return fail("broke", context.getString(R.string.listen_broke))
         }
         onChange()
     }
@@ -169,6 +178,13 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         }
     }
 
+    /** To another part of it. */
+    fun goTo(piece: Int) {
+        if (state != State.PLAYING && state != State.PAUSED) return
+        at = piece.coerceIn(0, pieces.lastIndex)
+        if (state == State.PLAYING) speak() else onChange()
+    }
+
     fun speed(): Int = ThemePreferences.prefs(context).getInt(SPEED, 100).coerceIn(50, 300)
 
     fun nextSpeed() {
@@ -177,11 +193,12 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         if (state == State.PLAYING) speak() else onChange()
     }
 
-    private fun fail(why: String) {
+    private fun fail(why: String, words: String) {
         turn++
         voice?.stop()
         quiet()
-        trouble = why
+        this.why = why
+        trouble = words
         state = State.TROUBLE
         onChange()
     }

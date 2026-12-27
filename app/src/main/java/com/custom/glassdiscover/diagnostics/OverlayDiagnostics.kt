@@ -144,6 +144,8 @@ object OverlayDiagnostics {
 
     /** How the last episode went, never which one. */
     fun recordPodcast(context: Context, how: String) = prefs(context).edit().putString("podcast", how.take(60)).apply()
+    fun recordRadio(context: Context, how: String) = prefs(context).edit().putString("radio", how.take(120)).apply()
+    fun recordOffline(context: Context, how: String) = prefs(context).edit().putString("offline", how.take(120)).apply()
     fun recordAlerts(context: Context, how: String) = prefs(context).edit().putString("alerts_last", how.take(120)).apply()
 
     /** Why adding a site worked or not: codes and sizes, never its name. */
@@ -260,6 +262,8 @@ object OverlayDiagnostics {
             appendLine("Last video: ${prefs(context).getString("video", null) ?: "none"}")
             appendLine("Last podcast: ${prefs(context).getString("podcast", null) ?: "none"}, now ${com.custom.glassdiscover.listen.Podcast.state}")
             appendLine("Alerts: on=${com.custom.glassdiscover.mine.Alerts.on(context).size} allowed=${com.custom.glassdiscover.mine.Alerts.allowed(context)} last=${prefs(context).getString("alerts_last", null) ?: "none"}")
+            appendLine("My radio: ${prefs(context).getString("radio", null) ?: "not used yet"}, now ${com.custom.glassdiscover.listen.Radio.state}")
+            appendLine("Offline: ${prefs(context).getString("offline", null) ?: "nothing yet"}")
             appendLine("Newest on GitHub: ${com.custom.glassdiscover.web.Updates.forDiagnostics(context)}")
             appendLine("Last site added: ${prefs(context).getString("last_add", null) ?: "none"}")
             appendLine("Look: ${com.custom.glassdiscover.theme.Looks.let { l -> l.chosen(context, com.custom.glassdiscover.theme.ThemePreferences.isDarkResolved(context)).id }} ${ThemePreferences.getThemeMode(context).key}")
@@ -274,6 +278,8 @@ object OverlayDiagnostics {
             appendLine("Signed in to Google: ${if (hasGoogleSession()) "yes" else "no"}")
             appendLine("Google's Discover switch: ${prefs(context).getString(KEY_DISCOVER_SWITCH, null) ?: "not checked yet"}")
             appendLine("Web view: ${webViewVersion()}")
+            appendLine("Widgets: ${com.custom.glassdiscover.mine.Widgets.report(context)}")
+            appendLine("Morning and night: ${com.custom.glassdiscover.theme.Modes.let { m -> if (!m.isOn(context)) "off" else "now ${m.now(context)?.key ?: "neither"}, " + com.custom.glassdiscover.theme.Modes.Mode.values().joinToString(", ") { "${it.key} ${m.from(context, it)}-${m.to(context, it)} ${m.lookOf(context, it).ifEmpty { "usual" }}" } }}")
             appendLine("Theme: $themeMode (resolved: $resolvedTheme)")
             appendLine("Overlay permission: ${if (canDraw) "granted" else "DENIED"}")
             appendLine("Battery unrestricted: ${if (batteryOk) "yes" else "NO (optimized)"}")

@@ -13,7 +13,7 @@ import java.util.Date
  * address, and the page's own rules allow no scripts at all.
  */
 object ArticlePage {
-    class Style(val look: Palette, val font: String, val corners: Int, val tone: String, val pictures: Boolean)
+    class Style(val look: Palette, val font: String, val corners: Int, val tone: String, val pictures: Boolean, val top: Int = 0, val edge: String = "")
 
     private const val RULES = "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
@@ -59,12 +59,12 @@ object ArticlePage {
         return "<!doctype html><html${if (lang.isEmpty()) "" else " lang=\"${safe(lang)}\""}${if (rtl) " dir=\"rtl\"" else ""}><head><meta charset=\"utf-8\">" +
             "<meta http-equiv=\"Content-Security-Policy\" content=\"$RULES\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"${if (c.dark) "dark" else "light"}\"><style>" +
-            "html,body{margin:0;background:${hex(c.page)}}body{color:${hex(c.ink)};font:18px/1.65 ${style.font.ifEmpty { "Roboto,system-ui,sans-serif" }};padding:20px 20px 40px;overflow-wrap:break-word;-webkit-text-size-adjust:none}" +
+            "html,body{margin:0;background:${hex(c.page)}}body{color:${hex(c.ink)};font:18px/1.65 ${style.font.ifEmpty { "Roboto,system-ui,sans-serif" }};padding:${20 + style.top}px 20px 40px;overflow-wrap:break-word;-webkit-text-size-adjust:none}" +
             "h1{font-size:1.5em;line-height:1.25;margin:0 0 .4em}h2{font-size:1.15em;line-height:1.35;margin:1.5em 0 .4em}p{margin:0 0 1em}a{color:${hex(c.accent)}}" +
             ".by{color:${hex(c.soft)};font-size:.8em;line-height:1.5;margin:0 0 1.4em}figure{margin:1.3em -20px}figure img{display:block;width:100%;height:auto;min-height:40px;background:${hex(c.card)}}" +
             "figcaption{color:${hex(c.soft)};font-size:.78em;line-height:1.45;padding:8px 20px 0}blockquote{margin:0 0 1em;padding-inline-start:16px;border-inline-start:3px solid ${hex(c.accent)}}" +
             "ul{margin:0 0 1em;padding-inline-start:1.2em}li{margin:0 0 .4em}pre{white-space:pre-wrap;background:${hex(c.card)};padding:12px 14px;border-radius:${round}px;font:.85em/1.5 monospace}code{font-family:monospace}" +
-            ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}$tone</style></head><body>$body</body></html>"
+            ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}$tone${style.edge}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
     }
 
     fun article(from: JSONObject, style: Style): String {
