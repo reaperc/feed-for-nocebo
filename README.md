@@ -36,6 +36,8 @@ Tap a story and its web page opens. If you'd rather read without the clutter, yo
 
 To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead.
 
+When several of your sites cover the same news, *My feed* shows it on one card. The other sites are listed under the headline, and you can open any of them from there.
+
 The app also hides stories that Google marks as ads, unless you turn that off.
 
 <br>
@@ -47,6 +49,24 @@ The app also hides stories that Google marks as ads, unless you turn that off.
 </p>
 
 YouTube videos play right in the feed. Podcasts do too, and they keep playing after you close it.
+
+<br>
+
+## Widgets
+
+*My feed* has widgets above the stories. The weather is there once you add your town, and you can count down to a birthday or a trip, see NASA's picture of the day, and look back at what you read each month.
+
+There are seven more, and you turn on the ones you want:
+
+- **Calendar** shows your next events. Tap one to open it in your calendar app.
+- **Notes** is a short to-do list.
+- **World clocks** show the time in any cities you add.
+- **Exchange rates** are updated about once a day.
+- **Word of the day** gives you an English word and what it means, from Wiktionary.
+- **Sun and air** has the sunrise, sunset, UV, air quality, and moon for your town.
+- **Earthquakes** lists recent ones near your town, or around the world. It's news, not a warning.
+
+You can change their order, or hide any of them, on the **Widgets** page in the settings. Your events, your notes, and the monthly look back aren't sent anywhere.
 
 <br>
 
@@ -72,6 +92,14 @@ The status bar has a few looks of its own. With **Fully clear**, your stories fi
 
 <br>
 
+## Morning and night
+
+The feed can change with the time of day. In the morning and at night, it can use different colors and a different feed style, open with another tab, and put other stories first. It starts with news and weather in the morning, and comics and videos at night, but you can change all of that, and the times too.
+
+It's off at first. You can turn it on from the **Morning and night** page in the settings.
+
+<br>
+
 ## Reading offline
 
 When you're on Wi-Fi, the app saves the newest stories from *My feed*, everything in Read later, and the latest episode of each podcast. That way you still have something to read or listen to without a connection. It can't save videos, or stories from websites that don't allow it.
@@ -84,9 +112,8 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 
 - When it's snowing or raining in your town, it snows or rains in the feed too.
 - If you can't decide what to read, shake your phone and the app picks a story for you.
-- *My feed* can count down to a birthday or a trip, show you NASA's picture of the day, and sum up what you read each month. The summary never leaves your phone.
 - You can get a notification when a YouTube channel or podcast has something new. You turn it on for each one separately.
-- You can save your sites and settings to a backup file, or bring in your feeds from another feed reader as an OPML file.
+- You can save your sites, notes, and settings to a backup file, or bring in your feeds from another feed reader as an OPML file.
 - There's also a secret in the app somewhere. If you're the impatient type, you might find it.
 
 <sub>The pictures on this page are drawings of the app, not screenshots, and the stories in them are made up.</sub>
@@ -118,7 +145,7 @@ You don't have to sign in. Only Discover needs it, and everything else works wit
 
 If you do want to sign in, you should know two things first.
 
-**You're trusting this app with your sign-in.** You type your password on Google's own page, but that page opens inside this app. The app doesn't read your password, and your sign-in stays on your phone. Still, any app that shows a web page this way could read what you type, so don't just take this page's word for it. The code is here if you want to check it or build the app yourself.
+**You're trusting this app with your sign-in.** You type your password on Google's own page, but that page opens inside this app. The app doesn't read your password, and your sign-in stays on your phone. Still, any app that shows a web page this way could read what you type, so don't just take this page's word for it. You can check the code here or build the app yourself, but the code is still version 27's, so it doesn't have what newer versions added.
 
 **Google might not like it.** Google limits signing in from inside other apps, so this app tells Google that it's Chrome. Google could block that or send you a security alert. Doing that, hiding ads, and loading extra stories in the background may also be against Google's terms. It's your account, so it's up to you.
 
@@ -129,14 +156,14 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 - **The app keeps saying "Waiting for Nocebo".** Force stop Nocebo again, or restart your phone. Then turn Google Feed off and on again in Nocebo.
 - **The feed stops working after a while.** Your phone is probably putting the app to sleep. Set its battery use to **Unrestricted**.
 - **Discover is empty.** Google doesn't show it in every country or language. [Known limits](docs/limits.md) has a few things to try.
-- **It's something else.** In the app's settings, open **About** and tap **Report a problem**. It can copy some technical details for you to paste into your report. They don't include your account, your sites, or your hidden words.
+- **It's something else.** In the app's settings, open **About** and tap **Report a problem**. It can copy some technical details for you to paste into your report. They don't include your account, your sites, your notes, your calendar, or your hidden words.
 - **You want to go back.** Save a backup first if you want to keep your lists. Then uninstall this app and force stop Nocebo.
 
 ## What's been tested
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the weather, *My feed*, YouTube videos, and the Update button all work there.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, and saving for offline. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, and every widget except the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

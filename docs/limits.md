@@ -9,6 +9,10 @@
 - The ad filter only knows cards that Google labels as ads in English or Japanese, or that link through Google's ad servers.
 - Some websites have no feed of their own (RSS or Atom), and then they can't be added. Reddit can't be added either.
 - Some videos only play on YouTube itself, because their owner chose that. YouTube's ads stay in its player.
+- Stories only share a card when their headlines clearly match, so you may still see some news twice. Videos, podcast episodes, and comics always keep their own cards. Discover and News stay the way Google sends them.
+- If the feed is open when the morning or night mode starts, it changes after you close it.
+- The earthquake list is news, not a warning. The app checks it every half hour at most, and small earthquakes can be missing, especially outside the US.
+- Exchange rates change about once a day, and banks and cards use their own.
 - The reading view doesn't get around paywalls or sites that refuse it.
 - Videos aren't saved for offline, and neither are stories from sites that ask for no copies or are for subscribers only. Android decides when the saving runs.
 - With the **Fully clear** status bar, the clock can be hard to read over a bright picture, because Android and Nocebo choose its color.

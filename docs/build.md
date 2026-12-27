@@ -2,6 +2,8 @@
 
 [Back to the main page](../README.md)
 
+The code here is still version 27's, so an app you build from it won't have what newer versions added.
+
 There is no Gradle project. `build.sh` builds the APK with Ubuntu's Android tools and the Kotlin compiler, and the top of the file lists what it needs.
 
 ```bash
