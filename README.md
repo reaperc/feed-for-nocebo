@@ -54,7 +54,7 @@ YouTube videos play right in the feed. Podcasts do too, and they keep playing af
 
 ## My radio
 
-My radio is for when you'd rather listen than read. It reads out the saved articles you haven't opened yet and plays new podcast episodes in between, one after another. To start it, tap **My radio** on *My feed* or in Read later.
+My radio is for when you'd rather listen than read. It reads out the saved articles you haven't opened yet and plays new podcast episodes in between, one after another. To start it, tap **Radio** at the top of *My feed*, or **My radio** in Read later.
 
 It keeps going with the screen off and the feed closed, and you can pause or skip from the lock screen. If you listen in bed, tap the moon in the player to have it stop after 15, 30, 45, or 60 minutes.
 
@@ -152,7 +152,7 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 4. In your phone's settings, go to Apps, open **Nocebo Launcher**, and tap **Force stop**. Then press Home. This makes Nocebo forget the old companion and find this one.
 5. In Nocebo, go to Settings > Home Screen and turn on **Google Feed**. Now swipe right on your home screen, and the feed should open.
 
-You'll see Google News first. To start your own feed, tap ***My feed*** and then **+ Add a site or topic**.
+You'll see Google News first. To start your own feed, tap ***My feed*** and then **Add**.
 
 ### Updating
 
@@ -187,7 +187,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed*, YouTube videos, and the Update button all work there.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio, style codes, dragging widgets, and every widget except the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio, style codes, dragging widgets, the row of icons on *My feed*, and every widget except the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 
