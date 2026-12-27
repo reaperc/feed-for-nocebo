@@ -52,6 +52,16 @@ YouTube videos play right in the feed. Podcasts do too, and they keep playing af
 
 <br>
 
+## My radio
+
+My radio is for when you'd rather listen than read. It reads out the saved articles you haven't opened yet and plays new podcast episodes in between, one after another. To start it, tap **My radio** on *My feed* or in Read later.
+
+It keeps going with the screen off and the feed closed, and you can pause or skip from the lock screen. If you listen in bed, tap the moon in the player to have it stop after 15, 30, 45, or 60 minutes.
+
+On mobile data, it only plays what's already saved on your phone. You can change that, and what it plays, on the **Videos and podcasts** page in the settings.
+
+<br>
+
 ## Widgets
 
 *My feed* has widgets above the stories. The weather is there once you add your town, and you can count down to a birthday or a trip, see NASA's picture of the day, and look back at what you read each month.
@@ -66,7 +76,9 @@ There are seven more, and you turn on the ones you want:
 - **Sun and air** has the sunrise, sunset, UV, air quality, and moon for your town.
 - **Earthquakes** lists recent ones near your town, or around the world. It's news, not a warning.
 
-You can change their order, or hide any of them, on the **Widgets** page in the settings. Your events, your notes, and the monthly look back aren't sent anywhere.
+To move a widget, hold it until it lifts, then drag it up or down. You can also change the order on the **Widgets** page in the settings. That's where you can hide a widget too, or turn off dragging on *My feed*.
+
+Your events, your notes, and the monthly look back aren't sent anywhere.
 
 <br>
 
@@ -89,6 +101,18 @@ The app starts out in AMOLED black, but there are 26 color styles to choose from
 You can also change how the stories themselves look. There are seven feed styles, and they all work with every color. To switch, open the quick settings with the button at the top right of the feed.
 
 The status bar has a few looks of its own. With **Fully clear**, your stories fill the whole screen, right up behind the clock. A bright picture can make the clock hard to read that way, so there are also **Frosted** and **Shaded**, which keep it readable.
+
+<br>
+
+## Share your style
+
+If you like how your feed looks, you can share it. The app turns your colors, feed style, font, and status bar into a short code, and anyone else with the app can paste it in. Here's one to try, with the Plum colors and the Glass feed style:
+
+```
+FFN-4W40-2024-0000-1ZSE
+```
+
+You see the style before anything changes, and you can go back to your last one afterward. It's all on the **Look** page in the settings, under **Share your style**. A code only holds how the feed looks, so your sites, your town, and your notes are never in it.
 
 <br>
 
@@ -163,7 +187,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the weather, *My feed*, YouTube videos, and the Update button all work there.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, and every widget except the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio, style codes, dragging widgets, and every widget except the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

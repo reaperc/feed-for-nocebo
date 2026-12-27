@@ -14,6 +14,9 @@
 - The earthquake list is news, not a warning. The app checks it every half hour at most, and small earthquakes can be missing, especially outside the US.
 - Exchange rates change about once a day, and banks and cards use their own.
 - The reading view doesn't get around paywalls or sites that refuse it.
+- My radio skips those articles too, and any in a language your phone has no voice for. If six in a row won't play, it stops.
+- My radio doesn't play YouTube videos. Its new episodes are from the last 30 days, with up to three from each show.
+- Style codes need version 34 or newer. If somebody's colors come from their wallpaper, the code uses your wallpaper instead, so it won't look the same. The morning and night modes keep their own look.
 - Videos aren't saved for offline, and neither are stories from sites that ask for no copies or are for subscribers only. Android decides when the saving runs.
 - With the **Fully clear** status bar, the clock can be hard to read over a bright picture, because Android and Nocebo choose its color.
 - Keep a backup of your lists. In an earlier version, one phone lost its sites and options once, and the cause was never found. Since version 18 the app keeps a spare copy of the site list.

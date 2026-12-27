@@ -10,7 +10,7 @@
 | Display over other apps | To slide the feed over the home screen |
 | Notifications | For alerts. Android only asks when you turn one on. |
 | Read calendar | To show your next events in the Calendar widget. Android only asks when you turn that widget on. The app doesn't save your events or send them anywhere. |
-| Foreground service (also for media), wake lock | To keep a podcast playing while the feed is closed or the screen is off |
+| Foreground service (also for media), wake lock | To keep a podcast or My radio playing while the feed is closed or the screen is off |
 | Install unknown apps | To hand a new version to Android's installer when you tap **Update**. Android asks you to allow it the first time. You can leave it off and install new versions by hand. |
 
 The app never asks for your location. Only Nocebo Launcher can connect to the feed.
@@ -35,7 +35,8 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Word of the day widget, once a day | Wiktionary |
 | Earthquakes widget | The US Geological Survey. It sends the same list to everyone, and your phone picks out the ones near you, so it never learns your town. |
 | Adding a city to World clocks | Nothing if what you typed is on your phone's own list of cities. Otherwise, Open-Meteo gets it. |
-| Reading view and Read later | The article's own site |
+| Reading view and Read later | The article's own site. For a story from News, Google comes first, because only Google knows where the article is. |
+| My radio | The same places as when you open a saved article or play an episode yourself |
 | Saving for offline, on Wi-Fi only | The same sites and podcasts that you added |
 | Looking for a new version, once a day | GitHub |
 | Updating, when you tap **Update** | GitHub, which sends the app file |
@@ -43,6 +44,10 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 Sun and air, Exchange rates, Word of the day, and Earthquakes only connect while you have them turned on. The app keeps each one's last answer on your phone, so there's something to show if the service doesn't answer.
 
 You can turn off the card of the day, saving for offline, and the notice about new versions. With an alert on, the app also asks those channels and shows every few hours in the background.
+
+When the app reads an article out loud, in the reading view or on My radio, it uses a voice that works on your phone itself. The text isn't sent to a voice service.
+
+A style code holds your colors, feed style, font, status bar, and a few other choices about the look, and nothing else. Your phone makes the code, and it only goes where you send it.
 
 A backup file holds your settings, lists, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
 
