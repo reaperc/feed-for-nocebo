@@ -10,6 +10,8 @@
 - Some websites have no feed of their own (RSS or Atom), and then they can't be added. Reddit can't be added either.
 - Some videos only play on YouTube itself, because their owner chose that. YouTube's ads stay in its player.
 - The reading view doesn't get around paywalls or sites that refuse it.
+- Videos aren't saved for offline, and neither are stories from sites that ask for no copies or are for subscribers only. Android decides when the saving runs.
+- With the **Fully clear** status bar, the clock can be hard to read over a bright picture, because Android and Nocebo choose its color.
 - Keep a backup of your lists. In an earlier version, one phone lost its sites and options once, and the cause was never found. Since version 18 the app keeps a spare copy of the site list.
 - Android decides when the app may look for new videos and episodes, so an alert can come hours late.
 - The app depends on Google's page layout and on how Nocebo finds its companion. An update to either can break it.
