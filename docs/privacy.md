@@ -38,6 +38,6 @@ You can turn off the card of the day, saving for offline, and the notice about n
 
 A backup file holds your lists in plain text, without your Google sign-in. Anyone who opens it can read them.
 
-## What Copy Diagnostics holds
+## What Copy diagnostics holds
 
 Your phone model, versions, app settings, counts, errors, and times. It has no account details and doesn't list your sites or hidden words. It only goes to your clipboard, and you decide where to paste it.

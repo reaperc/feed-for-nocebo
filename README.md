@@ -63,7 +63,7 @@ The app starts out in AMOLED black, but there are 26 color styles to choose from
 ## Feed styles
 
 <p align="center">
-  <img src="docs/pictures/shapes.svg" width="100%" alt="One sample feed that changes through seven feed styles: Cards, Outlined, Bubbles, Glass, Big pictures, Tight list, and Lines between.">
+  <img src="docs/pictures/shapes.svg" width="100%" alt="One sample feed that changes through seven feed styles: Cards, Outlined, Bubbles, Glass, Big pictures, Compact list, and Divider lines.">
 </p>
 
 You can also change how the stories themselves look. There are seven feed styles, and they all work with every color. To switch, open the quick settings with the button at the top right of the feed.
