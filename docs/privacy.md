@@ -23,7 +23,7 @@ The app has no tracking, no analytics, and no server of its own. Your lists, hid
 | What you use | Where it connects |
 | --- | --- |
 | Discover and News | Google |
-| Sites, comics, and podcasts in My feed | The sites you add, and wherever they keep their pictures and episodes |
+| Sites, comics, and podcasts in *My feed* | The sites you add, and wherever they keep their pictures and episodes |
 | YouTube channels and videos | YouTube. On Wi-Fi that includes videos that start by themselves. While you add a channel, the app may open its page out of sight, and YouTube can set cookies then. |
 | Topics | Bing News gets the topic you typed |
 | Looking for a podcast | Apple gets the name you typed |

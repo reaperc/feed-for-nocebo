@@ -25,7 +25,7 @@ There are four tabs at the top:
 
 - **Discover** has the stories Google picks for you. It's the only tab that needs you to sign in to Google.
 - **News** is Google News.
-- **My feed** is the one you fill yourself. You can add up to 100 websites, YouTube channels, podcasts, and topics.
+- ***My feed*** is the one you fill yourself. You can add up to 100 websites, YouTube channels, podcasts, and topics.
 - **Read later** keeps the stories you save.
 
 <p align="center">
@@ -74,7 +74,7 @@ The status bar has a few looks of its own. With **Fully clear**, your stories fi
 
 ## Reading offline
 
-When you're on Wi-Fi, the app saves the newest stories from My feed, everything in Read later, and the latest episode of each podcast. That way you still have something to read or listen to without a connection. It can't save videos, or stories from websites that don't allow it.
+When you're on Wi-Fi, the app saves the newest stories from *My feed*, everything in Read later, and the latest episode of each podcast. That way you still have something to read or listen to without a connection. It can't save videos, or stories from websites that don't allow it.
 
 It never uses mobile data for this, and you can change how much it saves, or turn it off, on the **Offline** page in the settings.
 
@@ -84,7 +84,7 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 
 - When it's snowing or raining in your town, it snows or rains in the feed too.
 - If you can't decide what to read, shake your phone and the app picks a story for you.
-- My feed can count down to a birthday or a trip, show you NASA's picture of the day, and sum up what you read each month. The summary never leaves your phone.
+- *My feed* can count down to a birthday or a trip, show you NASA's picture of the day, and sum up what you read each month. The summary never leaves your phone.
 - You can get a notification when a YouTube channel or podcast has something new. You turn it on for each one separately.
 - You can save your sites and settings to a backup file, or bring in your feeds from another feed reader as an OPML file.
 - There's also a secret in the app somewhere. If you're the impatient type, you might find it.
@@ -101,7 +101,7 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 4. In your phone's settings, go to Apps, open **Nocebo Launcher**, and tap **Force stop**. Then press Home. This makes Nocebo forget the old companion and find this one.
 5. In Nocebo, go to Settings > Home Screen and turn on **Google Feed**. Now swipe right on your home screen, and the feed should open.
 
-You'll see Google News first. To start your own feed, tap **My feed** and then **+ Add a site or topic**.
+You'll see Google News first. To start your own feed, tap ***My feed*** and then **+ Add a site or topic**.
 
 ### Updating
 
@@ -110,7 +110,7 @@ The app checks GitHub once a day and tells you when there's a new version. Tap *
 If you have version 28 or older, download the newest APK and install it over the one you have. Either way, your settings stay. If swiping right stops working after an update, force stop Nocebo Launcher once.
 
 > [!IMPORTANT]
-> If you're on version 10, 11, 12, or 13, please update. My feed doesn't show its stories in those versions.
+> If you're on version 10, 11, 12, or 13, please update. *My feed* doesn't show its stories in those versions.
 
 ## Before you sign in to Google
 
@@ -134,7 +134,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 ## What's been tested
 
-So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the weather, My feed, and YouTube videos all work there.
+So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the weather, *My feed*, and YouTube videos all work there.
 
 The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, and the Update button. There's more on the [tests page](docs/testing.md).
 

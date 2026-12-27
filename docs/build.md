@@ -35,4 +35,4 @@ This was read from Nocebo Launcher 1.0.7.7 and Nocebo Google Companion 1.0.2:
 - Release builds aren't debuggable, and web debugging, Android's own app backup, and insecure (http) content are off.
 - Built-in Android parts replace the AndroidX and Material libraries.
 - New icon, color styles, feed styles, tabs, story buttons, ad filter, options, and a different way to load more stories.
-- My feed, Read later, the reading view, videos, podcasts, weather, alerts, and backups are new.
+- *My feed*, Read later, the reading view, videos, podcasts, weather, alerts, and backups are new.
