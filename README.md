@@ -185,7 +185,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 ## What's been tested
 
-So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the weather, *My feed*, YouTube videos, and the Update button all work there.
+So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed*, YouTube videos, and the Update button all work there.
 
 The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio, style codes, dragging widgets, and every widget except the weather. There's more on the [tests page](docs/testing.md).
 
