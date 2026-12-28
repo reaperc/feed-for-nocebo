@@ -46,3 +46,4 @@ zipalign -f -p 4 "$B/apk/u.apk" "$B/apk/a.apk"
 apksigner sign --ks "$KEYSTORE" --ks-pass "file:$KEYPASS_FILE" --min-sdk-version 31 --out "$OUT" "$B/apk/a.apk"
 apksigner verify --verbose --min-sdk-version 31 "$OUT" | head -6
 sha256sum "$OUT"
+
