@@ -907,7 +907,7 @@ class DiscoverOverlayService : Service() {
         }
 
         var dragStartProgress = 1f
-        root.blockSwipeCloseForTouch = { rawY -> quick != null || game?.steers(rawY) == true || game == null && (podcast?.holds(rawY) == true || controller.isYInHorizontalZone(rawY) || controller.videoHolds(rawY)) }
+        root.blockSwipeCloseForTouch = { rawY -> quick != null || game?.steers(rawY) == true || game == null && (podcast?.holds(rawY) == true || controller.readerHolds || controller.isYInHorizontalZone(rawY) || controller.videoHolds(rawY)) }
         root.storySwipeFor = { _, rawY -> quick == null && game == null && currentProgress > 0.99f && !isOnTabs(rawY) && podcast?.holds(rawY) != true && controller.takesStorySwipe(rawY) }
         root.onStorySwipeStart = { x, y -> controller.storySwipe(x, y) }
         root.onStorySwipeMove = { controller.storySwipeTo(it) }
@@ -1318,7 +1318,7 @@ class DiscoverOverlayService : Service() {
             new?.let { Updates.pass(this, it.version) }
             showUpdateNotice()
         }
-        val news = if (new == null) getString(R.string.update_now_have, BuildConfig.VERSION_CODE) else getString(R.string.update_out, new.version, BuildConfig.VERSION_CODE)
+        val news = if (new == null) getString(R.string.update_now_have, Updates.name()) else getString(R.string.update_out, Updates.name(new.version), Updates.name())
         val says = if (new == null) R.string.update_notes else if (new.file == null) R.string.update_see else R.string.update_do
         val bar = android.widget.LinearLayout(root.context).apply {
             id = R.id.update_notice

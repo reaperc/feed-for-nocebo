@@ -3,7 +3,10 @@ package com.custom.glassdiscover.read
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -14,6 +17,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.custom.glassdiscover.R
@@ -25,6 +29,8 @@ import com.custom.glassdiscover.theme.Edge
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.Looks
 import com.custom.glassdiscover.theme.Motion
+import com.custom.glassdiscover.theme.Palette
+import com.custom.glassdiscover.theme.Shape
 import com.custom.glassdiscover.theme.ThemePreferences
 import org.json.JSONObject
 
@@ -37,14 +43,29 @@ class ReaderPanel(
     private val share: (String, String) -> Unit,
     /** Another screen opens over the feed, which comes back afterwards. */
     private val leaveTo: ((Context) -> Boolean) -> Unit = { it(context) },
+    /** The story one further ([step] 1) or one back in the feed that this one came from. With [go], the feed moves there too. */
+    private val beside: (step: Int, go: Boolean, then: (Story?) -> Unit) -> Unit = { _, _, then -> then(null) },
+    /** Opens another story of the feed in here, however its address is found. */
+    private val openBeside: (Story) -> Unit = {},
     private val later: (Story, Boolean) -> Unit
 ) {
     class Story(val title: String, val url: String, val source: String, val image: String)
 
     private val reader = Reader(context)
     private val saved = ReadLater(context)
-    private var view: LinearLayout? = null
-    private var web: WebView? = null
+    private val places = Places(context)
+    private val main = Handler(Looper.getMainLooper())
+    private var view: FrameLayout? = null
+    private var web: ArticleView? = null
+    private var pages: SideSwipe? = null
+    private var line: View? = null
+    private var low: LinearLayout? = null
+    private var bar: LowBar? = null
+    private var picture: PictureView? = null
+    /** Where the article was left, until the page stands there again or the person touches it. */
+    private var going = 0.0
+    /** An article is on the screen, not a note about one. */
+    private var reads = false
     private var saveButton: TextView? = null
     private var story: Story? = null
     private var turn = 0
@@ -58,17 +79,20 @@ class ReaderPanel(
     /** Shows it from the phone when it is kept there, or else gets it from its site. */
     fun open(what: Story) {
         silence()
+        keepPlace()
         story = what
         val now = ++turn
         if (view == null) build()
+        fresh()
+        lookBeside()
         showSaved()
         (saved.text(what.url) ?: Offline(context).text(what.url))?.let {
             saved.opened(what.url)
             if (what.title.isEmpty()) story = Story(it.optString("title"), what.url, it.optString("site"), what.image)
             given(it)
-            return show(ArticlePage.article(it, style()))
+            return showArticle(it, what.url)
         }
-        show(ArticlePage.note(what.title, context.getString(R.string.reader_loading), style()))
+        show(ArticlePage.waiting(what.title, context.getString(R.string.reader_loading), style()))
         reader.get(what.url) { result ->
             if (now != turn || view == null) return@get
             val article = result.article
@@ -81,18 +105,206 @@ class ReaderPanel(
             val title = article.optString("title").ifEmpty { what.title }
             story = Story(what.title.ifEmpty { title }, what.url, what.source.ifEmpty { article.optString("site") }, what.image)
             given(article.put("title", title))
-            show(ArticlePage.article(article, style()))
+            showArticle(article, what.url)
         }
     }
 
     /** While Google News still says where the article is. */
     fun wait(what: Story) {
         silence()
+        keepPlace()
         story = what
         turn++
         if (view == null) build()
+        fresh()
+        lookBeside()
         showSaved()
-        show(ArticlePage.note(what.title, context.getString(R.string.reader_loading), style()))
+        show(ArticlePage.waiting(what.title, context.getString(R.string.reader_loading), style()))
+    }
+
+    // ---- where the person is in the article ----------------------------------------------------
+
+    /** Another page is about to come: nothing of the last one goes on. */
+    private fun fresh() {
+        reads = false
+        going = 0.0
+        starts = null
+        web?.animate()?.cancel()
+        web?.alpha = 1f
+        line?.scaleX = 0f
+        bar?.show(atOnce = true)
+        picture?.leave()
+    }
+
+    private fun showArticle(what: JSONObject, url: String) {
+        reads = true
+        going = if (FeedOptions.isOn(context, FeedOptions.READ_PLACE)) places.of(url) else 0.0
+        show(ArticlePage.article(what, style(going)))
+        if (going > 0) {
+            // Out of sight for the moment that the page needs to get there
+            if (FeedOptions.animate(context)) web?.alpha = 0f
+            val now = turn
+            starts = { goThere(now, 0) }
+            main.postDelayed({ if (now == turn) hasPage() }, 700L)
+        }
+    }
+
+    private var starts: (() -> Unit)? = null
+
+    /** The new page is there. Until then the old one would be the one that moves. */
+    private fun hasPage() {
+        val go = starts ?: return
+        starts = null
+        go()
+    }
+
+    /** The page grows while its pictures come, so it's looked at a few times, until a finger takes over. */
+    private fun goThere(now: Int, tries: Int) {
+        main.postDelayed({
+            val page = web
+            if (now != turn || page == null || going == 0.0) return@postDelayed appear()
+            val most = page.most()
+            if (most > 0) {
+                val to = (going * most).toInt()
+                if (kotlin.math.abs(page.scrollY - to) > 2) {
+                    bar?.jumpedTo(to)
+                    page.scrollTo(0, to)
+                }
+                appear()
+            } else if (tries > 5) appear()
+            if (tries < 24) goThere(now, tries + 1) else going = 0.0
+        }, if (tries == 0) 60L else 125L)
+    }
+
+    private fun appear() {
+        val page = web ?: return
+        if (page.alpha == 0f) page.animate().alpha(1f).setDuration(180).start()
+    }
+
+    /** Also when the feed closes, because the phone may end the app at any time after that. */
+    fun keepPlace() {
+        val url = story?.url ?: return
+        val page = web ?: return
+        if (!reads || page.most() == 0) return
+        if (FeedOptions.isOn(context, FeedOptions.READ_PLACE)) places.keep(url, if (going > 0) going else page.place())
+    }
+
+    private fun scrolled(page: ArticleView, y: Int) {
+        val most = page.most()
+        line?.scaleX = if (reads && most > 0) (y.toFloat() / most).coerceIn(0f, 1f) else 0f
+        if (going > 0) bar?.jumpedTo(y) else bar?.scrolledTo(y, most)
+    }
+
+    // ---- to the side, to the next story ----------------------------------------------------------
+
+    private var peek: TextView? = null
+    private val near = arrayOfNulls<Story>(2) // the one before, and the next one
+    private var step = 0
+
+    /** Asks the feed which stories stand before and after this one, so that a finger finds them there at once. */
+    private fun lookBeside() {
+        near.fill(null)
+        if (!sideways()) return
+        val now = turn
+        for (i in 0..1) beside(if (i == 0) -1 else 1, false) { if (now == turn) near[i] = it }
+    }
+
+    private fun sideways() = FeedOptions.isOn(context, FeedOptions.READ_SWIPE)
+
+    /** Whether swipes to the side belong to what is open here, and not to the feed's own way out. */
+    val holdsSwipes get() = isOpen && (picture != null || sideways())
+
+    private fun swipeStart(toLeft: Boolean) {
+        step = if (toLeft) 1 else -1
+        val look = Looks.current(context)
+        val side = (24 * density()).toInt()
+        val at = peek ?: TextView(context).also {
+            it.id = R.id.reader_peek
+            it.textSize = 27f
+            it.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            it.setLineSpacing(0f, 1.05f)
+            pages?.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            peek = it
+        }
+        at.animate().cancel()
+        at.alpha = 1f
+        at.setPadding(side, (24 * density()).toInt() + if (look.edge == Edge.PLAIN) 0 else insets()[1], side, side)
+        at.setBackgroundColor(look.page)
+        at.setTextColor(look.ink)
+        at.text = near[if (toLeft) 1 else 0]?.title ?: context.getString(if (toLeft) R.string.reader_last else R.string.reader_first)
+        at.visibility = View.VISIBLE
+        swipeMove(0f)
+    }
+
+    private fun known() = near[if (step > 0) 1 else 0] != null
+
+    private fun swipeMove(by: Float) {
+        val wide = (pages?.width ?: 0).toFloat()
+        // Never past the middle in the other direction, and only a little where nothing follows
+        val way = if (step > 0) by.coerceAtMost(0f) else by.coerceAtLeast(0f)
+        val x = if (known()) way else way * 0.28f
+        web?.translationX = x
+        peek?.translationX = x + step * wide
+    }
+
+    private fun swipeEnd(by: Float, speed: Float, kept: Boolean) {
+        val wide = (pages?.width ?: 0).toFloat()
+        val far = by * -step
+        val go = kept && (far > wide * 0.28f || far > 24 * density() && speed * -step > 500 * density())
+        if (!go) return settle(false) {}
+        val now = turn
+        beside(step, true) { found ->
+            if (now != turn || view == null) return@beside
+            if (found == null) {
+                // The feed may have more by then
+                main.postDelayed({ if (now == turn) lookBeside() }, 1200L)
+                return@beside settle(false) {}
+            }
+            peek?.text = found.title
+            settle(true) {
+                web?.translationX = 0f
+                openBeside(found)
+                val away = peek ?: return@settle
+                if (FeedOptions.animate(context)) away.animate().alpha(0f).setStartDelay(90).setDuration(160).withEndAction { away.visibility = View.GONE }.start() else away.visibility = View.GONE
+            }
+        }
+    }
+
+    /** The two pages slide to where they belong: the next story in, or this one back. */
+    private fun settle(next: Boolean, then: () -> Unit) {
+        val wide = (pages?.width ?: 0).toFloat()
+        val page = web ?: return
+        val other = peek ?: return
+        val end = {
+            if (!next) other.visibility = View.GONE
+            then()
+        }
+        if (!FeedOptions.animate(context)) {
+            page.translationX = if (next) -step * wide else 0f
+            other.translationX = if (next) 0f else step * wide
+            return end()
+        }
+        val soft = android.view.animation.DecelerateInterpolator(1.7f)
+        page.animate().translationX(if (next) -step * wide else 0f).setStartDelay(0).setDuration(220).setInterpolator(soft).start()
+        other.animate().translationX(if (next) 0f else step * wide).setStartDelay(0).setDuration(220).setInterpolator(soft).withEndAction(end).start()
+    }
+
+    // ---- a picture on the whole screen -------------------------------------------------------------
+
+    private fun showPicture(number: Int) {
+        if (!FeedOptions.isOn(context, FeedOptions.READ_PICTURES) || picture != null) return
+        val (url, words) = article?.let { ArticlePage.pictures(it) }?.getOrNull(number) ?: return
+        var mine: PictureView? = null
+        mine = PictureView(context, insets(), url, words) { if (picture === mine) picture = null }
+        picture = mine
+        mine.openIn(view ?: return)
+    }
+
+    /** For Back. False when nothing lies over the article. */
+    fun back(): Boolean {
+        val open = picture ?: return false
+        open.leave()
+        return true
     }
 
     /** Nothing else was opened since, and the panel wasn't closed. */
@@ -110,7 +322,10 @@ class ReaderPanel(
 
     // ---- listening ---------------------------------------------------------------------------
 
-    fun quiet() = speaker.pause()
+    fun quiet() {
+        speaker.pause()
+        keepPlace()
+    }
 
     private fun silence() {
         speaker.stop()
@@ -165,16 +380,31 @@ class ReaderPanel(
         }
     )
 
-    private fun style() = ArticlePage.Style(
-        Looks.current(context), Looks.font(context), Looks.corners(context),
-        arrayOf("", "soft", "grey")[FeedOptions.get(context, FeedOptions.PICTURE_TONE)], FeedOptions.isOn(context, FeedOptions.PICTURES),
-        under(), Looks.current(context).let { Edge.css(it, Edge.whiteOnLight(context, it), under()) }
-    )
+    private fun style(place: Double = 0.0) = Looks.current(context).let { look ->
+        ArticlePage.Style(
+            look, Looks.font(context), Looks.corners(context),
+            arrayOf("", "soft", "grey")[FeedOptions.get(context, FeedOptions.PICTURE_TONE)], FeedOptions.isOn(context, FeedOptions.PICTURES),
+            under(), Edge.css(look, Edge.whiteOnLight(context, look), under()),
+            shape = if (styled()) look.shape else Shape.USUAL,
+            low = Math.round((BAR_DP * density() + insets()[3] + if (floats(look)) 2 * Edge.GAP_DP * density() else 0f) / density()),
+            animate = FeedOptions.animate(context),
+            time = if (FeedOptions.isOn(context, FeedOptions.READ_LINE)) ({ context.resources.getQuantityString(R.plurals.reader_minutes, it, it) }) else null,
+            opens = FeedOptions.isOn(context, FeedOptions.READ_PICTURES),
+            place = place
+        )
+    }
+
+    private fun density() = context.resources.displayMetrics.density
+    private fun styled() = FeedOptions.isOn(context, FeedOptions.READ_STYLE)
+
+    /** With a clear status bar the tabs of the feed float, and so do the buttons here. */
+    private fun floats(look: Palette) = styled() && look.edge == Edge.CLEAR
 
     /** How much of the article's page lies below the status bar, in the page's own pixels. */
     private fun under(): Int = if (Looks.current(context).edge == Edge.PLAIN) 0 else Math.round(insets()[1] / context.resources.displayMetrics.density)
 
     private fun show(html: String) {
+        bar?.jumpedTo(0)
         web?.loadDataWithBaseURL("https://${MyFeed.HOST}/article", html, "text/html", "utf-8", null)
     }
 
@@ -191,10 +421,13 @@ class ReaderPanel(
         val look = Looks.current(context)
         val density = context.resources.displayMetrics.density
         val article0 = article
-        val article = WebView(context).apply {
+        val article = ArticleView(context).apply {
             setBackgroundColor(look.page)
             isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
+            // Android's own stretch at both ends
+            overScrollMode = if (FeedOptions.animate(context)) View.OVER_SCROLL_IF_CONTENT_SCROLLS else View.OVER_SCROLL_NEVER
+            onTouch = { going = 0.0 }
+            setOnScrollChangeListener { _, _, y, _, _ -> if (web === this) scrolled(this, y) }
             settings.javaScriptEnabled = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -205,8 +438,14 @@ class ReaderPanel(
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = MyFeed.savedPicture(context, request)
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    request.url?.takeIf { it.scheme == "https" || it.scheme == "http" }?.let(openPage)
+                    val to = request.url ?: return true
+                    val number = ArticlePage.pictureOf(to.host, to.path)
+                    if (number != null) showPicture(number) else if ((to.scheme == "https" || to.scheme == "http") && to.host != MyFeed.HOST) openPage(to)
                     return true
+                }
+
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    if (web === view) hasPage()
                 }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -215,15 +454,11 @@ class ReaderPanel(
                 }
             }
         }
-        val bar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(look.card)
-        }
+        val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val row = LinearLayout(context).apply {
             id = R.id.listen_row
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(look.card)
             visibility = View.GONE
         }
         row.addView(TextView(context).apply {
@@ -248,7 +483,7 @@ class ReaderPanel(
             isFocusable = true
             setOnClickListener { press() }
             Motion.touch(this, look, 12f)
-            if (into === bar) bar.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (52 * density).toInt(), weight))
+            if (into === bar) bar.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (BAR_DP * density).toInt(), weight))
             else into.addView(this, LinearLayout.LayoutParams((72 * density).toInt(), (48 * density).toInt()))
         }
         button(R.id.reader_close, R.string.reader_close, R.string.reader_close_says, 1f) { close() }
@@ -268,19 +503,64 @@ class ReaderPanel(
         }
         button(R.id.reader_share, R.string.reader_share, R.string.share_story, 1f) { story?.let { share(it.title, it.url) } }
         button(R.id.reader_page, R.string.reader_page, R.string.reader_page_says, 1f) { story?.let { saved.opened(it.url); openPage(Uri.parse(it.url)) } }
-        val panel = LinearLayout(context).apply {
-            id = R.id.reader_panel
+        val low = LinearLayout(context).apply {
+            id = R.id.reader_low
             orientation = LinearLayout.VERTICAL
+            isClickable = true // a tap between two buttons isn't one on the text
+            addView(row)
+            addView(bar)
+        }
+        val (left, top, right, bottom) = insets().toList()
+        val float = floats(look)
+        // What passes below shows a little, as with the tabs of the feed
+        val glass = styled() && (look.shape == Shape.GLASS || look.edge != Edge.PLAIN)
+        val paint = if (glass) Edge.veil(look.page, Shape.BAR) else look.card
+        if (float) {
+            val round = Looks.corners(context).let { if (it < 0) BAR_DP / 2f else it.toFloat().coerceAtMost(BAR_DP / 2f) }
+            low.background = GradientDrawable().apply {
+                cornerRadius = round * density
+                setColor(paint)
+                setStroke(density.toInt().coerceAtLeast(1), if (look.dark) 0x33FFFFFF else 0x1F000000)
+            }
+            low.clipToOutline = true
+        } else {
+            low.setBackgroundColor(paint)
+            low.setPadding(0, 0, 0, bottom) // its color goes on below the phone's own buttons
+        }
+        val pages = SideSwipe(context).apply {
+            addView(article, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            may = { sideways() && picture == null }
+            onStart = ::swipeStart
+            onMove = ::swipeMove
+            onEnd = ::swipeEnd
+        }
+        val line = View(context).apply {
+            id = R.id.reader_line
+            setBackgroundColor(look.accent)
+            pivotX = 0f
+            scaleX = 0f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = if (FeedOptions.isOn(context, FeedOptions.READ_LINE)) View.VISIBLE else View.GONE
+        }
+        val panel = FrameLayout(context).apply {
+            id = R.id.reader_panel
             setBackgroundColor(look.page)
             elevation = 12 * density // above the notice about an empty feed
             isClickable = true
-            addView(article, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(row)
-            addView(bar)
-            val (left, top, right, bottom) = insets().toList()
-            setPadding(left, if (look.edge == Edge.PLAIN) top else 0, right, 0)
-            bar.setPadding(0, 0, 0, bottom) // its color goes on below the phone's own buttons
+            val inside = if (look.edge == Edge.PLAIN) top else 0
+            addView(pages, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(left, inside, right, 0) })
+            addView(line, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (2.5f * density).toInt().coerceAtLeast(2), Gravity.TOP).apply { setMargins(left, top, right, 0) })
+            addView(low, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+                val side = if (float) (Edge.SIDE_DP * density).toInt() else 0
+                setMargins(left + side, 0, right + side, if (float) bottom + (Edge.GAP_DP * density).toInt() else 0)
+            })
         }
+        this.pages = pages
+        this.line = line
+        this.low = low
+        this.bar = LowBar(low, hides = {
+            reads && FeedOptions.isOn(context, FeedOptions.READ_HIDE) && context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
+        }, animate = { FeedOptions.animate(context) })
         web = article
         view = panel
         host.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -295,8 +575,13 @@ class ReaderPanel(
 
     fun close() {
         silence()
+        keepPlace()
+        picture?.leave()
         turn++
         story = null
+        reads = false
+        going = 0.0
+        near.fill(null)
         val old = web
         view?.let { leaving ->
             leaving.isClickable = false
@@ -308,6 +593,11 @@ class ReaderPanel(
         }
         view = null
         web = null
+        pages = null
+        peek = null
+        line = null
+        low = null
+        bar = null
         saveButton = null
         listenButton = null
         listenRow = null
@@ -315,11 +605,13 @@ class ReaderPanel(
 
     fun stop() {
         close()
+        main.removeCallbacksAndMessages(null)
         speaker.destroy()
         reader.stop()
     }
 
     private companion object {
         const val ZOOM = "reader_zoom"
+        const val BAR_DP = 52
     }
 }

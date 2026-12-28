@@ -308,6 +308,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             Page.LOOK -> screen.getString(R.string.sum_look, screen.getString(Looks.chosen(screen, ThemePreferences.isDarkResolved(screen)).name), now(FeedOptions.TEXT_SIZE).lowercase()) +
                 if (ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM) screen.getString(R.string.sum_look_follow) else ""
             Page.STORIES -> FeedOptions.hidden(screen).size.let { screen.getString(if (FeedOptions.get(screen, FeedOptions.OPEN) == 0) R.string.sum_stories_web else R.string.sum_stories_reader) + if (it == 0) "" else ", " + screen.resources.getQuantityString(R.plurals.sum_hidden, it, it) }
+            Page.READING -> Plan.SECTIONS.getValue(Page.READING).flatMap { it.items }.count { FeedOptions.isOn(screen, it.option!!) }.let { if (it == 0) screen.getString(R.string.sum_reading_plain) else screen.resources.getQuantityString(R.plurals.sum_reading, it, it) }
             Page.MINE -> MySites(screen).list().size.let { if (it == 0) screen.getString(R.string.sum_mine_none) else screen.resources.getQuantityString(R.plurals.backup_sites, it, it) }
             Page.WIDGETS -> Widgets.order(screen).filter { Widgets.isOn(screen, it) }.map { screen.getString(it.title) }.let { if (it.size < 4) shown() else screen.getString(R.string.sum_widgets, it[0], it[1], it.size - 2) }
             Page.MEDIA -> if (!FeedOptions.playsHere(screen)) screen.getString(R.string.sum_media_outside) else screen.getString(R.string.sum_media, now(FeedOptions.AUTOPLAY).replaceFirstChar { it.lowercase() })
@@ -326,7 +327,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
                 if (now == null) screen.getString(R.string.sum_modes_on, clock(Modes.from(screen, Modes.Mode.MORNING)), clock(Modes.from(screen, Modes.Mode.NIGHT)))
                 else screen.getString(if (now == Modes.Mode.MORNING) R.string.sum_modes_morning else R.string.sum_modes_night, clock(Modes.to(screen, now)))
             }
-            Page.ABOUT -> Updates.known(screen).let { if (it == null) screen.getString(R.string.about, BuildConfig.VERSION_CODE) else screen.getString(R.string.sum_about_newer, BuildConfig.VERSION_CODE, it.version) }
+            Page.ABOUT -> Updates.known(screen).let { if (it == null) screen.getString(R.string.about, Updates.name()) else screen.getString(R.string.sum_about_newer, Updates.name(), Updates.name(it.version)) }
             Page.BACKUP -> Backup.state(screen).let {
                 screen.getString(if (it == null) R.string.sum_backup_none else if (it.lost || it.held) R.string.sum_backup_look else if (it.stays) R.string.sum_backup_kept else R.string.sum_backup_once)
             }

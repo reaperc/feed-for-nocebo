@@ -121,6 +121,16 @@ object FeedOptions {
     val MORNING_FIRST = Option("opt_morning_first", R.string.option_morning_first, MODE_FIRST, 1)
     val NIGHT_FIRST = Option("opt_night_first", R.string.option_night_first, MODE_FIRST, 2)
 
+    // The reading view: see [com.custom.glassdiscover.read.ReaderPanel]
+    val READ_STYLE = Option("opt_read_style", R.string.option_read_style, ON_OFF, 0)
+    val READ_HIDE = Option("opt_read_hide", R.string.option_read_hide, ON_OFF, 0)
+    /** The line at the top and the minutes under the headline. */
+    val READ_LINE = Option("opt_read_line", R.string.option_read_line, ON_OFF, 0)
+    val READ_PLACE = Option("opt_read_place", R.string.option_read_place, ON_OFF, 0)
+    val READ_PICTURES = Option("opt_read_pictures", R.string.option_read_pictures, ON_OFF, 0)
+    /** Off until the person wants it, because a swipe to the left closes the feed otherwise. */
+    val READ_SWIPE = Option("opt_read_swipe", R.string.option_read_swipe, ON_OFF, 1)
+
     val ANIMATIONS = Option("opt_animations", R.string.option_animations, ON_OFF, 0)
 
     // Details of the chosen style
@@ -157,7 +167,8 @@ object FeedOptions {
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
         OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
-        TABS, FIRST_TAB, MY_TAB, LATER_TAB, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES
+        TABS, FIRST_TAB, MY_TAB, LATER_TAB, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
+        READ_STYLE, READ_HIDE, READ_LINE, READ_PLACE, READ_PICTURES, READ_SWIPE
     )
 
     private const val KEY_HIDDEN = "hidden_words"
@@ -180,6 +191,7 @@ object FeedOptions {
         ThemePreferences.prefs(context).edit().putInt(option.key, value).apply()
         // Nothing is remembered that isn't used
         if (option === SEEN && value == SEEN_SAME) ReadStories(context).clear()
+        if (option === READ_PLACE && value == 1) com.custom.glassdiscover.read.Places(context).clear()
         if (option === RECAP && value == 1) com.custom.glassdiscover.mine.Recap(context).clear()
         if (option === OFF_STORIES || option === OFF_EPISODES || option === OFF_SPACE) com.custom.glassdiscover.mine.Offline.chosen(context)
         ThemePreferences.noteWebChange(context)

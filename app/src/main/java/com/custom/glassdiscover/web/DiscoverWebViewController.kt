@@ -167,6 +167,8 @@ class DiscoverWebViewController(
     }
 
     val isReading get() = panel?.isOpen == true
+    /** Swipes to the side go to the next story, or belong to a picture on the whole screen. */
+    val readerHolds get() = panel?.holdsSwipes == true
 
     /** Opens the forecast on the My feed tab, which the caller has chosen. */
     fun showForecast() {
@@ -200,6 +202,8 @@ class DiscoverWebViewController(
             openPage = { openStoryPage(it) },
             share = { title, link -> sharer.share(title, Uri.parse(link)) },
             leaveTo = { leaveTo(it) },
+            beside = ::beside,
+            openBeside = { readText(it, Uri.parse(it.url), reader() ?: return@ReaderPanel) },
             later = { story, on ->
                 save(story, on)
                 tellSaved()
@@ -278,6 +282,7 @@ class DiscoverWebViewController(
     /** False when no article was open. */
     fun closeReader(): Boolean {
         if (panel?.isOpen != true) return false
+        if (panel?.back() == true) return true
         panel?.close()
         showLater()
         lookForVideo()
@@ -333,8 +338,23 @@ class DiscoverWebViewController(
 
     private fun isVideo(uri: Uri) = uri.host.orEmpty().lowercase().let { it == "youtu.be" || it == "youtube.com" || it.endsWith(".youtube.com") }
 
+    /** The address of the open article as the page of the feed has it, to find the stories beside it. */
+    private var origin = ""
+
+    /** The article before or after the open one in the feed. With [go], the feed counts it as opened and scrolls to it. */
+    private fun beside(step: Int, go: Boolean, then: (ReaderPanel.Story?) -> Unit) {
+        if (origin.isEmpty() || !isStoryPage(webView.url)) return then(null)
+        webView.evaluateJavascript("window.__feedBeside ? window.__feedBeside(${org.json.JSONObject.quote(origin)}, $step, $go) : ''") { answer ->
+            val found = runCatching { org.json.JSONObject(org.json.JSONTokener(answer).nextValue() as String) }.getOrNull()
+            val story = found?.let { storyOf(it.optString("t"), it.optString("u"), it.optString("s"), it.optString("i")) }
+            if (story != null && go) origin = found.optString("u")
+            then(story)
+        }
+    }
+
     /** The reading view, or the story's own page where there is nothing to read. */
-    private fun read(story: ReaderPanel.Story) {
+    private fun read(story: ReaderPanel.Story, from: String = story.url) {
+        origin = from
         val link = Uri.parse(story.url)
         val view = reader()
         if (view == null || isVideo(link)) {
@@ -348,6 +368,7 @@ class DiscoverWebViewController(
     /** What the radio reads aloud, as text. The radio goes on. */
     fun showArticle(title: String, link: String, source: String, image: String) {
         val view = reader() ?: return openStoryPage(Uri.parse(link))
+        origin = ""
         readText(ReaderPanel.Story(title, link, source, image), Uri.parse(link), view)
     }
 
@@ -357,6 +378,7 @@ class DiscoverWebViewController(
         val url = link.toString()
         if (readLater.text(url) == null && Offline(context).text(url) == null) return false
         val view = reader() ?: return false
+        origin = url
         readText(ReaderPanel.Story("", url, "", ""), link, view)
         return true
     }
@@ -593,6 +615,7 @@ class DiscoverWebViewController(
     fun shown(now: Boolean) {
         if (visible == now) return
         visible = now
+        if (!now) panel?.keepPlace()
         video?.feedShown(now)
         if (now) lookForVideo() else inline?.hide()
         if (!now) moreStories.pause()
@@ -723,7 +746,7 @@ class DiscoverWebViewController(
         /** A tap on a story, while stories open in the reading view. */
         @JavascriptInterface
         fun read(title: String?, link: String?, source: String?, image: String?) {
-            webView.post { storyOf(title, link, source, image)?.let { this@DiscoverWebViewController.read(it) } }
+            webView.post { storyOf(title, link, source, image)?.let { this@DiscoverWebViewController.read(it, link.orEmpty()) } }
         }
 
         /** The button for My radio, on My feed and Read later. */

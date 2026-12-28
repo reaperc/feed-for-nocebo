@@ -32,13 +32,25 @@ There are four tabs at the top:
   <img src="docs/pictures/feed.svg" width="100%" alt="Two sample screens. Left: My feed with snow, a video, and a podcast. Right: an article in the reading view, read aloud.">
 </p>
 
-Tap a story and its web page opens. If you'd rather read without the clutter, you can have stories open in the reading view instead. It shows just the article and can read it out loud.
+Tap a story and its web page opens, or have it open in the [reading view](#reading-view) instead.
 
 To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead.
 
 When several of your sites cover the same news, *My feed* shows it on one card. The other sites are listed under the headline, and you can open any of them from there.
 
 The app also hides stories that Google marks as ads, unless you turn that off.
+
+<br>
+
+## Reading view
+
+If you'd rather read without the clutter, you can have stories open in the reading view. It shows just the article, and it can read it out loud.
+
+It looks like the rest of your feed. If your stories are on glass, your articles are too. You see how long a story takes to read, and a thin line at the top fills up as you go. The bar at the bottom slides away while you scroll down.
+
+Tap a picture to see it full screen, and pinch to zoom in. If you stop halfway through a story, it opens in the same place next time. You can also swipe sideways to get to the next story, once you turn that on.
+
+Each of these has its own switch on the **Reading view** page in the settings.
 
 <br>
 

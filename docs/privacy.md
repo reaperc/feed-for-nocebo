@@ -49,6 +49,8 @@ When the app reads an article out loud, in the reading view or on My radio, it u
 
 A style code holds your colors, feed style, font, status bar, and a few other choices about the look, and nothing else. Your phone makes the code, and it only goes where you send it.
 
+The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
+
 A backup file holds your settings, lists, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
 
 ## What Copy diagnostics holds

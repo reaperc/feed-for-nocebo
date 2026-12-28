@@ -580,7 +580,7 @@ class MainActivity : Activity() {
         val step = Updater.step
         val busy = step == Updater.Step.LOADING || step == Updater.Step.LOOKING
         val at = Updates.askedAt(this)
-        requireViewById<TextView>(R.id.text_about_version).text = getString(R.string.about, BuildConfig.VERSION_CODE)
+        requireViewById<TextView>(R.id.text_about_version).text = getString(R.string.about, Updates.name())
         requireViewById<TextView>(R.id.text_update_state).text = when {
             checking -> getString(R.string.update_checking)
             step == Updater.Step.LOADING -> getString(R.string.update_loading, Updater.percent)
@@ -588,8 +588,8 @@ class MainActivity : Activity() {
             step == Updater.Step.ASKING -> getString(R.string.update_asking)
             Updater.said != 0 -> getString(Updater.said)
             checked != 0 -> getString(checked)
-            new != null && new.file == null -> getString(R.string.update_no_file, new.version)
-            new != null -> getString(R.string.update_ready, new.version, android.text.format.Formatter.formatShortFileSize(this, new.size))
+            new != null && new.file == null -> getString(R.string.update_no_file, Updates.name(new.version))
+            new != null -> getString(R.string.update_ready, Updates.name(new.version), android.text.format.Formatter.formatShortFileSize(this, new.size))
             at == 0L -> getString(R.string.update_never)
             else -> getString(R.string.update_current, com.custom.glassdiscover.settings.ago(this, at))
         }
@@ -605,7 +605,7 @@ class MainActivity : Activity() {
             // A file from somebody else is no second try, before GitHub is asked again
             val strange = Updater.said == R.string.update_other_key || Updater.said == R.string.update_other_app
             visibility = if (new != null && step != Updater.Step.LOOKING && !checking && !strange) View.VISIBLE else View.GONE
-            text = if (step == Updater.Step.LOADING) getString(android.R.string.cancel) else if (new?.file == null) getString(R.string.update_see) else getString(R.string.update_to, new.version)
+            text = if (step == Updater.Step.LOADING) getString(android.R.string.cancel) else if (new?.file == null) getString(R.string.update_see) else getString(R.string.update_to, Updates.name(new.version))
             val main = step != Updater.Step.LOADING
             SetupColors.pill(this, look, selected = main)
             setTextColor(if (main) look.onAccent else look.ink)
@@ -634,7 +634,7 @@ class MainActivity : Activity() {
         settings.news(new != null)
         showUpdate()
         if (new == null) return
-        line.text = getString(R.string.update_out, new.version, BuildConfig.VERSION_CODE)
+        line.text = getString(R.string.update_out, Updates.name(new.version), Updates.name())
         line.setOnClickListener { settings.open(Page.ABOUT) }
     }
 

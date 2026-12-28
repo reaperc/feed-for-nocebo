@@ -656,6 +656,31 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/page_reading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/rows_reading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/text_reading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_marginBottom="16dp"
+                android:text="@string/reading_note"
+                android:textColor="@color/glass_text_secondary"
+                android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/page_media"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

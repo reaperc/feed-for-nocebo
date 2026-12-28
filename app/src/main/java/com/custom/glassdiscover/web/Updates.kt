@@ -90,9 +90,13 @@ object Updates {
 
     private fun sum(file: JSONObject): String? = SUMS.matchEntire(file.optString("digest"))?.groupValues?.get(1)
 
-    /** 17 from "V17", "v17", "17" or "1.0.3-unofficial.17". */
+    /** 17 from "V17", "v17", "17" or "1.0.3-unofficial.17", and 41 from "V41" or "V4.1". Versions before 4.0 only know the first kind. */
     fun number(tag: String): Int? =
-        (Regex("unofficial[.-](\\d{1,6})$").find(tag) ?: Regex("^[vV]?(\\d{1,6})$").find(tag.trim()))?.groupValues?.get(1)?.toIntOrNull()
+        Regex("^[vV]?(\\d{1,4})\\.(\\d)$").find(tag.trim())?.let { it.groupValues[1].toInt() * 10 + it.groupValues[2].toInt() + BuildConfig.NAMED_FROM }?.takeIf { it >= 40 } ?: (Regex("unofficial[.-](\\d{1,6})$").find(tag) ?: Regex("^[vV]?(\\d{1,6})$").find(tag.trim()))?.groupValues?.get(1)?.toIntOrNull()
+
+    /** What people call a version. Until 39 that was its number. From 40 on, 40 is 4.0, 41 is 4.1, and 50 is 5.0. */
+    @JvmOverloads
+    fun name(version: Int = BuildConfig.VERSION_CODE): String = if (version < 40) "$version" else (version - BuildConfig.NAMED_FROM).let { "${it / 10}.${it % 10}" }
 
     /** The newer version as far as the app knows, whether or not it may give notice of it. */
     fun known(context: Context): Newer? {
@@ -126,7 +130,7 @@ object Updates {
     /** The project's page, where GitHub last said it is. */
     fun home(context: Context): String = ThemePreferences.prefs(context).getString(PAGE, null)?.takeIf { PAGES.matches(it) }?.substringBefore("/releases/tag/") ?: HOME
 
-    fun forDiagnostics(context: Context): String = ThemePreferences.prefs(context).getInt(FOUND, 0).let { if (it == 0) "not known yet" else "version $it" } +
+    fun forDiagnostics(context: Context): String = ThemePreferences.prefs(context).getInt(FOUND, 0).let { if (it == 0) "not known yet" else "version ${name(it)} ($it)" } +
         (if (known(context)?.let { it.file == null } == true) ", without an app file" else "") + (if (FeedOptions.isOn(context, FeedOptions.UPDATES)) "" else ", the notice is off") +
         "; last update: ${ThemePreferences.prefs(context).getString(Updater.LOG, null) ?: "none"}"
 }

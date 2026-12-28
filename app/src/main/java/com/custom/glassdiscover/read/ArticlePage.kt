@@ -1,10 +1,13 @@
 package com.custom.glassdiscover.read
 
+import com.custom.glassdiscover.mine.MyFeed
 import com.custom.glassdiscover.theme.Palette
+import com.custom.glassdiscover.theme.Shape
 import com.custom.glassdiscover.theme.Tones
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
+import java.util.Locale
 import java.text.DateFormat
 import java.util.Date
 
@@ -13,7 +16,20 @@ import java.util.Date
  * address, and the page's own rules allow no scripts at all.
  */
 object ArticlePage {
-    class Style(val look: Palette, val font: String, val corners: Int, val tone: String, val pictures: Boolean, val top: Int = 0, val edge: String = "")
+    class Style @JvmOverloads constructor(
+        val look: Palette, val font: String, val corners: Int, val tone: String, val pictures: Boolean, val top: Int = 0, val edge: String = "",
+        /** One of [Shape]: what the article stands on, as in the feed. */
+        val shape: Int = Shape.USUAL,
+        /** Room for the buttons that lie over the end of the page. */
+        val low: Int = 0,
+        val animate: Boolean = false,
+        /** How long it takes to read, in words. Null leaves it out. */
+        val time: ((minutes: Int) -> String)? = null,
+        /** A tap on a picture opens it. Its link has no other meaning, and leads nowhere outside the app. */
+        val opens: Boolean = false,
+        /** How far down the person was, from 0 to 1. Pictures up to there come at once, so that the page has its real height. */
+        val place: Double = 0.0
+    )
 
     private const val RULES = "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
@@ -51,6 +67,51 @@ object ArticlePage {
         }
     }
 
+    private fun see(color: Int, a: Double) = "rgba(${color shr 16 and 255},${color shr 8 and 255},${color and 255},${"%.3f".format(Locale.ROOT, a)})"
+
+    /** A picture's address inside of CSS, where it can't end the text it stands in. */
+    private fun cssUrl(url: String) = "url(\"" + url.replace(Regex("[\"'\\\\()<>\\s]")) { m -> "%" + "%02X".format(m.value[0].code) } + "\")"
+
+    /** What the feed's style means for one long text. The colors were already made to read well on all of it. */
+    private fun shaped(style: Style): String {
+        val c = style.look
+        fun hex(color: Int) = Tones.hex(color)
+        val usual = when (style.shape) { Shape.BUBBLES -> 28; Shape.GLASS -> 22; else -> 16 }
+        val r = if (style.corners < 0) usual else style.corners
+        val sheet = "body{padding:${10 + style.top}px 8px ${style.low + 18}px}.sheet{position:relative;isolation:isolate;overflow:hidden;border-radius:${r}px;padding:22px 16px 10px;margin:0 0 10px}figure{margin-inline:-16px}figcaption{padding-inline:16px}"
+        return when (style.shape) {
+            Shape.CARDS -> "$sheet.sheet{background:${hex(c.card)}}.sheet pre,.sheet .box,.sheet img{background:${hex(c.page)}}"
+            Shape.OUTLINED -> "$sheet.sheet{border:1px solid ${hex(c.line)}}"
+            Shape.BUBBLES -> sheet + (0..2).joinToString("") { ".t$it{background:${hex(c.extra.getOrElse(it) { c.card })}}" } +
+                "figure{margin-inline:-8px}figure img{border-radius:${if (style.corners < 0) 20 else style.corners}px}figcaption{padding-inline:8px}.sheet h2:first-child{margin-top:0}"
+            Shape.GLASS -> {
+                fun light(at: String, i: Int, part: Double) = c.extra.getOrElse(i) { c.accent }.let { "radial-gradient(circle 78vw at $at,${see(it, c.clear.glow * part)},${see(it, 0.0)} 100%)" }
+                val white = 0xFFFFFF
+                sheet + "html{background:${hex(c.page)}}html body{background:transparent}" +
+                    "html::before{content:'';position:fixed;z-index:-1;inset:0 0 -14vh;pointer-events:none;background:${light("12% 34%", 0, 1.0)},${light("96% 60%", 1, 1.0)},${light("28% 96%", 2, 0.8)},${light("78% -4%", 2, 0.9)}}" +
+                    ".sheet{background:${see(white, Shape.pane(c.dark))};box-shadow:inset 0 0 0 1px ${see(if (c.dark) white else 0, if (c.dark) 0.12 else 0.08)},inset 0 1px 0 ${see(white, if (c.dark) 0.16 else 0.7)}}" +
+                    ".glow{position:absolute;z-index:-1;left:-24px;right:-24px;top:-24px;height:340px;background:center/cover no-repeat;opacity:${"%.3f".format(Locale.ROOT, c.clear.shine)};" +
+                    "filter:blur(24px) ${if (c.dark) "saturate(1.7) brightness(.7)" else "saturate(1.5) contrast(.6) brightness(1.25)"};-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}" +
+                    ".sheet pre,.box{background:${see(white, Shape.pane(c.dark))}}"
+            }
+            Shape.BIG -> "h1{font-size:1.7em;line-height:1.2}.poster{display:grid;grid-template-columns:minmax(0,1fr);margin:-${20 + style.top}px -20px 16px;background:#111}.poster>*{grid-area:1/1;min-width:0}.poster img{display:block;width:100%;height:100%;min-height:92vw;max-height:130vh;object-fit:cover}" +
+                ".poster h1{align-self:end;margin:0;padding:72px 20px 18px;color:#fff;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.76) 64px);pointer-events:none;position:relative}figure{margin-block:1.6em}"
+            Shape.TIGHT -> "body{font-size:16px;line-height:1.5;padding:${12 + style.top}px 16px ${style.low + 12}px}h1{font-size:1.35em;margin-bottom:.25em}h2{margin:1em 0 .25em}p{margin-bottom:.6em}.by{margin-bottom:.8em}figure{margin:.8em -16px}figcaption{padding-inline:16px;padding-top:5px}li{margin-bottom:.2em}"
+            Shape.LINES -> "h2,.by,blockquote{position:relative}.by{padding-bottom:1.1em;border-bottom:1px solid ${hex(c.line)}}h2{border-top:1px solid ${hex(c.line)};padding-top:1.1em}figure{border-block:1px solid ${hex(c.line)}}figcaption{padding-bottom:10px}"
+            else -> ""
+        }
+    }
+
+    /** The article rises in, and pictures and headings come along with the finger. All of it is CSS, so the page still needs no scripts. */
+    private fun moving(style: Style): String {
+        if (!style.animate) return ""
+        val rise = "@keyframes rise{from{opacity:0;transform:translateY(28px)}}.in{animation:rise .42s cubic-bezier(.2,.9,.25,1.1) both}.in+.in{animation-delay:.06s}"
+        val along = "@supports (animation-timeline:view()){@keyframes come{from{opacity:.25;transform:translateY(26px) scale(.96)}}@keyframes near{from{opacity:.2;transform:translateY(18px)}}" +
+            "figure img{animation:come linear both;animation-timeline:view();animation-range:entry 0% entry 70%}main h2,blockquote,pre{animation:near linear both;animation-timeline:view();animation-range:entry 0% entry 140%}" +
+            (if (style.shape == Shape.GLASS) "@keyframes drift{to{transform:translateY(-14vh)}}html::before{animation:drift linear both;animation-timeline:scroll(root)}" else "") + "}"
+        return "$rise$along.wait i{animation:wait 1.3s ease-in-out infinite}@keyframes wait{50%{opacity:.45}}"
+    }
+
     private fun page(style: Style, lang: String, rtl: Boolean, body: String): String {
         val c = style.look
         fun hex(color: Int) = Tones.hex(color)
@@ -59,46 +120,116 @@ object ArticlePage {
         return "<!doctype html><html${if (lang.isEmpty()) "" else " lang=\"${safe(lang)}\""}${if (rtl) " dir=\"rtl\"" else ""}><head><meta charset=\"utf-8\">" +
             "<meta http-equiv=\"Content-Security-Policy\" content=\"$RULES\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"${if (c.dark) "dark" else "light"}\"><style>" +
-            "html,body{margin:0;background:${hex(c.page)}}body{color:${hex(c.ink)};font:18px/1.65 ${style.font.ifEmpty { "Roboto,system-ui,sans-serif" }};padding:${20 + style.top}px 20px 40px;overflow-wrap:break-word;-webkit-text-size-adjust:none}" +
+            "html,body{margin:0;background:${hex(c.page)}}body{color:${hex(c.ink)};font:18px/1.65 ${style.font.ifEmpty { "Roboto,system-ui,sans-serif" }};padding:${20 + style.top}px 20px ${style.low + 24}px;overflow-wrap:break-word;-webkit-text-size-adjust:none}" +
             "h1{font-size:1.5em;line-height:1.25;margin:0 0 .4em}h2{font-size:1.15em;line-height:1.35;margin:1.5em 0 .4em}p{margin:0 0 1em}a{color:${hex(c.accent)}}" +
-            ".by{color:${hex(c.soft)};font-size:.8em;line-height:1.5;margin:0 0 1.4em}figure{margin:1.3em -20px}figure img{display:block;width:100%;height:auto;min-height:40px;background:${hex(c.card)}}" +
+            ".by{color:${hex(c.soft)};font-size:.8em;line-height:1.5;margin:0 0 1.4em}figure{margin:1.3em -20px;overflow:hidden}figure img{display:block;width:100%;height:auto;min-height:40px;background:${hex(c.card)}}.pic{display:block;-webkit-tap-highlight-color:transparent}" +
             "figcaption{color:${hex(c.soft)};font-size:.78em;line-height:1.45;padding:8px 20px 0}blockquote{margin:0 0 1em;padding-inline-start:16px;border-inline-start:3px solid ${hex(c.accent)}}" +
             "ul{margin:0 0 1em;padding-inline-start:1.2em}li{margin:0 0 .4em}pre{white-space:pre-wrap;background:${hex(c.card)};padding:12px 14px;border-radius:${round}px;font:.85em/1.5 monospace}code{font-family:monospace}" +
-            ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}$tone${style.edge}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
+            ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}.wait{color:${hex(c.soft)};font-size:.8em}.wait i{display:block;height:.95em;margin:0 0 .8em;border-radius:7px;background:${hex(Tones.mix(c.page, c.ink, 0.11))}}.wait i:nth-child(3n){width:62%}" +
+            "${shaped(style)}$tone${style.edge}${moving(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
     }
+
+    /** Whole minutes at an easy pace, and at least one: 220 words, or 500 signs where words have no spaces between them. */
+    fun minutes(from: JSONObject): Int {
+        val blocks = from.optJSONArray("blocks") ?: return 1
+        var words = 0
+        var signs = 0
+        for (i in 0 until blocks.length()) {
+            val runs = blocks.optJSONObject(i)?.takeIf { it.optString("k") != "img" }?.optJSONArray("r") ?: continue
+            var inside = false
+            for (j in 0 until runs.length()) runs.optJSONArray(j)?.optString(0).orEmpty().forEach { c ->
+                if (c in '\u3040'..'\u30ff' || c in '\u3400'..'\u9fff' || c in '\uac00'..'\ud7af') { signs++; inside = false }
+                else if (c.isLetterOrDigit()) { if (!inside) words++; inside = true }
+                else if (c != '\'' && c != '\u2019' && c != '-') inside = false
+            }
+        }
+        return Math.round(words / 220.0 + signs / 500.0).toInt().coerceAtLeast(1)
+    }
+
+    /** The addresses of the pictures that [article] shows, in its order. */
+    fun pictures(from: JSONObject): List<Pair<String, String>> {
+        val blocks = from.optJSONArray("blocks") ?: return emptyList()
+        return (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it) }.filter { it.optString("k") == "img" }
+            .mapNotNull { b -> web(b.optString("u"))?.takeIf { it.startsWith("https:") }?.let { it to b.optString("c").ifEmpty { b.optString("a") } } }
+    }
+
+    /** The number in the link around a picture, or null for any other link. */
+    fun pictureOf(host: String?, path: String?): Int? = if (host == MyFeed.HOST) path?.removePrefix("/picture/")?.toIntOrNull() else null
 
     fun article(from: JSONObject, style: Style): String {
         val host = runCatching { URL(from.optString("url")).host.removePrefix("www.") }.getOrDefault("")
         val day = from.optLong("when").takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)) }
-        val by = listOfNotNull(from.optString("site").ifEmpty { host }.ifEmpty { null }, from.optString("by").ifEmpty { null }, day).joinToString(" · ")
-        val out = StringBuilder("<h1>").append(safe(from.optString("title"))).append("</h1><p class=\"by\">").append(safe(by)).append("</p>")
+        val by = listOfNotNull(from.optString("site").ifEmpty { host }.ifEmpty { null }, from.optString("by").ifEmpty { null }, day, style.time?.invoke(minutes(from))).joinToString(" · ")
         val blocks = from.optJSONArray("blocks") ?: JSONArray()
+        val title = "<h1>${safe(from.optString("title"))}</h1>"
+        val under = "<p class=\"by\">${safe(by)}</p>"
+        var pictures = 0
+        val early = Math.ceil(style.place * blocks.length()).toInt() + if (style.place > 0) 2 else 0
+
+        fun image(b: JSONObject, i: Int): String? {
+            val at = web(b.optString("u"))?.takeIf { it.startsWith("https:") } ?: return null
+            val n = pictures++
+            if (!style.pictures) return null
+            val room = if (b.optInt("w") > 0 && b.optInt("h") > 0) " width=\"${b.optInt("w")}\" height=\"${b.optInt("h")}\"" else ""
+            val img = "<img${if (i < early) "" else " loading=\"lazy\""}$room alt=\"${safe(b.optString("a"))}\" src=\"${safe(at)}\">"
+            return if (style.opens) "<a class=\"pic\" href=\"https://${MyFeed.HOST}/picture/$n\">$img</a>" else img
+        }
+
+        val out = StringBuilder()
+        val first = blocks.optJSONObject(0)?.takeIf { it.optString("k") == "img" }
+        var from1 = 0
+        val poster = if (style.shape == Shape.BIG && style.pictures && first != null) image(first, 0) else null
+        if (poster != null) {
+            from1 = 1
+            out.append("<header class=\"poster in\">").append(poster).append(title).append("</header>").append(under)
+            first!!.optString("c").takeIf { it.isNotEmpty() }?.let { out.append("<p class=\"by\">").append(safe(it)).append("</p>") }
+        }
+        val sheets = style.shape in setOf(Shape.CARDS, Shape.OUTLINED, Shape.BUBBLES, Shape.GLASS)
+        out.append(if (sheets) "<main><section class=\"sheet t0 in\">" else "<main class=\"in\">")
+        if (style.shape == Shape.GLASS && style.pictures) first?.let { web(it.optString("u")) }?.takeIf { it.startsWith("https:") }?.let { out.append("<div class=\"glow\" style=\"background-image:").append(safe(cssUrl(it))).append("\"></div>") }
+        if (poster == null) out.append(title).append(under)
         var list = false
-        for (i in 0 until blocks.length()) {
+        var tint = 0
+        var room = 0 // how much text the bubble has so far
+        for (i in from1 until blocks.length()) {
             val b = blocks.optJSONObject(i) ?: continue
             val kind = b.optString("k")
             if (list != (kind == "li")) { out.append(if (list) "</ul>" else "<ul>"); list = !list }
+            if (style.shape == Shape.BUBBLES && !list && room > 0 && (kind == "h" || kind == "p" && room > 1100)) {
+                tint = (tint + 1) % 3
+                room = 0
+                out.append("</section><section class=\"sheet t$tint in\">")
+            }
+            val words = b.optJSONArray("r")
+            for (j in 0 until (words?.length() ?: 0)) room += words?.optJSONArray(j)?.optString(0)?.length ?: 0
             when (kind) {
-                "img" -> {
-                    val at = web(b.optString("u"))?.takeIf { it.startsWith("https:") }
-                    if (at != null && style.pictures) {
-                        out.append("<figure><img loading=\"lazy\" alt=\"").append(safe(b.optString("a"))).append("\" src=\"").append(safe(at)).append("\">")
-                        if (b.optString("c").isNotEmpty()) out.append("<figcaption>").append(safe(b.optString("c"))).append("</figcaption>")
-                        out.append("</figure>")
-                    }
+                "img" -> image(b, i)?.let {
+                    out.append("<figure>").append(it)
+                    if (b.optString("c").isNotEmpty()) out.append("<figcaption>").append(safe(b.optString("c"))).append("</figcaption>")
+                    out.append("</figure>")
                 }
-                "h" -> out.append("<h2>").append(runs(b.optJSONArray("r"))).append("</h2>")
-                "q" -> out.append("<blockquote>").append(runs(b.optJSONArray("r"))).append("</blockquote>")
-                "pre" -> out.append("<pre>").append(runs(b.optJSONArray("r"))).append("</pre>")
-                "li" -> out.append("<li>").append(runs(b.optJSONArray("r"))).append("</li>")
-                else -> out.append("<p>").append(runs(b.optJSONArray("r"))).append("</p>")
+                "h" -> out.append("<h2>").append(runs(words)).append("</h2>")
+                "q" -> out.append("<blockquote>").append(runs(words)).append("</blockquote>")
+                "pre" -> out.append("<pre>").append(runs(words)).append("</pre>")
+                "li" -> out.append("<li>").append(runs(words)).append("</li>")
+                else -> out.append("<p>").append(runs(words)).append("</p>")
             }
         }
         if (list) out.append("</ul>")
+        out.append(if (sheets) "</section></main>" else "</main>")
         return page(style, from.optString("lang"), from.optBoolean("rtl"), out.toString())
     }
 
-    /** While it loads, or why there is no article. */
+    /** Why there is no article. */
     fun note(title: String, words: String, style: Style): String =
-        page(style, "", false, (if (title.isEmpty()) "" else "<h1>${safe(title)}</h1>") + "<p class=\"box\">${safe(words)}</p>")
+        page(style, "", false, titled(title, style, "<p class=\"box\">${safe(words)}</p>"))
+
+    /** While it loads: the shape of a text that isn't there yet. */
+    fun waiting(title: String, words: String, style: Style): String =
+        page(style, "", false, titled(title, style, "<div class=\"wait\"><p>${safe(words)}</p>${"<i></i>".repeat(8)}</div>"))
+
+    private fun titled(title: String, style: Style, rest: String): String {
+        val all = (if (title.isEmpty()) "" else "<h1>${safe(title)}</h1>") + rest
+        return if (style.shape in setOf(Shape.CARDS, Shape.OUTLINED, Shape.BUBBLES, Shape.GLASS)) "<main><section class=\"sheet t0\">$all</section></main>" else "<main>$all</main>"
+    }
 }

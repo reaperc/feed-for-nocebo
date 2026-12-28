@@ -33,6 +33,21 @@
   const keep = !/\bnoarchive\b|^\s*none\s*$/i.test(meta('robots'));
 
   // ---- away with what isn't the article ------------------------------------------------------
+  // A heading over a player that won't be in the article. Its box holds the heading and the player, and no other words
+  const PLAYER = 'iframe, video, object, embed, [class*="video" i], [id*="video" i], [class*="player" i], [id*="player" i]';
+  const LABEL = /^((latest|featured|recommended|related|trending) videos?|advertisement|advertisements|article continues (below|after)[^.!?]{0,30})$/i, BRAND = /^[Vv]ideos? (by|from) [A-Z0-9][^.,!?:]{1,40}$|^VIDEOS? (BY|FROM) [^.,!?:]{2,40}$/;
+  const label = t => LABEL.test(t) || BRAND.test(t);
+  const said = e => { let t = ''; const go = n => n.childNodes.forEach(k => { if (k.nodeType === 3) t += k.nodeValue + ' '; else if (k.nodeType === 1 && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|IFRAME|VIDEO|OBJECT|BUTTON|SVG)$/i.test(k.nodeName)) go(k); }); go(e); return clean(t); };
+  const orphans = new Set(all('h1, h2, h3, h4, h5, h6').filter(h => {
+    const t = said(h);
+    if (!t || t.length > 90) return false;
+    if (label(t)) return true;
+    for (let b = h.parentElement; b && b !== doc.body; b = b.parentElement) {
+      if (b.textContent.length > 20000 || said(b) !== t) return false;
+      if (all(PLAYER, b).some(e => !e.contains(h)) && !b.querySelector('img')) return true;
+    }
+    return false;
+  }));
   all('script, style, template, svg, canvas, form, button, input, select, textarea, iframe, object, embed, audio, video, nav, aside, footer, dialog, [hidden], [aria-hidden="true"], [role="navigation"], [role="complementary"], [role="dialog"], [role="banner"]').forEach(e => e.remove());
   all('[style]').forEach(e => { if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(e.getAttribute('style'))) e.remove(); });
   const size = e => clean(e.textContent).length;
@@ -149,7 +164,11 @@
     if (pictures.has(key) || pictures.size > 60) return;
     pictures.add(key);
     flush();
-    blocks.push({ k: 'img', u: u.replace(/^http:/, 'https:'), c: clean(words).slice(0, 400), a: clean(img.getAttribute('alt')).slice(0, 300) });
+    const block = { k: 'img', u: u.replace(/^http:/, 'https:'), c: clean(words).slice(0, 400), a: clean(img.getAttribute('alt')).slice(0, 300) };
+    // The room it will take, so that nothing jumps when it comes
+    const w = Math.round(+img.getAttribute('width')), h = Math.round(+img.getAttribute('height'));
+    if (w > 0 && h > 0 && w < 20000 && h < 20000 && w / h > 0.2 && w / h < 8) { block.w = w; block.h = h; }
+    blocks.push(block);
   };
   const BOX = /^(P|DIV|SECTION|ARTICLE|MAIN|HEADER|UL|OL|DL|DT|DD|TABLE|TBODY|THEAD|TR|HR|ADDRESS|DETAILS|SUMMARY|FIGCAPTION|C-WIZ)$/;
   const go = (node, flags, href, deep) => {
@@ -165,7 +184,7 @@
         if (imgs.length) { flush(); imgs.forEach((i, k) => picture(i, k === imgs.length - 1 && cap ? cap.textContent : '')); continue; }
       }
       const inside = (k) => { flush(); const was = kind; kind = k; go(n, flags, href, deep + 1); flush(); kind = was; };
-      if (/^H[1-6]$/.test(t)) inside('h');
+      if (/^H[1-6]$/.test(t)) { if (!orphans.has(n)) inside('h'); }
       else if (t === 'LI') inside('li');
       else if (t === 'BLOCKQUOTE') inside('q');
       else if (t === 'PRE') inside('pre');
@@ -186,6 +205,8 @@
     const linkText = (b.r || []).filter(x => x[2]).map(x => x[0]).join('');
     return !(b.k !== 'img' && b.k !== 'h' && linkText.length > words(b).length * 0.6 && words(b).length < 160 && /^(read|see|also|related|more|next|watch|関連|あわせて)\b/i.test(words(b)));
   });
+  // Labels that aren't headings on every site
+  out = out.filter(b => !(b.k === 'p' && label(clean(words(b)))));
   while (out.length && out[out.length - 1].k === 'h') out.pop();
   const text = out.reduce((n, b) => n + (b.k === 'p' || b.k === 'li' || b.k === 'q' ? words(b).length : 0), 0);
   const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(out.map(words).join('').slice(0, 2000));

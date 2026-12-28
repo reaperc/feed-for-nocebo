@@ -7,6 +7,7 @@ import com.custom.glassdiscover.theme.FeedOptions
 enum class Page(val title: Int, val icon: Int, val box: Int, val rows: Int) {
     LOOK(R.string.page_look, R.drawable.ic_set_look, R.id.page_look, R.id.rows_look),
     STORIES(R.string.page_stories, R.drawable.ic_set_stories, R.id.page_stories, R.id.rows_stories),
+    READING(R.string.page_reading, R.drawable.ic_set_reading, R.id.page_reading, R.id.rows_reading),
     MINE(R.string.page_mine, R.drawable.ic_set_mine, R.id.page_mine, R.id.rows_mine),
     WIDGETS(R.string.page_widgets, R.drawable.ic_set_widgets, R.id.page_widgets, R.id.rows_widgets),
     MEDIA(R.string.page_media, R.drawable.ic_set_media, R.id.page_media, R.id.rows_media),
@@ -70,6 +71,9 @@ object Plan {
                 R.string.part_more,
                 listOf(on(FeedOptions.GOOGLE_TOP), on(FeedOptions.SMALL), on(FeedOptions.FULL_WIDTH), on(FeedOptions.SPACING), on(FeedOptions.MORE, R.string.find_data), on(FeedOptions.FILL)), more = true
             )
+        ),
+        Page.READING to listOf(
+            Section(R.string.part_article, listOf(on(FeedOptions.READ_STYLE, R.string.find_read), on(FeedOptions.READ_HIDE, R.string.find_read), on(FeedOptions.READ_LINE, R.string.find_read), on(FeedOptions.READ_PLACE, R.string.find_read), on(FeedOptions.READ_PICTURES, R.string.find_read), on(FeedOptions.READ_SWIPE, R.string.find_read)))
         ),
         Page.MINE to listOf(
             Section(R.string.part_mine_stories, listOf(on(FeedOptions.ORDER, R.string.find_order), on(FeedOptions.ONE_CARD, R.string.find_one_card)))

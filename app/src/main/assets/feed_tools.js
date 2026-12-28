@@ -642,6 +642,32 @@
     return false;
   };
 
+  // ---- the story beside the one in the reading view ------------------------------------------
+
+  // Only what the reading view can show. A video or an episode in between is passed over
+  const readable = s => s.url && s.title && !/^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) && !s.box.querySelector('a[data-sound], .pic.whole');
+  window.__feedBeside = (from, step, go) => {
+    run();
+    const key = u => window.__feedShared.storyKey(u) + (/youtube\.com\/watch/.test(u) ? u : ''), k = key(from);
+    const all = shown.filter(s => readable(s) || (s.url && key(s.url) === k));
+    let at = all.findIndex(s => s.url && key(s.url) === k);
+    if (at < 0) at = all.findIndex(s => Array.from(s.box.querySelectorAll('a[data-same]')).some(a => key(a.href) === k));
+    if (at < 0) return '';
+    const s = all[at + step];
+    if (!s) {
+      // At the end: the feed goes down there, which brings more
+      if (go && step > 0) all[at].box.scrollIntoView({ block: 'start' });
+      return '';
+    }
+    const told = JSON.stringify({ t: s.title, u: s.url, s: sourceOf(s) || '', i: pictureOf(s) });
+    if (go) {
+      bridge('counted', 'story', sourceOf(s) || '');
+      if (opts().seen && !seen.has(numberOf(s))) { seen.add(numberOf(s)); bridge('opened', numberOf(s)); dim(s); }
+      s.box.scrollIntoView({ block: 'center' });
+    }
+    return told;
+  };
+
   // For a small secret: the stories here, and where they stand. Only copies of them are played with
   window.__feedTargets = () => {
     run();

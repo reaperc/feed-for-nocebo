@@ -371,7 +371,7 @@
     <string name="listen_no_voice">Your phone doesn\'t have a voice for %1$s yet. Tap here to add one.</string>
     <string name="listen_broke">Reading aloud stopped. Tap Listen to try again.</string>
     <string name="listen_busy">Another app is playing sound. Try again in a moment.</string>
-    <string name="update_out">Version %1$d is out. You have version %2$d.</string>
+    <string name="update_out">Version %1$s is out. You have version %2$s.</string>
     <string name="update_see">View on GitHub</string>
     <string name="update_not_now">Not now</string>
     <!-- The settings list and its pages -->
@@ -424,7 +424,7 @@
     <string name="sites_none">You haven\'t added any sites yet. Open My feed and tap “Add” to add websites, channels, podcasts, and topics.</string>
     <plurals name="sites_some"><item quantity="one">You follow %d site or topic. To add, group, or remove sites, open My feed.</item><item quantity="other">You follow %d sites and topics. To add, group, or remove sites, open My feed.</item></plurals>
     <string name="media_note">To get notified about new videos or episodes, open your list of sites on My feed and tap “Alerts off” next to a channel or podcast.</string>
-    <string name="about">Version %1$d</string>
+    <string name="about">Version %1$s</string>
     <string name="place_sites">Sites, channels, and topics</string>
     <string name="quick_more">More</string>
     <string name="quick_more_look">More look settings</string>
@@ -466,7 +466,7 @@
 
     <!-- About the app, and its new versions -->
     <string name="page_about">About</string>
-    <string name="sum_about_newer">Version %1$d. Version %2$d is out.</string>
+    <string name="sum_about_newer">Version %1$s. Version %2$s is out.</string>
     <string name="part_versions">Updates</string>
     <string name="part_project">More</string>
     <string name="about_notes">What\'s new</string>
@@ -488,12 +488,12 @@
     <string name="update_checking">Checking for updates…</string>
     <string name="update_never">Tap below to see if there\'s a new version.</string>
     <string name="update_current">You have the latest version. Checked %1$s.</string>
-    <string name="update_ready">Version %1$d is ready to download (%2$s). You\'ll keep all your settings.</string>
-    <string name="update_no_file">Version %1$d is out, but the app couldn\'t find the download. You can get it on GitHub.</string>
+    <string name="update_ready">Version %1$s is ready to download (%2$s). You\'ll keep all your settings.</string>
+    <string name="update_no_file">Version %1$s is out, but the app couldn\'t find the download. You can get it on GitHub.</string>
     <string name="update_no_connection">You\'re offline. Try again when you have a connection.</string>
     <string name="update_no_answer">Can\'t reach GitHub right now. Try again later.</string>
     <string name="update_odd">The app couldn\'t read the latest version on GitHub. You can check the GitHub page below.</string>
-    <string name="update_to">Update to version %1$d</string>
+    <string name="update_to">Update to version %1$s</string>
     <string name="update_do">Update</string>
     <string name="update_loading">Downloading… %1$d%%</string>
     <string name="update_looking">Checking the download…</string>
@@ -511,7 +511,7 @@
     <string name="update_allow">Android needs your permission first. On the next screen, turn on “Allow from this source”, then come back here.\n\nThe app only uses this for its own updates, and Android asks you before each one.</string>
     <string name="update_allow_go">Open settings</string>
     <string name="update_not_allowed">To update from here, allow it in Android\'s settings first.</string>
-    <string name="update_now_have">You\'re now on version %1$d.</string>
+    <string name="update_now_have">You\'re now on version %1$s.</string>
     <string name="update_notes">What\'s new</string>
     <string name="update_fine">OK</string>
 
@@ -708,4 +708,23 @@
     <string name="style_back_says">The one from before you used a code</string>
     <string name="style_back_done">Your last style is back</string>
     <string name="find_code">code share theme colors paste copy import export friend</string>
+
+    <!-- Version 4.0: the reading view -->
+    <string name="page_reading">Reading view</string>
+    <string name="part_article">In an article</string>
+    <string name="option_read_style">Use my feed style</string>
+    <string name="option_read_hide">Hide the buttons while you scroll</string>
+    <string name="option_read_line">Progress line and reading time</string>
+    <string name="option_read_place">Keep your place</string>
+    <string name="option_read_pictures">Tap a picture to see it full screen</string>
+    <string name="option_read_swipe">Swipe sideways to the next story</string>
+    <string name="reading_note">In a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nYour place is only kept on your phone, without the address of the story.</string>
+    <string name="sum_reading_plain">Plain articles</string>
+    <plurals name="sum_reading"><item quantity="one">%d extra on</item><item quantity="other">%d extras on</item></plurals>
+    <string name="find_read">reading view article reader progress time minutes place position bookmark picture photo zoom pinch full screen next story swipe buttons bar hide glass style effects</string>
+    <plurals name="reader_minutes"><item quantity="one">%d min read</item><item quantity="other">%d min read</item></plurals>
+    <string name="reader_last">No more stories here</string>
+    <string name="reader_first">This is the first story</string>
+    <string name="picture_says">Picture</string>
+    <string name="picture_close">Close the picture</string>
 </resources>

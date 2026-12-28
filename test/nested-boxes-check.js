@@ -27,4 +27,9 @@ a=take(page(`<div>${all(12,i=>`<div class="card"><div><div><h3><a href="/s${i}">
 a=take(page(`<div>${all(4,i=>box(3,p(i)))}<div class="paywall">Subscribe to go on</div></div>`));ok('a wall stays a wall',a.why==='subscribers',text(a));
 a=take(page(`<div>${all(13,i=>box(3,p(i)))}</div>`,'<script type="application/ld+json">{"isAccessibleForFree":false}</script>'));ok('and so does the site’s own word',a.why==='subscribers',text(a));
 const s=Date.now();a=take(page('<div>'+all(1500,i=>box(6,p(i)))+'</div>'));ok('a very long one is no trouble',!a.why&&Date.now()-s<20000,`${Date.now()-s} ms`);console.log('info long page',Date.now()-s,'ms');
+// Headings with nothing under them: what stood there (a player, a list) isn't in the reading view
+const heads=(n,b)=>{const t=text(take(page('<article><h1>A new light</h1>'+all(6,p)+b+all(6,i=>p(i+6))+'</article>')));return n.filter(x=>!t.includes(x))};
+for(const [n,b] of [['in a box with an empty player','<div class="video-slot"><h2>Videos by Harbor News</h2><div id="player" class="video-player"></div></div>'],['in a box with a video','<div><h3>Videos by Harbor News</h3><video src="a.mp4"></video></div>'],['in a box with a frame','<aside><h2>Videos by Harbor News</h2><iframe src="https://player.example/1"></iframe></aside>'],['on its own','<h2>Videos by Harbor News</h2>']])ok('a leftover heading '+n,heads(['Videos by Harbor News'],b).length===1,text(take(page('<article>'+all(6,p)+b+all(6,i=>p(i+6))+'</article>'))).slice(0,900));
+for(const h of ['What stays','Videos by hand, and why they last'])ok('a real heading stays: '+h,!heads([h],`<h2>${h}</h2>`).length);
+ok('and all parts around it',has(take(page('<article>'+all(6,p)+'<div><h2>Videos by Harbor News</h2><video></video></div>'+all(6,i=>p(i+6))+'</article>')),12));
 console.log(bad?bad+' FAILED':'all passed');process.exit(bad?1:0);

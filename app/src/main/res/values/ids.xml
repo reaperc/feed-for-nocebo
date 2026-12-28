@@ -78,4 +78,9 @@
     <item name="style_trouble" type="id" />
     <item name="style_trial" type="id" />
     <item name="style_words" type="id" />
+    <item name="reader_low" type="id" />
+    <item name="reader_line" type="id" />
+    <item name="reader_peek" type="id" />
+    <item name="reader_picture" type="id" />
+    <item name="picture_close" type="id" />
 </resources>
