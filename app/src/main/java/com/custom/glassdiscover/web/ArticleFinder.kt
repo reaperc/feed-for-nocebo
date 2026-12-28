@@ -16,18 +16,19 @@ import android.webkit.WebViewClient
  */
 class ArticleFinder(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
-    private val waiting = ArrayDeque<Pair<Uri, (Uri) -> Unit>>()
+    private val waiting = ArrayDeque<Triple<Uri, Long, (Uri) -> Unit>>()
     private var web: WebView? = null
 
-    fun find(link: Uri, done: (Uri) -> Unit) {
+    /** [patience]: how long this one may take. To share a link a little is enough, but without the address there is nothing to read. */
+    fun find(link: Uri, patience: Long = SOON_MS, done: (Uri) -> Unit) {
         if (!isGoogleNews(link)) return done(link)
-        waiting.addLast(link to done)
+        waiting.addLast(Triple(link, patience, done))
         if (web == null) next()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun next() {
-        val (link, done) = waiting.removeFirstOrNull() ?: return
+        val (link, patience, done) = waiting.removeFirstOrNull() ?: return
         val finder = WebView(context)
         web = finder
         var finished = false
@@ -61,7 +62,7 @@ class ArticleFinder(private val context: Context) {
             }
         }
         finder.loadUrl(link.toString())
-        handler.postDelayed({ finish(link) }, FIND_TIMEOUT_MS)
+        handler.postDelayed({ finish(link) }, patience)
     }
 
     private fun isGoogle(host: String?): Boolean {
@@ -80,7 +81,8 @@ class ArticleFinder(private val context: Context) {
     }
 
     companion object {
-        private const val FIND_TIMEOUT_MS = 4_000L
+        const val SOON_MS = 4_000L
+        const val TO_READ_MS = 12_000L
         fun isGoogleNews(link: Uri) = link.host?.lowercase() == "news.google.com"
     }
 }

@@ -86,14 +86,17 @@ class ReaderPanel(
     }
 
     /** While Google News still says where the article is. */
-    fun wait(title: String) {
+    fun wait(what: Story) {
         silence()
-        story = null
+        story = what
         turn++
         if (view == null) build()
         showSaved()
-        show(ArticlePage.note(title, context.getString(R.string.reader_loading), style()))
+        show(ArticlePage.note(what.title, context.getString(R.string.reader_loading), style()))
     }
+
+    /** Nothing else was opened since, and the panel wasn't closed. */
+    fun isWaitingFor(url: String) = isOpen && story?.url == url
 
     /** For a story that was just saved: its text, if the site allows that. */
     fun keepText(url: String, then: () -> Unit = {}) = reader.get(url) { result ->
@@ -151,11 +154,13 @@ class ReaderPanel(
     }
 
     private fun words(why: String) = context.getString(
-        when (why) {
-            "subscribers" -> R.string.reader_subscribers
-            "refused" -> R.string.reader_refused
-            "gone" -> R.string.reader_gone
-            "no answer" -> R.string.reader_no_answer
+        when {
+            why == Reader.NO_ADDRESS -> if (FeedOptions.isConnected(context)) R.string.reader_no_address else R.string.reader_no_answer
+            why == Reader.NOTHING || why.startsWith(Reader.FAILED) -> R.string.reader_fault
+            why == "subscribers" -> R.string.reader_subscribers
+            why == "refused" -> R.string.reader_refused
+            why == "gone" -> R.string.reader_gone
+            why == "no answer" -> R.string.reader_no_answer
             else -> R.string.reader_short
         }
     )

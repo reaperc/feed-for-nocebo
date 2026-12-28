@@ -3,6 +3,6 @@ package com.custom.glassdiscover
 /** Hand-written stand-in for the Gradle-generated class; keep in sync with AndroidManifest.xml. */
 object BuildConfig {
     const val DEBUG = false
-    const val VERSION_NAME = "1.0.3-unofficial.37"
-    const val VERSION_CODE = 37
+    const val VERSION_NAME = "1.0.3-unofficial.39"
+    const val VERSION_CODE = 39
 }

@@ -133,7 +133,7 @@ class Offline(context: Context) {
             if (stop()) { all = false; return null }
             val result = articles(app, link)
             val found = result.article?.takeIf { it.optBoolean("keep") }
-            if (found == null) now.put(link, if (result.why == "no answer") times + 1 else ENOUGH) else { put(found); now.remove(link) }
+            if (found == null) now.put(link, if (Reader.again(result.why)) times + 1 else ENOUGH) else { put(found); now.remove(link) }
             return found
         }
         fun picturesOf(article: JSONObject?) {
@@ -222,7 +222,7 @@ class Offline(context: Context) {
         private const val PICTURE = ".pic"
         private const val SOUND = ".sound"
         private const val ABOUT = ".about"
-        private const val TRIED = "tried.json"
+        private const val TRIED = "tried-39.json" // up to version 38 every article counted as one that a site doesn't give
         private const val LAST = "offline_at"
         private const val JOB = 27
         private const val JOB_NOW = 28

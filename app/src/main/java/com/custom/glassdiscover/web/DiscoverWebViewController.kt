@@ -315,7 +315,7 @@ class DiscoverWebViewController(
             Offline.soon(context)
             showLater()
         }
-        saveFinder.find(link) { article ->
+        saveFinder.find(link, ArticleFinder.TO_READ_MS) { article ->
             if (article == link || !readLater.has(story.url)) return@find
             readLater.found(story.url, article.toString())
             showLater()
@@ -370,10 +370,13 @@ class DiscoverWebViewController(
         video?.pause()
         inline?.hide()
         if (!ArticleFinder.isGoogleNews(link)) return view.open(story)
-        view.wait(story.title)
         readFinder.stop()
-        readFinder.find(link) { article ->
-            if (panel?.isOpen != true) return@find
+        // Saved earlier, and its address is known since then
+        readLater.list().firstOrNull { it.from == story.url }?.let { return view.open(ReaderPanel.Story(story.title, it.url, story.source, story.image)) }
+        view.wait(story)
+        // Without the article's own address the reading view says so, and Open page still leads there
+        readFinder.find(link, if (FeedOptions.isConnected(context)) ArticleFinder.TO_READ_MS else ArticleFinder.SOON_MS) { article ->
+            if (panel?.isWaitingFor(story.url) != true) return@find
             if (article != link) readLater.found(story.url, article.toString())
             view.open(ReaderPanel.Story(story.title, article.toString(), story.source, story.image))
         }

@@ -2,12 +2,14 @@ package com.custom.glassdiscover.read
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.custom.glassdiscover.mine.MyFeed
 import com.custom.glassdiscover.mine.Net
+import com.custom.glassdiscover.web.ArticleFinder
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.nio.charset.Charset
@@ -39,6 +41,8 @@ class Reader(private val context: Context) {
             then(result)
         }
         main.postDelayed({ finish(Result(null, "no answer")) }, TIMEOUT_MS)
+        // Google's own address only leads to the article. What stands there is no article
+        if (ArticleFinder.isGoogleNews(Uri.parse(address))) return finish(Result(null, NO_ADDRESS))
         if (jobs.isShutdown) return finish(Result(null, "no answer"))
         jobs.execute {
             val answer = runCatching { Net.get(address) }.getOrNull()
@@ -47,7 +51,7 @@ class Reader(private val context: Context) {
                 answer.code == 401 || answer.code == 402 || answer.code == 403 || answer.code == 451 -> "refused"
                 answer.code == 404 || answer.code == 410 -> "gone"
                 answer.code != 200 -> "no answer"
-                !answer.type.contains("html", ignoreCase = true) && answer.type.isNotEmpty() -> "not an article"
+                !answer.type.contains("html", ignoreCase = true) && answer.type.isNotEmpty() -> NOT_HTML
                 else -> null
             }
             val html = if (why == null) letters(answer!!) else ""
@@ -68,10 +72,11 @@ class Reader(private val context: Context) {
 
     private fun parse(html: String, address: String, then: (Result) -> Unit) = withParser {
         val web = parser ?: return@withParser then(Result(null, "no answer"))
-        web.evaluateJavascript("(() => { try { return $script(${JSONObject.quote(html)}, ${JSONObject.quote(address)}); } catch (_) { return ''; } })()") { answer ->
+        // The brackets matter: after a bare return, the line break in the script's first comment would end it all
+        web.evaluateJavascript("(() => { try { return ($script\n)(${JSONObject.quote(html)}, ${JSONObject.quote(address)}); } catch (e) { return JSON.stringify({ why: '$FAILED (' + String(e && e.name).replace(/[^A-Za-z]/g, '').slice(0, 30) + ')' }); } })()") { answer ->
             val found = runCatching { JSONObject(JSONTokener(answer).nextValue() as String) }.getOrNull()
             then(when {
-                found == null -> Result(null, "short")
+                found == null -> Result(null, NOTHING)
                 found.has("why") -> Result(null, found.optString("why"))
                 else -> Result(found.put("url", address), "")
             })
@@ -117,9 +122,18 @@ class Reader(private val context: Context) {
         forget()
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 20_000L
-        const val MOST_BYTES = 3_000_000
-        val CHARSET = Regex("charset\\s*=\\s*[\"']?([\\w-]+)", RegexOption.IGNORE_CASE)
+    companion object {
+        /** Reasons that lie with the app or the way there, not with the page. They go into the diagnostics as they are. */
+        const val NOTHING = "the script gave nothing"
+        const val FAILED = "the script failed"
+        const val NOT_HTML = "not HTML"
+        const val NO_ADDRESS = "no address from Google News"
+
+        /** Whether another try could end better. */
+        fun again(why: String) = why == "no answer" || why == NOTHING || why == NO_ADDRESS || why.startsWith(FAILED)
+
+        private const val TIMEOUT_MS = 20_000L
+        private const val MOST_BYTES = 3_000_000
+        private val CHARSET = Regex("charset\\s*=\\s*[\"']?([\\w-]+)", RegexOption.IGNORE_CASE)
     }
 }

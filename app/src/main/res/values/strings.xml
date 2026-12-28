@@ -304,6 +304,8 @@
     <string name="reader_gone">This article is no longer online.</string>
     <string name="reader_no_answer">Couldn\'t reach the site. Check your connection, or tap Open page.</string>
     <string name="reader_short">The reading view couldn\'t find an article here. Tap Open page to see it on the site.</string>
+    <string name="reader_no_address">Google News didn\'t say in time where this article is. Try again, or tap Open page to read it on the site.</string>
+    <string name="reader_fault">Something went wrong in the reading view. Tap Open page to read this on the site.</string>
     <string name="reader_close">Back</string>
     <string name="reader_close_says">Back to the feed</string>
     <string name="reader_smaller">A−</string>

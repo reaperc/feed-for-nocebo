@@ -258,7 +258,7 @@ object Radio {
         val link = Uri.parse(now.link)
         if (!ArticleFinder.isGoogleNews(link)) return fetch(context, now.link, mine)
         // Google News only says after a while where the article is
-        (finder ?: ArticleFinder(context).also { finder = it }).find(link) { found ->
+        (finder ?: ArticleFinder(context).also { finder = it }).find(link, ArticleFinder.TO_READ_MS) { found ->
             if (mine != turn) return@find
             if (found == link) return@find broke("no answer")
             ReadLater(context).found(now.link, found.toString())
@@ -332,7 +332,7 @@ object Radio {
             "subscribers" -> R.string.radio_why_subscribers
             "refused" -> R.string.radio_why_refused
             "gone" -> R.string.radio_why_gone
-            "short", "not an article" -> R.string.radio_why_short
+            "short", Reader.NOT_HTML -> R.string.radio_why_short
             "engine" -> R.string.radio_why_engine
             "voice" -> R.string.radio_why_voice
             else -> R.string.radio_why_no_answer

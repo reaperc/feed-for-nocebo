@@ -61,13 +61,63 @@
   let root = null, best = 0;
   scores.forEach((s, e) => { const v = s * (1 - linked(e)); if (v > best) { best = v; root = e; } });
   if (!root) return JSON.stringify({ why: walled ? 'subscribers' : 'short' });
-  // An article in several sections: take the box around them
+  // An article in several sections: take the box around them, but no lists of links beside them
+  const listed = e => size(e) > 60 && linked(e) > 0.5;
+  const other = new Set();
   for (let i = 0; i < 4 && root.parentElement && root.parentElement !== doc.documentElement && root.tagName !== 'ARTICLE' && root.tagName !== 'BODY'; i++) {
     const p = root.parentElement;
-    if (size(p) > size(root) * 1.3 && linked(p) < 0.3) root = p; else break;
+    if (size(p) > size(root) * 1.3 && linked(p) < 0.3) { Array.from(p.children).forEach(k => { if (k !== root && listed(k)) other.add(k); }); root = p; } else break;
   }
+  // Some sites put every section, or every paragraph, in boxes of its own that hold nothing else. Then the box found
+  // above is only a part, and the other parts stand beside it: boxes of the same kind, with plain paragraphs in them.
+  const kindOf = e => new Set(e.className.toLowerCase().replace(/\d+/g, '').split(/\s+/).filter(Boolean));
+  const alike = (a, b) => {
+    if (a.tagName !== b.tagName) return false;
+    if (/\d/.test(a.id) && a.id.replace(/\d+/g, '#') === b.id.replace(/\d+/g, '#')) return true;
+    const x = kindOf(a), y = kindOf(b), both = [...x].filter(n => y.has(n)).length;
+    return x.size + y.size === 0 || both > Math.max(x.size, y.size) / 2;
+  };
+  const told = e => (e.tagName === 'P' ? [e] : all('p', e)).some(x => size(x) >= 25 && linked(x) < 0.3);
+  const spoken = e => told(e) || (e.tagName === 'DIV' ? [e] : []).concat(all('div', e)).some(x => own(x) >= 40 && linked(x) < 0.3);
+  const SHOWS = 'p, h1, h2, h3, h4, figure, img, ul, ol, pre, blockquote, table';
+  // A headline that is a link leads to another story
+  const teaser = e => all('h2, h3, h4', e).some(h => linked(h) > 0.8);
+  const widen = (from, loose) => {
+    const part = all('p', from).length ? told : spoken;
+    let c = from, found = from;
+    for (let i = 0; i < 12; i++) {
+      const p = c.parentElement;
+      // A box with a headline of its own is a whole story, and the ones beside it are other stories
+      if (!p || p === doc.documentElement || /^(ARTICLE|MAIN|BODY)$/.test(c.tagName) || c.querySelector('h1, article')) break;
+      if (size(p) > size(c)) {
+        const beside = Array.from(p.children), same = beside.filter(k => k !== c && (loose ? k.tagName === c.tagName : alike(k, c)) && part(k) && !listed(k) && !teaser(k) && !k.querySelector('h1, article'));
+        if (same.length) {
+          const last = Math.max(beside.indexOf(c), ...same.map(k => beside.indexOf(k)));
+          beside.forEach((k, n) => { if (k !== c && !same.includes(k) && (n > last || listed(k) || !(k.matches(SHOWS) || k.querySelector(SHOWS)))) other.add(k); });
+          found = p;
+        } else if (size(p) > size(c) * (size(c) < 1200 ? 1.3 : 1.02)) break; // around a short part there may be a caption
+      }
+      c = p;
+    }
+    return found;
+  };
   const marked = all('[itemprop="articleBody"]').sort((a, b) => size(b) - size(a))[0];
-  if (marked && size(marked) > size(root) * 0.5) root = marked;
+  if (marked && size(marked) > size(root) * 0.5) { root = marked; other.clear(); }
+  else {
+    // The largest box can also be a few words about the writer below a story of short parts. Then the story itself goes first
+    if (!told(root)) {
+      const known = [...other], near = widen(root);
+      other.clear();
+      known.forEach(k => other.add(k));
+      if (all('p', near).filter(told).length > 2) {
+        best = 0;
+        scores.forEach((s, e) => { const v = s * (1 - linked(e)); if (v > best && near.contains(e) && e !== near && told(e)) { best = v; root = e; } });
+      }
+    }
+    root = widen(root);
+  }
+  // Still too little for an article: then their names don't have to match either
+  if (root !== marked && size(root) < (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(root.textContent) ? 200 : 500)) root = widen(root, true);
 
   // ---- its text, links and pictures ----------------------------------------------------------
   const blocks = [], pictures = new Set();
@@ -106,7 +156,7 @@
     if (deep > 200) return;
     for (const n of node.childNodes) {
       if (n.nodeType === 3) { if (n.nodeValue) run.push([n.nodeValue, flags, href]); continue; }
-      if (n.nodeType !== 1) continue;
+      if (n.nodeType !== 1 || other.has(n)) continue;
       const t = n.tagName;
       if (t === 'BR') { run.push(['\n', flags, href]); continue; }
       if (t === 'IMG') { picture(n, ''); continue; }
