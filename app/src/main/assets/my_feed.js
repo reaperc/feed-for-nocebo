@@ -39,6 +39,7 @@
     .ico{flex:1 0 auto;max-width:88px;min-width:44px;min-height:56px;padding:0 2px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:${c.accent}}
     .ico svg{flex:0 0 auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
     .ico span{color:${c.soft};font-size:11.5px;line-height:1.2;font-weight:600;white-space:nowrap}
+    .tight .ico{min-width:40px;padding:0 1px}.tight .ico span{font-size:10px;letter-spacing:-.1px}
     .bare .ico{flex:1 1 0;min-width:0}.bare .ico span{display:none}
     .hours{display:flex;justify-content:space-between;margin-top:12px;text-align:center;font-size:13px}
     .day{display:flex;align-items:center;min-height:34px;font-size:14px}
@@ -790,6 +791,7 @@
     add: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18',
     search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20 20',
     radio: 'M4 15v-2a8 8 0 0 1 16 0v2M4 15h3v5H6a2 2 0 0 1-2-2zM20 15h-3v5h1a2 2 0 0 0 2-2z',
+    briefing: 'M3 18h18M6.5 14.5a5.5 5.5 0 0 1 11 0M12 3v3M4.2 7.2l2 2M19.8 7.2l-2 2M8 21h8',
     widgets: 'M4.5 4H10v7H4.5zM14 4h5.5v4H14zM14 12h5.5v8H14zM4.5 15H10v5H4.5z',
     countdown: 'M6.5 4h11M6.5 20h11M8 4v3.5l4 4.5 4-4.5V4M8 20v-3.5l4-4.5 4 4.5V20',
     surprise: 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM9 9v.01M15 9v.01M12 12v.01M9 15v.01M15 15v.01',
@@ -805,8 +807,8 @@
     if (open !== undefined) b.setAttribute('aria-expanded', open);
     bar.append(b);
   };
-  // With large text on a small screen the words don't fit next to each other. Then the icons stand alone
-  const fitBar = () => { bar.classList.remove('bare'); if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('bare'); };
+  // With large text or many buttons the words don't fit next to each other. Then they get smaller first, and go if that isn't enough
+  const fitBar = () => { bar.className = ''; ['tight', 'bare'].forEach(k => { if (bar.scrollWidth > bar.clientWidth + 1) bar.className = k; }); };
   window.addEventListener('resize', fitBar, { passive: true });
   let adding = false, listing = false, moving = null;
   // Everything, only videos, or one of the person's groups. The choice is kept for the next time
@@ -917,6 +919,7 @@
     icon('add', 'Add', adding && !empty ? 'Close adding' : 'Add a site or topic', () => { adding = !adding; say(note, ''); say(topicNote, ''); drawTools(); if (adding || !data.sites.length) adderForm.field.focus(); }, adding && !empty);
     icon('search', 'Search', 'Search', () => window.__search.toggle());
     if (opts().radio && !empty && window.GlassBridge && window.GlassBridge.radio) icon('radio', 'Radio', 'My radio', () => window.GlassBridge.radio());
+    if (opts().briefing && (!empty || data.weather) && window.GlassBridge && window.GlassBridge.briefing) icon('briefing', 'Briefing', 'Read me my briefing', () => window.GlassBridge.briefing());
     if (data.widgets) icon('widgets', 'Widgets', 'Widgets', () => ask('widgets'));
     alone.textContent = '';
     if (!empty) {

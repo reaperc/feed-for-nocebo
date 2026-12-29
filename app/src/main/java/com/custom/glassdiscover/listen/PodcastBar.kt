@@ -82,6 +82,7 @@ class PodcastBar(
     }
 
     private var builtFor = false
+    private var builtBrief = false
     private var said = ""
     private val hush = Runnable { said = ""; show() }
 
@@ -104,7 +105,7 @@ class PodcastBar(
             gone?.let { Motion.leave(it, 40f) { host.removeView(it) } }
             return room(0)
         }
-        if (view != null && builtFor != Playing.isRadio) {
+        if (view != null && (builtFor != Playing.isRadio || builtBrief != Playing.isBriefing)) {
             view?.let(host::removeView)
             view = null
             fresh = false
@@ -158,6 +159,7 @@ class PodcastBar(
     private fun build() {
         val look = Looks.current(context)
         builtFor = Playing.isRadio
+        builtBrief = Playing.isBriefing
         val bar = LinearLayout(context).apply {
             id = R.id.podcast_bar
             orientation = LinearLayout.VERTICAL
@@ -195,8 +197,9 @@ class PodcastBar(
         play = button(R.id.podcast_play, R.drawable.ic_play, R.string.listen_play, 32) { Playing.toggle() }
         row.addView(play, size, size)
         val on = button(R.id.podcast_on, R.drawable.ic_on, if (builtFor) R.string.radio_on_a_bit else R.string.podcast_on, 24) { Playing.on() }
-        if (builtFor) row.addView(button(R.id.radio_next, R.drawable.ic_next, R.string.radio_next, 24) { Playing.next() }, size, size) else row.addView(on, size, size)
-        row.addView(button(R.id.podcast_close, R.drawable.ic_close, if (builtFor) R.string.radio_stop else R.string.podcast_close, 20) { Playing.close() }, size, size)
+        // Nothing comes after a briefing
+        if (!builtFor) row.addView(on, size, size) else if (!builtBrief) row.addView(button(R.id.radio_next, R.drawable.ic_next, R.string.radio_next, 24) { Playing.next() }, size, size)
+        row.addView(button(R.id.podcast_close, R.drawable.ic_close, if (builtBrief) R.string.brief_stop else if (builtFor) R.string.radio_stop else R.string.podcast_close, 20) { Playing.close() }, size, size)
         bar.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(52)))
         val low = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         line = SeekBar(context).apply {

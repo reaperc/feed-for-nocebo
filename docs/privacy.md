@@ -9,8 +9,8 @@
 | Internet, network state | To load the feeds, and to know when you're on Wi-Fi |
 | Display over other apps | To slide the feed over the home screen |
 | Notifications | For alerts. Android only asks when you turn one on. |
-| Read calendar | To show your next events in the Calendar widget. Android only asks when you turn that widget on. The app doesn't save your events or send them anywhere. |
-| Foreground service (also for media), wake lock | To keep a podcast or My radio playing while the feed is closed or the screen is off |
+| Read calendar | To show your next events in the Calendar widget, and to read today's out in the briefing. Android only asks when you turn on one of the two. Once you allow it, both can use it, and each has its own switch. The app doesn't save your events or send them anywhere. |
+| Foreground service (also for media), wake lock | To keep a podcast, My radio, or the briefing playing while the feed is closed or the screen is off |
 | Install unknown apps | To hand a new version to Android's installer when you tap **Update**. Android asks you to allow it the first time. You can leave it off and install new versions by hand. |
 
 The app never asks for your location. Only Nocebo Launcher can connect to the feed.
@@ -38,6 +38,8 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Reading view and Read later | The article's own site. For a story from News, Google comes first, because only Google knows where the article is. |
 | My radio | The same places as when you open a saved article or play an episode yourself |
 | Saving for offline, on Wi-Fi only | The same sites and podcasts that you added |
+| Briefing | Open-Meteo for the weather, and the sites that you added |
+| Home screen widget | The sites that you added, every hour or as often as you choose |
 | Looking for a new version, once a day | GitHub |
 | Updating, when you tap **Update** | GitHub, which sends the app file |
 
@@ -45,9 +47,11 @@ Sun and air, Exchange rates, Word of the day, and Earthquakes only connect while
 
 You can turn off the card of the day, saving for offline, and the notice about new versions. With an alert on, the app also asks those channels and shows every few hours in the background.
 
-When the app reads an article out loud, in the reading view or on My radio, it uses a voice that works on your phone itself. The text isn't sent to a voice service.
+When the app reads something out loud, in the reading view, on My radio, or in the briefing, it uses a voice that works on your phone itself. The text isn't sent to a voice service.
 
 A style code holds your colors, feed style, font, status bar, and a few other choices about the look, and nothing else. Your phone makes the code, and it only goes where you send it.
+
+The home screen widget shows your stories to anyone who can see your home screen. It doesn't show your calendar. The briefing is put together on your phone each time, and nothing of it is kept.
 
 The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
 

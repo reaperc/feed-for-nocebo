@@ -67,6 +67,7 @@ object ThemePreferences {
     fun noteWebChange(context: Context) {
         val prefs = (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putInt(KEY_WEB_CHANGES, prefs.getInt(KEY_WEB_CHANGES, 0) + 1).apply()
+        com.custom.glassdiscover.home.HomeWidget.changed(context) // it wears the same look
     }
 
     fun getThemeMode(context: Context): ThemeMode {
@@ -77,6 +78,7 @@ object ThemePreferences {
     fun setThemeMode(context: Context, mode: ThemeMode) {
         val prefs = (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_THEME_MODE, mode.key).apply()
+        com.custom.glassdiscover.home.HomeWidget.changed(context)
     }
 
     /** What shows now. A mode of the day with its own colors decides for itself. */

@@ -25,7 +25,7 @@ class PageReader(private val context: Context) {
         val done = CountDownLatch(1)
         var web: WebView? = null
         main.post {
-            web = WebView(context).apply {
+            web = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }.apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.blockNetworkImage = true

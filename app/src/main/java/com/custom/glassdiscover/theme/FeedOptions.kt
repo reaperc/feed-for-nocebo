@@ -34,6 +34,9 @@ object FeedOptions {
         "opt_more", R.string.option_more,
         intArrayOf(R.string.more_auto, R.string.option_off, R.string.more_less, R.string.more_most), 0
     ) // 0 and 1 mean what they did in version 13
+    /** Every so many stories of Discover, one from My feed. The page puts it in: see feed_more.js. */
+    val MIX = Option("opt_mix", R.string.option_mix, intArrayOf(R.string.mix_5, R.string.mix_8, R.string.mix_3, R.string.option_off), 0)
+    private val MIX_EVERY = intArrayOf(5, 8, 3, 0)
     val FILL = Option("opt_fill", R.string.option_fill, intArrayOf(R.string.fill_mine, R.string.fill_nothing), 0)
     val REFRESH = Option(
         "opt_refresh", R.string.option_refresh,
@@ -97,6 +100,17 @@ object FeedOptions {
     val RADIO_PLAYS = Option("opt_radio_plays", R.string.option_radio_plays, intArrayOf(R.string.radio_mixed, R.string.radio_articles_first, R.string.radio_episodes_first, R.string.radio_articles, R.string.radio_episodes), 0)
     val RADIO_DATA = Option("opt_radio_data", R.string.option_radio_data, intArrayOf(R.string.radio_data_here, R.string.radio_data_articles, R.string.radio_data_all), 0)
     val RADIO_SLEEP = Option("opt_radio_sleep", R.string.option_radio_sleep, intArrayOf(R.string.option_off, R.string.sleep_15, R.string.sleep_30, R.string.sleep_45, R.string.sleep_60), 0)
+    // The briefing: see [com.custom.glassdiscover.listen.Briefing]
+    /** The button on My feed and on the home screen widget. */
+    val BRIEF = Option("opt_brief", R.string.option_brief, SHOWN_HIDDEN, 0)
+    val BRIEF_WEATHER = Option("opt_brief_weather", R.string.option_brief_weather, ON_OFF, 0)
+    /** Only counts once the app may read the calendar. */
+    val BRIEF_CALENDAR = Option("opt_brief_calendar", R.string.option_brief_calendar, ON_OFF, 0)
+    val BRIEF_NEWS = Option("opt_brief_news", R.string.option_brief_news, intArrayOf(R.string.brief_news_5, R.string.brief_news_3, R.string.brief_news_10, R.string.option_off), 0)
+    // The widget on the home screen: see [com.custom.glassdiscover.home.HomeWidget]
+    val HOME_BACK = Option("opt_home_back", R.string.option_home_back, intArrayOf(R.string.home_back_style, R.string.home_back_half, R.string.home_back_none), 0)
+    val HOME_PICTURES = Option("opt_home_pictures", R.string.option_home_pictures, SHOWN_HIDDEN, 0)
+    val HOME_EVERY = Option("opt_home_every", R.string.option_home_every, intArrayOf(R.string.home_every_60, R.string.home_every_30, R.string.home_every_180, R.string.home_every_feed), 0)
     val SURPRISE = Option("opt_surprise", R.string.option_surprise, intArrayOf(R.string.surprise_shake, R.string.surprise_button, R.string.option_off), 0)
     val SWIPE = Option(
         "opt_swipe", R.string.option_swipe,
@@ -128,6 +142,8 @@ object FeedOptions {
     val READ_LINE = Option("opt_read_line", R.string.option_read_line, ON_OFF, 0)
     val READ_PLACE = Option("opt_read_place", R.string.option_read_place, ON_OFF, 0)
     val READ_PICTURES = Option("opt_read_pictures", R.string.option_read_pictures, ON_OFF, 0)
+    /** What lights up while the article is read aloud: see [com.custom.glassdiscover.read.Follow]. */
+    val READ_FOLLOW = Option("opt_read_follow", R.string.option_read_follow, intArrayOf(R.string.follow_both, R.string.follow_light, R.string.follow_words, R.string.option_off), 0)
     /** Off until the person wants it, because a swipe to the left closes the feed otherwise. */
     val READ_SWIPE = Option("opt_read_swipe", R.string.option_read_swipe, ON_OFF, 1)
 
@@ -165,10 +181,10 @@ object FeedOptions {
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
         TABS, FIRST_TAB, MY_TAB, LATER_TAB, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
-        READ_STYLE, READ_HIDE, READ_LINE, READ_PLACE, READ_PICTURES, READ_SWIPE
+        READ_STYLE, READ_HIDE, READ_LINE, READ_PLACE, READ_PICTURES, READ_FOLLOW, READ_SWIPE
     )
 
     private const val KEY_HIDDEN = "hidden_words"
@@ -180,6 +196,7 @@ object FeedOptions {
     /** What the person chose for the whole day. */
     fun chosen(context: Context, option: Option): Int {
         val prefs = ThemePreferences.prefs(context)
+        if (option === BRIEF_CALENDAR && !com.custom.glassdiscover.mine.Agenda.allowed(context)) return 1
         // Version 4 kept this one as a yes or no
         val usual = if (option === GOOGLE_TOP && !prefs.getBoolean("google_top", true)) 1
         else if (option === SHAPE) shapeOf(prefs.getInt(OLD_BOX, 0)) else option.usual
@@ -288,6 +305,8 @@ object FeedOptions {
         .put("animate", animate(context))
         .put("hold", isOn(context, W_HOLD))
         .put("radio", isOn(context, RADIO))
+        .put("briefing", isOn(context, BRIEF))
+        .put("mix", MIX_EVERY[get(context, MIX)])
         .put("more", get(context, MORE) != 1)
         .put("ahead", arrayOf("auto", "", "less", "most")[get(context, MORE)])
         .put("metered", isMetered(context))

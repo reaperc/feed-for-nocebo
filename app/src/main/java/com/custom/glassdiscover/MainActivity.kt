@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.custom.glassdiscover.compat.PullToRefreshLayout
+import com.custom.glassdiscover.bridge.Launcher
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.mine.Alerts
 import com.custom.glassdiscover.mine.Widgets
@@ -43,6 +44,7 @@ import com.custom.glassdiscover.theme.ThemeMode
 import com.custom.glassdiscover.theme.ThemePreferences
 import com.custom.glassdiscover.web.DiscoverWebViewController
 import com.custom.glassdiscover.web.Updater
+import com.custom.glassdiscover.web.SignIn
 import com.custom.glassdiscover.web.Updates
 import com.custom.glassdiscover.web.FeedOpener
 
@@ -233,7 +235,8 @@ class MainActivity : Activity() {
                     updateSetupStatus()
                 }
             },
-            onGone = { recreate() }
+            onGone = { recreate() },
+            onSignIn = { closeWebPanel(); askToSignIn() }
         )
 
         btnAllowOverlay.setOnClickListener {
@@ -245,7 +248,7 @@ class MainActivity : Activity() {
         }
 
         btnSignIn.setOnClickListener {
-            openWebPanel(WebPage.SIGN_IN)
+            askToSignIn()
         }
 
         requireViewById<View>(R.id.btn_web_done).setOnClickListener {
@@ -286,6 +289,14 @@ class MainActivity : Activity() {
             webViewController.webView.canGoBack() -> webViewController.webView.goBack()
             else -> closeWebPanel()
         }
+    }
+
+    /** Where a computer can look into this app, the person reads that before Google's page opens. */
+    private fun askToSignIn() {
+        if (!Launcher.OPEN_TO_DEBUGGING) return openWebPanel(WebPage.SIGN_IN)
+        AlertDialog.Builder(this, dialogTheme()).setTitle(R.string.sign_in_warning_title).setMessage(R.string.sign_in_warning)
+            .setPositiveButton(R.string.sign_in_anyway) { _, _ -> SignIn.accept(this); openWebPanel(WebPage.SIGN_IN) }
+            .setNegativeButton(R.string.sign_in_not, null).show()
     }
 
     private fun openWebPanel(page: WebPage) {
@@ -369,8 +380,10 @@ class MainActivity : Activity() {
             "look" -> settings.open(Page.LOOK)
             "modes" -> settings.open(Page.MODES)
             "widgets" -> settings.open(Page.WIDGETS)
+            "home_widget" -> settings.open(Page.WIDGETS, requireViewById(R.id.row_home_add))
             "videos" -> settings.open(Page.MEDIA)
             "about" -> settings.open(Page.ABOUT)
+            "signin" -> { settings.open(Page.SETUP); askToSignIn() }
             // Where the person left it may be deep in a page, and "All settings" means the list
             "all" -> while (settings.back()) Unit
         }
@@ -776,10 +789,11 @@ class MainActivity : Activity() {
             Special.HIDDEN_WORDS -> editHidden()
             Special.TAB_ORDER -> arrangeTabs()
             Special.WIDGET_ORDER -> arrangeWidgets()
+            Special.HOME_ADD -> addHomeWidget()
             Special.PREVIEW -> openWebPanel(WebPage.FEED)
             Special.DIAGNOSTICS -> {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("Feed for Nocebo diagnostics", OverlayDiagnostics.buildSummary(this)))
+                    .setPrimaryClip(ClipData.newPlainText("${Launcher.APP} diagnostics", OverlayDiagnostics.buildSummary(this)))
                 Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
             }
             Special.MORNING_FROM -> pickTime(Modes.Mode.MORNING, true)
@@ -1116,9 +1130,16 @@ class MainActivity : Activity() {
         lookChanged()
     }
 
+    /** Android asks where it should go. Some launchers leave that to the person. */
+    private fun addHomeWidget() {
+        val widgets = android.appwidget.AppWidgetManager.getInstance(this)
+        if (widgets?.isRequestPinAppWidgetSupported == true && runCatching { widgets.requestPinAppWidget(android.content.ComponentName(this, com.custom.glassdiscover.home.HomeWidget::class.java), null, null) }.getOrDefault(false)) return
+        AlertDialog.Builder(this, dialogTheme()).setTitle(R.string.home_add).setMessage(getString(R.string.home_add_how, getString(R.string.app_name))).setPositiveButton(android.R.string.ok, null).show()
+    }
+
     private fun optionChanged(option: FeedOptions.Option) {
         if (option === FeedOptions.ALERTS) Alerts.schedule(this)
-        if (option === FeedOptions.W_CALENDAR && FeedOptions.isOn(this, option) && !com.custom.glassdiscover.mine.Agenda.allowed(this)) askForCalendar()
+        if ((option === FeedOptions.W_CALENDAR && FeedOptions.isOn(this, option) || option === FeedOptions.BRIEF_CALENDAR) && !com.custom.glassdiscover.mine.Agenda.allowed(this)) askForCalendar()
         if (option in Plan.MODES) {
             Modes.again(this)
             return lookChanged()

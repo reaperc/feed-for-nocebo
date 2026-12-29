@@ -37,7 +37,7 @@ class PodcastService : Service() {
         running = this
         // After the app was stopped, a press on the notice goes on with the same episode
         Podcast.remember(this)
-        session = MediaSession(this, "Feed for Nocebo").apply {
+        session = MediaSession(this, com.custom.glassdiscover.bridge.Launcher.APP).apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { if (!Playing.sounds) Playing.toggle() }
                 override fun onPause() = Playing.pause()
@@ -68,6 +68,7 @@ class PodcastService : Service() {
             ON -> Playing.on()
             NEXT -> Playing.next()
             CLOSE -> Playing.close()
+            BRIEF -> Radio.brief(this)
         }
     }
 
@@ -107,11 +108,11 @@ class PodcastService : Service() {
         val at = if (Playing.inParts) PlaybackState.PLAYBACK_POSITION_UNKNOWN else Playing.position().toLong()
         now.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP or
-                (if (Playing.inParts) 0L else PlaybackState.ACTION_SEEK_TO) or (if (Playing.isRadio) PlaybackState.ACTION_SKIP_TO_NEXT else 0L))
+                (if (Playing.inParts) 0L else PlaybackState.ACTION_SEEK_TO) or (if (Playing.isRadio && !Playing.isBriefing) PlaybackState.ACTION_SKIP_TO_NEXT else 0L))
             .setState(if (playing) PlaybackState.STATE_PLAYING else if (Playing.state == Podcast.State.LOADING) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PAUSED, at, if (playing) Playing.speed() / 100f else 0f)
             .addCustomAction(BACK, getString(if (Playing.isRadio) R.string.radio_back else R.string.podcast_back), R.drawable.ic_back)
             .addCustomAction(ON, getString(if (Playing.isRadio) R.string.radio_on_a_bit else R.string.podcast_on), R.drawable.ic_on)
-            .apply { if (Playing.isRadio) addCustomAction(CLOSE, getString(R.string.radio_stop), R.drawable.ic_close) }
+            .apply { if (Playing.isRadio) addCustomAction(CLOSE, getString(if (Playing.isBriefing) R.string.brief_stop else R.string.radio_stop), R.drawable.ic_close) }
             .build())
     }
 
@@ -123,14 +124,14 @@ class PodcastService : Service() {
         val radio = Playing.isRadio
         fun action(icon: Int, name: Int, does: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), getString(name), press(this, does)).build()
         return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_podcast)
-            .setContentTitle(what?.title ?: getString(R.string.app_name)).setContentText(what?.show.orEmpty()).apply { if (radio) setSubText(getString(R.string.radio)) }
+            .setContentTitle(what?.title ?: getString(R.string.app_name)).setContentText(what?.show.orEmpty()).apply { if (radio && !Playing.isBriefing) setSubText(getString(R.string.radio)) }
             .setLargeIcon(what?.let { picture(it.picture) })
             .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).setOngoing(playing)
             .setDeleteIntent(press(this, CLOSE))
             .addAction(action(R.drawable.ic_back, if (radio) R.string.radio_back else R.string.podcast_back, BACK))
             .addAction(if (playing) action(R.drawable.ic_pause, R.string.listen_pause, TOGGLE) else action(R.drawable.ic_play, R.string.listen_play, TOGGLE))
-            .addAction(if (radio) action(R.drawable.ic_next, R.string.radio_next, NEXT) else action(R.drawable.ic_on, R.string.podcast_on, ON))
-            .apply { if (radio) addAction(action(R.drawable.ic_close, R.string.radio_stop, CLOSE)) }
+            .addAction(if (Playing.isBriefing) action(R.drawable.ic_on, R.string.radio_on_a_bit, ON) else if (radio) action(R.drawable.ic_next, R.string.radio_next, NEXT) else action(R.drawable.ic_on, R.string.podcast_on, ON))
+            .apply { if (radio) addAction(action(R.drawable.ic_close, if (Playing.isBriefing) R.string.brief_stop else R.string.radio_stop, CLOSE)) }
             .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
@@ -176,6 +177,7 @@ class PodcastService : Service() {
         const val ON = "on"
         const val NEXT = "next"
         const val CLOSE = "close"
+        const val BRIEF = "brief"
         const val EPISODE = "episode"
         private var running: PodcastService? = null
 

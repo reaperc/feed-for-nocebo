@@ -8,12 +8,13 @@ object Playing {
     class What(val title: String, val show: String, val picture: String, val link: String, val isArticle: Boolean)
 
     val isRadio get() = Radio.isOn
+    val isBriefing get() = Radio.item?.isBriefing == true
     /** An article is counted in parts, and an episode in milliseconds. */
     val inParts get() = Radio.item?.let { it.episode == null } ?: false
     val state: Podcast.State get() = if (isRadio) Radio.state else Podcast.state
     val sounds get() = state == Podcast.State.PLAYING || state == Podcast.State.LOADING
 
-    val what: What? get() = Radio.item?.let { What(it.title, it.source, it.picture, it.link, it.episode == null) }
+    val what: What? get() = Radio.item?.let { What(it.title, it.source, it.picture, it.link, it.episode == null && !it.isBriefing) }
         ?: Podcast.episode?.let { What(it.title, it.show, it.picture, if (it.link == it.url) "" else it.link, false) }
 
     fun position() = if (inParts) Radio.part else Podcast.position()
@@ -23,11 +24,11 @@ object Playing {
     fun words(context: Context): String {
         val radio = Radio.item
         if (radio != null && Radio.note.isNotEmpty()) return Radio.note
-        if (state == Podcast.State.LOADING) return context.getString(R.string.podcast_loading)
+        if (state == Podcast.State.LOADING) return context.getString(if (isBriefing) R.string.brief_loading else R.string.podcast_loading)
         if (radio == null && state == Podcast.State.TROUBLE) return context.getString(R.string.podcast_trouble)
         val show = what?.show.orEmpty()
         val place = if (length() == 0) "" else if (inParts) context.getString(R.string.listen_at, position() + 1, length()) else "${Podcast.clock(position())} / ${Podcast.clock(length())}"
-        val turn = if (radio == null) "" else context.getString(R.string.radio_at, Radio.at + 1, Radio.queue.size)
+        val turn = if (radio == null || radio.isBriefing) "" else context.getString(R.string.radio_at, Radio.at + 1, Radio.queue.size)
         return listOf(place, turn, show).filter { it.isNotEmpty() }.joinToString(" \u00B7 ")
     }
 

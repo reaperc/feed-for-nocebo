@@ -32,7 +32,7 @@ class PictureView(context: Context, private val insets: IntArray, private val ad
     private val density = resources.displayMetrics.density
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val back = View(context).apply { setBackgroundColor(Color.BLACK) }
-    private val picture = WebView(context)
+    private val picture = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }
     private val close = ImageView(context)
     private val caption = TextView(context)
     private var usual = 0f

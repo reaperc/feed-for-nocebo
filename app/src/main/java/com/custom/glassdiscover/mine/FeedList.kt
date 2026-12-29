@@ -11,7 +11,7 @@ import java.io.StringWriter
  * so only addresses of feeds on the internet, their names, and the names of folders are taken from it.
  */
 object FeedList {
-    const val FILE_NAME = "feed-for-nocebo-feeds.opml"
+    const val FILE_NAME = "${com.custom.glassdiscover.bridge.Launcher.FILES}-feeds.opml"
     private const val MOST_BYTES = 3_000_000
     private const val MOST_FEEDS = 2_000
 

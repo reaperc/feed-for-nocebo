@@ -72,7 +72,9 @@ class DiscoverWebViewController(
     private val readerHost: android.view.ViewGroup? = null,
     private val readerInsets: () -> IntArray = { IntArray(4) },
     /** How much of the feed's top a playing video takes. */
-    private val onVideoRoom: ((Int) -> Unit)? = null
+    private val onVideoRoom: ((Int) -> Unit)? = null,
+    /** Google's sign-in page wants to open, and the person hasn't read yet what that means in this version. */
+    private val onSignIn: (() -> Unit)? = null
 ) {
 
     private val glassScript: String by lazy {
@@ -336,7 +338,7 @@ class DiscoverWebViewController(
         return ReaderPanel.Story(title.orEmpty().trim().take(300), uri.toString(), source.orEmpty().trim().take(80), image?.takeIf { it.startsWith("https://") && it.length < 3_000 }.orEmpty())
     }
 
-    private fun isVideo(uri: Uri) = uri.host.orEmpty().lowercase().let { it == "youtu.be" || it == "youtube.com" || it.endsWith(".youtube.com") }
+    private fun isVideo(uri: Uri) = PageOpener.isVideo(uri)
 
     /** The address of the open article as the page of the feed has it, to find the stories beside it. */
     private var origin = ""
@@ -406,7 +408,7 @@ class DiscoverWebViewController(
 
     fun openStoryPage(link: Uri) {
         if (link.scheme != "https" && link.scheme != "http") return
-        leaveTo { isVideo(link) && openInItsOwnApp(it, link) || openInCustomTab(it, link) }
+        leaveTo { PageOpener.open(it, link) }
     }
 
     private fun leaveTo(go: (Context) -> Boolean) {
@@ -576,7 +578,7 @@ class DiscoverWebViewController(
         val wait = pace.resting(Now.ms())
         val from = clock(kept.newestAt())
         val why = when {
-            lastKind.startsWith("signed out") -> "You've been signed out of Google. To sign in again, open the Feed for Nocebo app and tap Setup and permissions."
+            lastKind.startsWith("signed out") -> "You've been signed out of Google. To sign in again, open the ${com.custom.glassdiscover.bridge.Launcher.APP} app and tap Setup and permissions."
             lastKind.startsWith("consent") -> "Google needs your consent before it shows stories."
             lastKind == "check" -> "Google wants to make sure you're not a robot."
             lastKind == "code 429" || lastKind == "code 503" -> "Google is limiting requests right now."
@@ -684,6 +686,15 @@ class DiscoverWebViewController(
             }
         }
 
+        /** For One mixed feed. */
+        @JavascriptInterface
+        fun mixStories() {
+            webView.post {
+                if (inGoogleSettings || !shouldInjectGlassTheme(webView.url)) return@post
+                mine().storiesToMix { webView.evaluateJavascript("window.__feedMore && window.__feedMore.mix($it)", null) }
+            }
+        }
+
         @JavascriptInterface
         fun loadMore(request: String?) {
             webView.post { loadMoreStories(request) }
@@ -758,6 +769,18 @@ class DiscoverWebViewController(
                 inline?.hide()
                 panel?.quiet()
                 com.custom.glassdiscover.listen.Radio.start(context)
+            }
+        }
+
+        /** The button for the briefing, on My feed. */
+        @JavascriptInterface
+        fun briefing() {
+            webView.post {
+                if (!drawnHere()) return@post
+                video?.pause()
+                inline?.hide()
+                panel?.quiet()
+                com.custom.glassdiscover.listen.Radio.brief(context)
             }
         }
 
@@ -871,7 +894,7 @@ class DiscoverWebViewController(
         Offline.listen(onSaved)
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
-        }
+        } else SignIn.closePages()
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
@@ -1005,10 +1028,14 @@ class DiscoverWebViewController(
                 val scheme = uri.scheme?.lowercase() ?: return false
 
                 if (scheme != "http" && scheme != "https") {
-                    leaveTo { tryLaunchExternalIntent(it, uri) }
+                    leaveTo { PageOpener.plainly(it, uri) }
                     return true
                 }
 
+                if (request.isForMainFrame && SignIn.askFirst(context, uri, tapped = request.hasGesture() && !request.isRedirect)) {
+                    askBeforeSignIn()
+                    return true
+                }
                 if (shouldKeepInWebView(uri)) {
                     return false
                 }
@@ -1019,12 +1046,18 @@ class DiscoverWebViewController(
                 if (isStoryPage(view.url) && readWithoutConnection(targetUri)) return true
                 // External news articles and third-party sites open in Chrome Custom Tabs
                 val ownApp = MyFeed.isPage(view.url)
-                leaveTo { ownApp && openInItsOwnApp(it, targetUri) || openInCustomTab(it, targetUri) }
+                leaveTo { ownApp && PageOpener.inItsOwnApp(it, targetUri) || PageOpener.inBrowser(it, targetUri) }
                 return true
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                if (url != null && SignIn.askFirst(context, Uri.parse(url), tapped = false)) {
+                    // Google brought the page by itself. The feed takes its place, and the warning comes first
+                    view.stopLoading()
+                    view.post { loadFeed(); askBeforeSignIn() }
+                    return
+                }
                 horizontalZones = emptyList()
                 inline?.hide()
                 keptGiven = false
@@ -1180,6 +1213,10 @@ class DiscoverWebViewController(
         }
         webView.setBackgroundColor(Color.WHITE)
         webView.loadUrl(FeedOpener.googleUrl(GOOGLE_PREFERENCES_URL), FeedOpener.languageHeaders())
+    }
+
+    private fun askBeforeSignIn() {
+        onSignIn?.invoke() ?: leaveTo { from -> runCatching { from.startActivity(Intent(from, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", "signin").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     }
 
     fun loadSignIn() {
@@ -1341,56 +1378,7 @@ class DiscoverWebViewController(
         return host == "news.google.com" || host.endsWith(".news.google.com")
     }
 
-    private fun isGoogleDomain(host: String): Boolean {
-        return host == "www.google.com" ||
-            host == "google.com" ||
-            host == "m.google.com" ||
-            host.matches(Regex("^(www\\.)?google\\.((co|com)\\.)?[a-z]{2}$"))
-    }
-
-    /** YouTube videos, for example, open in the YouTube app. False when no app but a browser takes the link. */
-    private fun openInItsOwnApp(from: Context, uri: Uri): Boolean = runCatching {
-        from.startActivity(
-            Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT)
-        )
-    }.isSuccess
-
-    private fun openInCustomTab(from: Context, uri: Uri): Boolean {
-        return try {
-            val isDark = ThemePreferences.isDarkResolved(context)
-            val barColor = Looks.current(context).page
-            // Plain-intent form of a Chrome Custom Tab, so no AndroidX library is needed
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
-                putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", barColor)
-                putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
-                putExtra("androidx.browser.customtabs.extra.NAVIGATION_BAR_COLOR", barColor)
-                putExtra("androidx.browser.customtabs.extra.COLOR_SCHEME", if (isDark) 2 else 1)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                // Search results go to the browser, not to an app that claims Google's links
-                if (isGoogleDomain(uri.host?.lowercase().orEmpty())) {
-                    FeedOpener.browserPackage(context)?.let { setPackage(it) }
-                }
-            }
-            from.startActivity(intent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            tryLaunchExternalIntent(from, uri)
-        }
-    }
-
-    private fun tryLaunchExternalIntent(from: Context, uri: Uri): Boolean {
-        return try {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            from.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun isGoogleDomain(host: String) = PageOpener.isGoogleDomain(host)
 
     companion object {
         private const val JUDGE_MS = 500L

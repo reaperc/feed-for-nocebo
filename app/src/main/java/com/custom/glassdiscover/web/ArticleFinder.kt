@@ -29,7 +29,7 @@ class ArticleFinder(private val context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
     private fun next() {
         val (link, patience, done) = waiting.removeFirstOrNull() ?: return
-        val finder = WebView(context)
+        val finder = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }
         web = finder
         var finished = false
         fun finish(found: Uri) {

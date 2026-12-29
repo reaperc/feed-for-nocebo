@@ -135,6 +135,20 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         }
     }
 
+    /** For One mixed feed: the newest from each site in turn, and the same news only once. Not what has no place among Discover's stories. */
+    fun storiesToMix(then: (String) -> Unit) {
+        if (sites.list().isEmpty()) return then("[]")
+        work {
+            val all = sites.stories(mixed = true)
+            val some = (0 until all.length()).map { all.getJSONObject(it) }.filter { !it.has("a") && !it.optBoolean("w") && System.currentTimeMillis() - it.optLong("d") < MIX_MS }
+            SameStory.mark(some)
+            val told = HashSet<Int>()
+            val out = org.json.JSONArray(some.filter { !it.has("k") || told.add(it.optInt("k")) }.take(80)).toString()
+            main.post { then(out) }
+            sites.list().forEach { site -> runCatching { sites.refresh(site, force = false) } }
+        }
+    }
+
     /** For the search box on My feed and Read later. The answer comes on the main thread. */
     fun search(asked: String, then: (String) -> Unit) = work {
         val found = Search.find(context, sites, asked).toString()
@@ -261,6 +275,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     }
 
     companion object {
+        private const val MIX_MS = 5 * 86_400_000L
         private const val VIEW = com.custom.glassdiscover.theme.Modes.VIEW
 
         /** Never looked up on the internet: the web view gets this page from the app itself. */

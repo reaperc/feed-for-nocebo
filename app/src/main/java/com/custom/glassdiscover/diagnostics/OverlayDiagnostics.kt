@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.WebView
 import com.custom.glassdiscover.BuildConfig
+import com.custom.glassdiscover.bridge.Launcher
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.ThemePreferences
 import java.text.SimpleDateFormat
@@ -44,7 +45,7 @@ object OverlayDiagnostics {
     private const val KEY_LAST_ERROR = "last_error"
 
     private const val SCROLL_WRITE_THROTTLE_MS = 10_000L
-    const val LAUNCHER_PACKAGE = "boo.noce.launcher"
+    const val LAUNCHER_PACKAGE = Launcher.PACKAGE
 
     @Volatile
     private var lastScrollWriteMs = 0L
@@ -146,6 +147,7 @@ object OverlayDiagnostics {
     fun recordPodcast(context: Context, how: String) = prefs(context).edit().putString("podcast", how.take(60)).apply()
     fun recordRadio(context: Context, how: String) = prefs(context).edit().putString("radio", how.take(120)).apply()
     fun recordOffline(context: Context, how: String) = prefs(context).edit().putString("offline", how.take(120)).apply()
+    fun recordHomeWidget(context: Context, how: String) = prefs(context).edit().putString("home_widget", how.take(120)).apply()
     fun recordAlerts(context: Context, how: String) = prefs(context).edit().putString("alerts_last", how.take(120)).apply()
 
     /** Why adding a site worked or not: codes and sizes, never its name. */
@@ -246,11 +248,11 @@ object OverlayDiagnostics {
         val cardsText = if (snap.lastDiscoverCards >= 0) snap.lastDiscoverCards.toString() else "unknown"
 
         return buildString {
-            appendLine("Feed for Nocebo (unofficial) diagnostics")
+            appendLine("${Launcher.APP} (unofficial) diagnostics")
             appendLine("App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-            appendLine("Nocebo Launcher: $launcherVer")
+            appendLine("${Launcher.NAME}: $launcherVer")
             appendLine("Feed source: $feedSource")
             appendLine("Last Discover cards: $cardsText")
             appendLine("Story buttons: ${prefs(context).getString("story_tools", null) ?: "none yet"}")
@@ -263,6 +265,7 @@ object OverlayDiagnostics {
             appendLine("Last podcast: ${prefs(context).getString("podcast", null) ?: "none"}, now ${com.custom.glassdiscover.listen.Podcast.state}")
             appendLine("Alerts: on=${com.custom.glassdiscover.mine.Alerts.on(context).size} allowed=${com.custom.glassdiscover.mine.Alerts.allowed(context)} last=${prefs(context).getString("alerts_last", null) ?: "none"}")
             appendLine("My radio: ${prefs(context).getString("radio", null) ?: "not used yet"}, now ${com.custom.glassdiscover.listen.Radio.state}")
+            appendLine("Home screen widget: ${com.custom.glassdiscover.home.HomeWidget.ids(context).size.let { if (it == 0) "none" else "$it, last ${prefs(context).getString("home_widget", null) ?: "not yet"}" }}")
             appendLine("Offline: ${prefs(context).getString("offline", null) ?: "nothing yet"}")
             appendLine("Newest on GitHub: ${com.custom.glassdiscover.web.Updates.forDiagnostics(context)}")
             appendLine("Last site added: ${prefs(context).getString("last_add", null) ?: "none"}")

@@ -126,7 +126,7 @@ class InlineVideo(
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun build(first: YouTube.Video) {
-        val player = WebView(context).apply {
+        val player = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }.apply {
             setBackgroundColor(Color.BLACK)
             overScrollMode = View.OVER_SCROLL_NEVER
             settings.javaScriptEnabled = true

@@ -38,6 +38,8 @@ To save a story for later, swipe it to the right. If you keep swiping, it gets h
 
 When several of your sites cover the same news, *My feed* shows it on one card. The other sites are listed under the headline, and you can open any of them from there.
 
+Discover doesn't have to be all Google's picks, either. After every five stories, it has one from *My feed*. You can make that more or fewer, or turn it off, on the **Stories** page in the settings.
+
 The app also hides stories that Google marks as ads, unless you turn that off.
 
 <br>
@@ -47,6 +49,8 @@ The app also hides stories that Google marks as ads, unless you turn that off.
 If you'd rather read without the clutter, you can have stories open in the reading view. It shows just the article, and it can read it out loud.
 
 It looks like the rest of your feed. If your stories are on glass, your articles are too. You see how long a story takes to read, and a thin line at the top fills up as you go. The bar at the bottom slides away while you scroll down.
+
+When the app reads a story to you, the part it's reading lights up, and the page scrolls along. If you scroll by hand, it waits a few seconds before it moves again.
 
 Tap a picture to see it full screen, and pinch to zoom in. If you stop halfway through a story, it opens in the same place next time. You can also swipe sideways to get to the next story, once you turn that on.
 
@@ -74,6 +78,14 @@ On mobile data, it only plays what's already saved on your phone. You can change
 
 <br>
 
+## Briefing
+
+Want the short version of your morning? Tap **Briefing** at the top of *My feed*. The app reads you the weather, what's on your calendar, and the top headlines from your own sites, in the same voice that reads your articles. In the evening, it looks ahead to tomorrow.
+
+It only reads your calendar if you allow that. You choose what's in the briefing on the **Videos and podcasts** page in the settings.
+
+<br>
+
 ## Widgets
 
 *My feed* has widgets above the stories. The weather is there once you add your town, and you can count down to a birthday or a trip, see NASA's picture of the day, and look back at what you read each month.
@@ -91,6 +103,14 @@ There are seven more, and you turn on the ones you want:
 To move a widget, hold it until it lifts, then drag it up or down. You can also change the order on the **Widgets** page in the settings. That's where you can hide a widget too, or turn off dragging on *My feed*.
 
 Your events, your notes, and the monthly look back aren't sent anywhere.
+
+<br>
+
+## On your home screen
+
+You can put your newest *My feed* stories right on your home screen. In the settings, open **Widgets** and tap **Add to home screen**. Tap a story to open it, or tap the little sunrise to hear your briefing.
+
+The widget wears your feed style, or you can make it see-through so your wallpaper shows. It looks for new stories about once an hour, and you can change that.
 
 <br>
 
@@ -196,7 +216,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

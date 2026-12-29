@@ -28,7 +28,9 @@ object ArticlePage {
         /** A tap on a picture opens it. Its link has no other meaning, and leads nowhere outside the app. */
         val opens: Boolean = false,
         /** How far down the person was, from 0 to 1. Pictures up to there come at once, so that the page has its real height. */
-        val place: Double = 0.0
+        val place: Double = 0.0,
+        /** The part that is being read aloud lights up. Each block gets its number then, and the page the colors for it. */
+        val follows: Boolean = false
     )
 
     private const val RULES = "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
@@ -126,7 +128,15 @@ object ArticlePage {
             "figcaption{color:${hex(c.soft)};font-size:.78em;line-height:1.45;padding:8px 20px 0}blockquote{margin:0 0 1em;padding-inline-start:16px;border-inline-start:3px solid ${hex(c.accent)}}" +
             "ul{margin:0 0 1em;padding-inline-start:1.2em}li{margin:0 0 .4em}pre{white-space:pre-wrap;background:${hex(c.card)};padding:12px 14px;border-radius:${round}px;font:.85em/1.5 monospace}code{font-family:monospace}" +
             ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}.wait{color:${hex(c.soft)};font-size:.8em}.wait i{display:block;height:.95em;margin:0 0 .8em;border-radius:7px;background:${hex(Tones.mix(c.page, c.ink, 0.11))}}.wait i:nth-child(3n){width:62%}" +
-            "${shaped(style)}$tone${style.edge}${moving(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
+            "${shaped(style)}$tone${style.edge}${moving(style)}${reading(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
+    }
+
+    /** The part that is read aloud, and the word in it. An older web view only lights up the whole paragraph. */
+    private fun reading(style: Style): String {
+        if (!style.follows) return ""
+        val c = style.look
+        val under = Tones.hex(Tones.mix(c.page, c.accent, if (c.dark) 0.34 else 0.24))
+        return "::highlight(reading){background-color:$under;color:${Tones.hex(c.ink)}}::highlight(word){background-color:${Tones.hex(c.accent)};color:${Tones.hex(c.onAccent)}}.reading{background:$under;color:${Tones.hex(c.ink)};border-radius:6px;box-shadow:0 0 0 5px $under}"
     }
 
     /** Whole minutes at an easy pace, and at least one: 220 words, or 500 signs where words have no spaces between them. */
@@ -161,7 +171,8 @@ object ArticlePage {
         val day = from.optLong("when").takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)) }
         val by = listOfNotNull(from.optString("site").ifEmpty { host }.ifEmpty { null }, from.optString("by").ifEmpty { null }, day, style.time?.invoke(minutes(from))).joinToString(" · ")
         val blocks = from.optJSONArray("blocks") ?: JSONArray()
-        val title = "<h1>${safe(from.optString("title"))}</h1>"
+        fun no(i: Int) = if (style.follows) " data-b=\"$i\"" else ""
+        val title = "<h1${no(-1)}>${safe(from.optString("title"))}</h1>"
         val under = "<p class=\"by\">${safe(by)}</p>"
         var pictures = 0
         val early = Math.ceil(style.place * blocks.length()).toInt() + if (style.place > 0) 2 else 0
@@ -208,11 +219,11 @@ object ArticlePage {
                     if (b.optString("c").isNotEmpty()) out.append("<figcaption>").append(safe(b.optString("c"))).append("</figcaption>")
                     out.append("</figure>")
                 }
-                "h" -> out.append("<h2>").append(runs(words)).append("</h2>")
-                "q" -> out.append("<blockquote>").append(runs(words)).append("</blockquote>")
+                "h" -> out.append("<h2${no(i)}>").append(runs(words)).append("</h2>")
+                "q" -> out.append("<blockquote${no(i)}>").append(runs(words)).append("</blockquote>")
                 "pre" -> out.append("<pre>").append(runs(words)).append("</pre>")
-                "li" -> out.append("<li>").append(runs(words)).append("</li>")
-                else -> out.append("<p>").append(runs(words)).append("</p>")
+                "li" -> out.append("<li${no(i)}>").append(runs(words)).append("</li>")
+                else -> out.append("<p${no(i)}>").append(runs(words)).append("</p>")
             }
         }
         if (list) out.append("</ul>")

@@ -27,14 +27,24 @@ import java.util.Locale
 class Speaker(private val context: Context, private val onChange: () -> Unit) {
     enum class State { OFF, STARTING, PLAYING, PAUSED, TROUBLE }
 
+    /** A few sentences, and where they stand: which block of the article, -1 for its headline, and the first letter in it. */
+    class Part(val text: String, val block: Int, val from: Int)
+
     var state = State.OFF
         private set
 
     /** The part being read, from 0, and how many there are. */
     var at = 0
         private set
-    var pieces: List<String> = emptyList()
+    var parts: List<Part> = emptyList()
         private set
+    val pieces: List<String> get() = parts.map { it.text }
+    val part: Part? get() = parts.getOrNull(at)
+
+    /** Which letters of the part sound now. Not every voice says so. */
+    var word: IntRange? = null
+        private set
+    var onWord: (() -> Unit)? = null
 
     /** What to tell the person when it can't read. */
     var trouble = ""
@@ -68,9 +78,9 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
     @JvmOverloads
     fun play(article: JSONObject, from: Int = 0) {
         stop()
-        pieces = piecesOf(article)
-        if (pieces.isEmpty()) return
-        at = from.coerceIn(0, pieces.lastIndex)
+        parts = partsOf(article)
+        if (parts.isEmpty()) return
+        at = from.coerceIn(0, parts.lastIndex)
         language = languageOf(article.optString("lang"), pieces.joinToString(" ").take(3000))
         state = State.STARTING
         val now = turn
@@ -99,8 +109,12 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         if (!chooseVoice(tts)) return fail("voice", context.getString(R.string.listen_no_voice, language.getDisplayLanguage(context.resources.configuration.locales[0])))
         tts.setAudioAttributes(sound)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String) = told(id) { at = it; onChange() }
-            override fun onDone(id: String) = told(id) { if (it == pieces.lastIndex) { stop(); onEnd?.invoke() } }
+            override fun onStart(id: String) = told(id) { at = it; word = null; onChange() }
+            override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) = told(id) {
+                val said = parts[it].text.length
+                if (it == at && start in 0 until end && end <= said) { word = start until end; onWord?.invoke() }
+            }
+            override fun onDone(id: String) = told(id) { if (it == parts.lastIndex) { stop(); onEnd?.invoke() } }
 
             @Deprecated("Older engines call this one")
             override fun onError(id: String) = told(id) { fail("broke", context.getString(R.string.listen_broke)) }
@@ -112,7 +126,7 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
     private fun told(id: String, then: (Int) -> Unit) {
         main.post {
             val (of, piece) = id.split(":").map { it.toIntOrNull() ?: -1 }.let { it.getOrElse(0) { -1 } to it.getOrElse(1) { -1 } }
-            if (of == turn && state == State.PLAYING && piece in pieces.indices) then(piece)
+            if (of == turn && state == State.PLAYING && piece in parts.indices) then(piece)
         }
     }
 
@@ -131,15 +145,16 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
     private fun speak() {
         val tts = voice ?: return
         turn++
+        word = null
         tts.stop()
         if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return fail("busy", context.getString(R.string.listen_busy))
         listenForUnplugging(true)
         tts.setSpeechRate(speed() / 100f)
         state = State.PLAYING
         // All at once, so that the engine goes on by itself while the screen is off
-        for (i in at..pieces.lastIndex) {
+        for (i in at..parts.lastIndex) {
             val how = if (i == at) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            if (tts.speak(pieces[i], how, Bundle(), "$turn:$i") != TextToSpeech.SUCCESS) return fail("broke", context.getString(R.string.listen_broke))
+            if (tts.speak(parts[i].text, how, Bundle(), "$turn:$i") != TextToSpeech.SUCCESS) return fail("broke", context.getString(R.string.listen_broke))
         }
         onChange()
     }
@@ -181,7 +196,7 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
     /** To another part of it. */
     fun goTo(piece: Int) {
         if (state != State.PLAYING && state != State.PAUSED) return
-        at = piece.coerceIn(0, pieces.lastIndex)
+        at = piece.coerceIn(0, parts.lastIndex)
         if (state == State.PLAYING) speak() else onChange()
     }
 
@@ -209,6 +224,7 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         if (ready) voice?.stop()
         quiet()
         at = 0
+        word = null
         val was = state
         state = State.OFF
         if (was != State.OFF) onChange()
@@ -245,21 +261,30 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
         private const val TOO_LONG = 1500
 
         /** The headline and the text, in parts of a few sentences. Code and pictures are left out. */
-        fun piecesOf(article: JSONObject): List<String> {
-            val out = ArrayList<String>()
-            article.optString("title").trim().takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        fun piecesOf(article: JSONObject): List<String> = partsOf(article).map { it.text }
+
+        fun partsOf(article: JSONObject): List<Part> {
+            val out = ArrayList<Part>()
+            article.optString("title").trim().takeIf { it.isNotEmpty() }?.let { out.add(Part(it, -1, 0)) }
             val blocks = article.optJSONArray("blocks") ?: return out
             for (i in 0 until blocks.length()) {
                 val block = blocks.optJSONObject(i) ?: continue
                 if (block.optString("k") !in setOf("p", "h", "li", "q")) continue
                 val runs = block.optJSONArray("r") ?: continue
                 val text = (0 until runs.length()).joinToString("") { runs.optJSONArray(it)?.optString(0).orEmpty() }.replace(Regex("\\s+"), " ").trim()
-                if (text.any { it.isLetterOrDigit() }) split(text, out)
+                if (text.any { it.isLetterOrDigit() }) split(text, i, out)
             }
             return out
         }
 
-        private fun split(text: String, out: MutableList<String>) {
+        private fun split(text: String, block: Int, out: MutableList<Part>) {
+            fun add(from: Int, to: Int) {
+                var a = from
+                var b = to
+                while (a < b && text[a].isWhitespace()) a++
+                while (b > a && text[b - 1].isWhitespace()) b--
+                if (b > a) out.add(Part(text.substring(a, b), block, a))
+            }
             val ends = BreakIterator.getSentenceInstance()
             ends.setText(text)
             var from = 0
@@ -267,10 +292,10 @@ class Speaker(private val context: Context, private val onChange: () -> Unit) {
             while (true) {
                 val end = ends.next()
                 if (end == BreakIterator.DONE) break
-                if (end - from > LONG && last > from) { out.add(text.substring(from, last).trim()); from = last }
+                if (end - from > LONG && last > from) { add(from, last); from = last }
                 last = end
             }
-            text.substring(from).trim().chunked(TOO_LONG).filter { it.isNotBlank() }.let(out::addAll)
+            while (from < text.length) { add(from, minOf(from + TOO_LONG, text.length)); from += TOO_LONG }
         }
 
         /** What the page says it is in, unless its letters say otherwise. */

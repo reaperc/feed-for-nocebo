@@ -12,7 +12,7 @@ object Net {
 
     private const val MAX_BYTES = 4_000_000
     private const val TIMEOUT_MS = 12_000
-    const val USER_AGENT = "FeedForNocebo/1.0 (feed reader)" // with "Android" in it, YouTube and others send their phone pages
+    const val USER_AGENT = "${com.custom.glassdiscover.bridge.Launcher.AGENT}/1.0 (feed reader)" // with "Android" in it, YouTube and others send their phone pages
 
     /** Replaced in tests. */
     @JvmField

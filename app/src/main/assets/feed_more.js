@@ -155,7 +155,7 @@
     else if (turn) label('More coming soon');
     else if (nothing || (wait && !failed)) label('No new stories right now');
     else label(tap ? 'Couldn’t load more. Tap to try again' : 'Load more stories');
-    console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : turn ? 'its turn comes' : wait ? 'resting' : gained ? 'ok' : 'nothing new'} reserve=${Math.max(0, left()).toFixed(1)} rate=${(total / Math.max(1, spent / 1000)).toFixed(1)} speed=${speed.toFixed(1)} kept=${kept} filled=${filled} caught=${caught}`);
+    console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : turn ? 'its turn comes' : wait ? 'resting' : gained ? 'ok' : 'nothing new'} reserve=${Math.max(0, left()).toFixed(1)} rate=${(total / Math.max(1, spent / 1000)).toFixed(1)} speed=${speed.toFixed(1)} kept=${kept} filled=${filled} mixed=${mixed} caught=${caught}`);
     later(gained > 0 ? 60 : Math.max(60, restUntil - Date.now(), turnAt - Date.now()));
     places();
     if (restUntil) fillUp();
@@ -248,6 +248,7 @@
     if (!nodes.length) return 0;
     fresh = fresh.concat(nodes);
     putLast(parts);
+    mixIn();
     rise(nodes);
     return nodes.length;
   };
@@ -313,6 +314,7 @@
       if (byHand0) say(justNow ? 'Just checked. Try again in a minute' : batch && batch.why === 'no answer' ? 'Couldn’t reach Google. Your stories are still here' : 'No new stories right now', !justNow);
     }
     total += n;
+    if (batch && batch.stories) { pool = null; poolAsked = 0; } // My feed may have more by now, too
     if (window.GlassBridge.refreshed) window.GlassBridge.refreshed(n);
     label('Load more stories');
     places();
@@ -416,37 +418,75 @@
     window.GlassBridge.fillStories();
   };
   const ageOf = (at) => { const m = Math.max(1, Math.floor((Date.now() - at) / 60000)); return m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
+  // One YouTube video differs from another only after the question mark
+  const keyOf = u => /youtube\.com\/watch/.test(u) ? u : S.storyKey(u);
+  const isNew = s => /^https?:/.test(s.u) && !used.has(keyOf(s.u));
+  const mineBox = (s) => {
+    used.add(keyOf(s.u));
+    const el = (tag, cls, words) => { const e = document.createElement(tag); if (cls) e.className = cls; if (words) e.textContent = words; return e; };
+    const box = el('div', 'feed-fill'), a = el('a'), by = el('div', 'feed-fill-by');
+    a.href = s.u;
+    if (s.i && opts().pictures !== false) {
+      const pic = el('div', 'feed-fill-pic'), img = el('img');
+      img.alt = ''; img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => { if (box.getBoundingClientRect().top > window.innerHeight) pic.remove(); else img.remove(); });
+      img.src = s.i;
+      pic.appendChild(img);
+      a.appendChild(pic);
+    }
+    a.appendChild(el('h3', '', s.t));
+    by.append(el('span', '', s.s), el('span', '', s.dated === false ? '' : ageOf(s.d)), el('span', 'feed-tool feed-from', 'From My feed'));
+    box.append(a, by);
+    box.setAttribute('data-feed-added', '');
+    box.__feedAdded = true;
+    box.__feedMine = true;
+    return box;
+  };
   const fill = (found) => {
     filling = false;
     if (!Array.isArray(found) || !stories().length) return;
     stories().map(s => S.linkIn(s)).filter(Boolean).forEach(l => used.add(S.storyKey(l.url.href)));
     const parts = document.createDocumentFragment();
-    // One YouTube video differs from another only after the question mark
-    const keyOf = u => /youtube\.com\/watch/.test(u) ? u : S.storyKey(u);
-    found.filter(s => /^https?:/.test(s.u) && !used.has(keyOf(s.u))).slice(0, 8).forEach(s => {
-      used.add(keyOf(s.u));
-      const el = (tag, cls, words) => { const e = document.createElement(tag); if (cls) e.className = cls; if (words) e.textContent = words; return e; };
-      const box = el('div', 'feed-fill'), a = el('a'), by = el('div', 'feed-fill-by');
-      a.href = s.u;
-      if (s.i && opts().pictures !== false) {
-        const pic = el('div', 'feed-fill-pic'), img = el('img');
-        img.alt = ''; img.referrerPolicy = 'no-referrer';
-        img.addEventListener('error', () => { if (box.getBoundingClientRect().top > window.innerHeight) pic.remove(); else img.remove(); });
-        img.src = s.i;
-        pic.appendChild(img);
-        a.appendChild(pic);
-      }
-      const h = el('h3', '', s.t);
-      a.appendChild(h);
-      by.append(el('span', '', s.s), el('span', '', s.dated === false ? '' : ageOf(s.d)), el('span', 'feed-tool feed-from', 'From My feed'));
-      box.append(a, by);
-      box.setAttribute('data-feed-added', '');
-      box.__feedAdded = true;
-      parts.appendChild(box);
-      filled++;
-    });
+    found.filter(isNew).slice(0, 8).forEach(s => { parts.appendChild(mineBox(s)); filled++; });
     if (parts.childNodes.length) putLast(parts);
   };
+
+  // ---- one mixed feed: stories from My feed between Discover's --------------------------------
+
+  // They only ever go in below what is on the screen, so nothing moves under the reader's eyes
+  let pool = null, poolAsked = 0, mixedAt = '', mixed = 0;
+  const mixIn = () => {
+    const every = +opts().mix || 0;
+    if (!every || !stories().length || !window.GlassBridge || !window.GlassBridge.mixStories) return;
+    if (!pool) {
+      if (Date.now() - poolAsked > 20000) { poolAsked = Date.now(); window.GlassBridge.mixStories(); }
+      return;
+    }
+    const all = stories(), key = all.length + ' ' + pool.length;
+    if (!pool.length || key === mixedAt) return;
+    all.map(s => S.linkIn(s)).filter(Boolean).forEach(l => used.add(keyOf(l.url.href)));
+    const low = window.innerHeight * 1.1;
+    let since = 0;
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].__feedMine) { since = 0; continue; }
+      // One that came in earlier is counted from both sides
+      if (++since < every || all.slice(i + 1, i + every).some(x => x.__feedMine)) continue;
+      const r = all[i].getBoundingClientRect();
+      // Not between two that stand beside each other, and not after the last one, where the next batch goes on
+      const next = all[i + 1], n = next && next.getBoundingClientRect();
+      if (!next || r.bottom < low || r.height < 40 || n.top < r.bottom - 8) continue;
+      let s;
+      while ((s = pool.shift()) && !(isNew(s) && unread(s)));
+      if (!s) break;
+      const box = mineBox(s);
+      all[i].after(box);
+      mixed++;
+      since = 0;
+    }
+    mixedAt = stories().length + ' ' + pool.length;
+  };
+  const unread = s => !(window.__feedSeen && window.__feedSeen.has(S.styleKey(keyOf(s.u)))) && !(window.__feedHides && window.__feedHides(s));
+  const mix = (found) => { pool = Array.isArray(found) ? found : []; mixedAt = ''; mixIn(); };
 
   // Tell the app which stories were on the screen. It keeps the others for the next time the
   // feed opens, so that those are there at once.
@@ -461,10 +501,13 @@
   const later = (ms) => { clearTimeout(later.timer); later.timer = setTimeout(check, ms); };
   let ready = 0;
   const check = () => {
+    // Also for someone who doesn't want more of Discover to load by itself
+    if (!byItself() && document.visibilityState !== 'hidden' && window.__glassReadySent) mixIn();
     if (!byItself() || document.visibilityState === 'hidden' || !window.__glassReadySent) return;
     if (!ready) { ready = Date.now(); later(400); return; } // the first stories come first
     if (Date.now() - ready < 400) return;
     places();
+    mixIn();
     if (busy) return;
     // On mobile data, only for someone who is reading on
     if (!moved && (opts().metered || opts().ahead === 'less')) return;
@@ -498,6 +541,6 @@
     }, 120);
   }, { passive: true, capture: true });
 
-  window.__feedMore = { restyle, start, receive, label, check, fill, left, refresh, keptPage };
+  window.__feedMore = { restyle, start, receive, label, check, fill, mix, left, refresh, keptPage };
   label();
 })();

@@ -88,7 +88,7 @@ class Reader(private val context: Context) {
         if (ready) return then()
         waiting.add(then)
         if (parser != null) return
-        parser = WebView(context).apply {
+        parser = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }.apply {
             settings.javaScriptEnabled = true
             settings.blockNetworkLoads = true
             settings.allowFileAccess = false

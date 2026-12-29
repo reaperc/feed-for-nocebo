@@ -44,6 +44,7 @@ import com.google.android.libraries.launcherclient.ILauncherOverlay
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
 import com.custom.glassdiscover.BuildConfig
 import com.custom.glassdiscover.bridge.CallerGuard
+import com.custom.glassdiscover.bridge.Launcher
 import com.custom.glassdiscover.compat.PullToRefreshLayout
 import com.custom.glassdiscover.listen.PodcastBar
 import com.custom.glassdiscover.R
@@ -65,7 +66,7 @@ import com.custom.glassdiscover.web.FeedOpener
 import kotlin.math.roundToInt
 
 /**
- * Minus-one (-1) page for Nocebo Launcher, without Shizuku, ADB, or root.
+ * Minus-one (-1) page for a launcher, without Shizuku, ADB, or root.
  *
  * Nocebo is based on Lawnchair and reaches its companion in two steps:
  * 1. it binds this service (action com.android.launcher3.WINDOW_OVERLAY in package
@@ -73,8 +74,10 @@ import kotlin.math.roundToInt
  * 2. it calls IBridge.bindService(), and gets the ILauncherOverlay through the callback.
  * Google's own feed used to be passed on in step 2. This service hands over its own
  * web-based overlay instead.
+ *
+ * Nova Launcher needs no first step: it binds this service under the name it knows, and gets the ILauncherOverlay.
  */
-class DiscoverOverlayService : Service() {
+open class DiscoverOverlayService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var windowManager: WindowManager
@@ -232,7 +235,14 @@ class DiscoverOverlayService : Service() {
         object : ILauncherOverlay.Stub() {
             override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                 CallerGuard.enforce(this@DiscoverOverlayService)
-                return super.onTransact(code, data, reply, flags)
+                if (Launcher.HAS_BRIDGE) return super.onTransact(code, data, reply, flags)
+                return try {
+                    super.onTransact(code, data, reply, flags)
+                } catch (e: SecurityException) {
+                    // It asked for something else under this name. Without a note nobody could tell why nothing happens
+                    OverlayDiagnostics.recordError(this@DiscoverOverlayService, "The launcher asked in another way (call $code)")
+                    throw e
+                }
             }
 
             override fun startScroll() = handleStartScroll()
@@ -537,7 +547,9 @@ class DiscoverOverlayService : Service() {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "onBind: action=${intent?.action} data=${intent?.data} cmp=${intent?.component}")
         }
-        return bridgeBinder
+        if (Launcher.HAS_BRIDGE) return bridgeBinder
+        OverlayDiagnostics.recordBind(this, intent?.component?.shortClassName ?: intent?.action, intent?.getIntExtra("googleServiceApiVersion", -1) ?: -1)
+        return overlayBinder
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

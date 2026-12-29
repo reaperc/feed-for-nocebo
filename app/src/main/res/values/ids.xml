@@ -83,4 +83,6 @@
     <item name="reader_peek" type="id" />
     <item name="reader_picture" type="id" />
     <item name="picture_close" type="id" />
+    <item name="row_home_add" type="id" />
+    <item name="story_host" type="id" />
 </resources>

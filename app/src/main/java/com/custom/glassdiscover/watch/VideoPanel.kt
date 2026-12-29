@@ -115,7 +115,7 @@ class VideoPanel(
     @SuppressLint("SetJavaScriptEnabled")
     private fun build() {
         val look = Looks.current(context)
-        val player = WebView(context).apply {
+        val player = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }.apply {
             id = R.id.video_web
             setBackgroundColor(android.graphics.Color.BLACK)
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -336,7 +336,7 @@ class VideoPanel(
         private const val SAYS = "[Video] "
 
         /** YouTube asks every app that shows its player to name itself this way: https and the app's own id. */
-        const val BASE = "https://boo.noce.companion/"
+        const val BASE = com.custom.glassdiscover.bridge.Launcher.ORIGIN
 
         /** What the page below says to the app, and not what YouTube's own page writes there. */
         fun said(message: ConsoleMessage?): String? {

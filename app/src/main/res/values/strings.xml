@@ -623,8 +623,8 @@
     <string name="near_300">Within 300 km (190 miles)</string>
     <string name="near_1000">Within 1,000 km (620 miles)</string>
     <string name="near_all">Worldwide, magnitude 5 and up</string>
-    <string name="calendar_not_allowed">Without permission, the widget can\'t show your events. You can allow it later on My feed.</string>
-    <string name="calendar_in_settings">Android won\'t ask again. To show your events, open this app\'s settings, tap Permissions, then Calendar, and choose Allow.</string>
+    <string name="calendar_not_allowed">Without permission, the app can\'t read your calendar. You can allow it later.</string>
+    <string name="calendar_in_settings">Android won\'t ask again. To use your calendar here, open this app\'s settings, tap Permissions, then Calendar, and choose Allow.</string>
     <string name="action_open_app_settings">Open settings</string>
     <string name="licenses_data">Where the widgets on My feed get their facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
     <!-- Version 33 -->
@@ -708,6 +708,11 @@
     <string name="style_back_says">The one from before you used a code</string>
     <string name="style_back_done">Your last style is back</string>
     <string name="find_code">code share theme colors paste copy import export friend</string>
+    <!-- Only shown where Android opens the app to debugging, like in the Nova version -->
+    <string name="sign_in_warning_title">Before you sign in to Google</string>
+    <string name="sign_in_warning">Android leaves this version of the app open to debugging, because the launcher won\'t connect to it otherwise.\n\nWith USB or wireless debugging on, a computer that your phone trusts could copy this app\'s data. So could an app that you give access through Shizuku. The data includes your Google sign-in, which could let someone into your account.\n\nYou don\'t have to sign in. Only Discover and personal stories need it, and everything else works without it. If you do sign in, keep USB and wireless debugging off, and don\'t give apps access through Shizuku.</string>
+    <string name="sign_in_anyway">Sign in anyway</string>
+    <string name="sign_in_not">Not now</string>
 
     <!-- Version 4.0: the reading view -->
     <string name="page_reading">Reading view</string>
@@ -718,7 +723,7 @@
     <string name="option_read_place">Keep your place</string>
     <string name="option_read_pictures">Tap a picture to see it full screen</string>
     <string name="option_read_swipe">Swipe sideways to the next story</string>
-    <string name="reading_note">In a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nYour place is only kept on your phone, without the address of the story.</string>
+    <string name="reading_note">In a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nWhile an article is read aloud, the page follows the voice. Scroll by hand and it waits a few seconds before it moves again.\n\nYour place is only kept on your phone, without the address of the story.</string>
     <string name="sum_reading_plain">Plain articles</string>
     <plurals name="sum_reading"><item quantity="one">%d extra on</item><item quantity="other">%d extras on</item></plurals>
     <string name="find_read">reading view article reader progress time minutes place position bookmark picture photo zoom pinch full screen next story swipe buttons bar hide glass style effects</string>
@@ -727,4 +732,65 @@
     <string name="reader_first">This is the first story</string>
     <string name="picture_says">Picture</string>
     <string name="picture_close">Close the picture</string>
+
+    <!-- 4.1: follow along, the briefing, the mixed feed, the home screen widget -->
+    <string name="option_mix">Mix My feed into Discover</string>
+    <string name="mix_5">After every 5 stories</string>
+    <string name="mix_8">After every 8 stories</string>
+    <string name="mix_3">After every 3 stories</string>
+    <string name="find_mix">mixed one feed my feed discover between blend together</string>
+    <string name="option_read_follow">Follow along</string>
+    <string name="follow_both">Light up the text and scroll with it</string>
+    <string name="follow_light">Only light up the text</string>
+    <string name="follow_words">Also mark each word</string>
+    <string name="part_aloud">While it\'s read aloud</string>
+    <string name="find_follow">listen aloud highlight read karaoke voice scroll word sentence</string>
+    <string name="part_brief">Briefing</string>
+    <string name="option_brief">Briefing button</string>
+    <string name="option_brief_weather">Weather</string>
+    <string name="option_brief_calendar">Calendar</string>
+    <string name="option_brief_news">Headlines</string>
+    <string name="brief_news_5">Top 5</string>
+    <string name="brief_news_3">Top 3</string>
+    <string name="brief_news_10">Top 10</string>
+    <string name="find_brief">morning briefing summary listen aloud voice weather calendar headlines news</string>
+    <string name="brief_note">Tap Briefing on My feed to hear the weather, your calendar, and the top headlines from My feed. It uses the same voice as your articles, and it\'s put together on your phone. The weather is for the town you picked on My feed.</string>
+    <string name="brief_morning">Morning briefing</string>
+    <string name="brief_afternoon">Afternoon briefing</string>
+    <string name="brief_evening">Evening briefing</string>
+    <string name="brief_stop">Stop the briefing</string>
+    <string name="brief_loading">Getting your briefing ready\u2026</string>
+    <string name="brief_empty">There\'s nothing for a briefing yet. Add a few sites to My feed, or pick your town for the weather.</string>
+    <string name="part_home">On your home screen</string>
+    <string name="home_add">Add to home screen</string>
+    <string name="home_add_says">A widget with your newest My feed stories</string>
+    <string name="home_add_there">It\'s on your home screen. Tap to add another.</string>
+    <string name="option_home_back">Widget background</string>
+    <string name="home_back_style">My feed style</string>
+    <string name="home_back_half">Half see-through</string>
+    <string name="home_back_none">Fully see-through</string>
+    <string name="option_home_pictures">Widget pictures</string>
+    <string name="option_home_every">Look for new stories</string>
+    <string name="home_every_60">Every hour</string>
+    <string name="home_every_30">Every 30 minutes</string>
+    <string name="home_every_180">Every 3 hours</string>
+    <string name="home_every_feed">Only when the feed does</string>
+    <string name="find_home">home screen widget launcher background transparent see-through pictures refresh update</string>
+    <string name="widget_name">My feed</string>
+    <string name="widget_says">Your newest My feed stories</string>
+    <string name="widget_updating">Updating\u2026</string>
+    <string name="widget_no_sites">Add sites to My feed, and their newest stories show up here.</string>
+    <string name="widget_no_stories">No stories yet. Tap the arrow to look for some.</string>
+    <string name="widget_episode">Episode</string>
+    <string name="widget_video">Video</string>
+    <string name="widget_yesterday">Yesterday</string>
+    <string name="widget_brief_says">Play the briefing</string>
+    <string name="widget_refresh_says">Look for new stories</string>
+    <string name="widget_sample_1">A new trail opens along the coast this weekend</string>
+    <string name="widget_sample_by_1">Coast News \u00B7 9:12</string>
+    <string name="widget_sample_2">Five easy breakfasts for busy mornings</string>
+    <string name="widget_sample_by_2">Kitchen Table \u00B7 8:40</string>
+    <string name="widget_sample_3">The small telescope that found a big planet</string>
+    <string name="widget_sample_by_3">Night Sky \u00B7 7:55</string>
+    <string name="home_add_how">Your launcher adds widgets itself. Hold an empty spot on your home screen, choose Widgets, and look for %1$s.</string>
 </resources>

@@ -24,6 +24,7 @@ enum class Page(val title: Int, val icon: Int, val box: Int, val rows: Int) {
 class Item(val option: FeedOptions.Option?, val find: Int = 0, val special: Special? = null)
 
 enum class Special(val title: Int, val id: Int) {
+    HOME_ADD(R.string.home_add, R.id.row_home_add),
     HIDDEN_WORDS(R.string.option_hidden_words, R.id.row_hidden_words),
     TAB_ORDER(R.string.option_tab_order, R.id.row_tab_order),
     WIDGET_ORDER(R.string.option_widget_order, R.id.row_widget_order),
@@ -64,7 +65,7 @@ object Plan {
             Section(R.string.part_more, listOf(on(FeedOptions.BAR_THROUGH, R.string.find_bar), on(FeedOptions.GLASS, R.string.find_shape), on(FeedOptions.CORNERS), on(FeedOptions.TEXT_STRENGTH, R.string.find_font), on(FeedOptions.TAB_MARK), on(FeedOptions.PICTURE_TONE)), more = true)
         ),
         Page.STORIES to listOf(
-            Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
+            Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), on(FeedOptions.MIX, R.string.find_mix), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
             Section(R.string.part_left_out, listOf(to(Special.HIDDEN_WORDS, R.string.find_hidden), on(FeedOptions.ADS, R.string.find_hidden))),
             Section(R.string.part_buttons, listOf(on(FeedOptions.SAVE, R.string.find_save), on(FeedOptions.SHARE), on(FeedOptions.HIDE_BUTTON, R.string.find_hidden))),
             Section(
@@ -73,7 +74,8 @@ object Plan {
             )
         ),
         Page.READING to listOf(
-            Section(R.string.part_article, listOf(on(FeedOptions.READ_STYLE, R.string.find_read), on(FeedOptions.READ_HIDE, R.string.find_read), on(FeedOptions.READ_LINE, R.string.find_read), on(FeedOptions.READ_PLACE, R.string.find_read), on(FeedOptions.READ_PICTURES, R.string.find_read), on(FeedOptions.READ_SWIPE, R.string.find_read)))
+            Section(R.string.part_article, listOf(on(FeedOptions.READ_STYLE, R.string.find_read), on(FeedOptions.READ_HIDE, R.string.find_read), on(FeedOptions.READ_LINE, R.string.find_read), on(FeedOptions.READ_PLACE, R.string.find_read), on(FeedOptions.READ_PICTURES, R.string.find_read), on(FeedOptions.READ_SWIPE, R.string.find_read))),
+            Section(R.string.part_aloud, listOf(on(FeedOptions.READ_FOLLOW, R.string.find_follow)))
         ),
         Page.MINE to listOf(
             Section(R.string.part_mine_stories, listOf(on(FeedOptions.ORDER, R.string.find_order), on(FeedOptions.ONE_CARD, R.string.find_one_card)))
@@ -86,11 +88,13 @@ object Plan {
                 on(FeedOptions.W_WORD, R.string.find_word), on(FeedOptions.W_SUN, R.string.find_sun), on(FeedOptions.W_QUAKES, R.string.find_quakes)
             )),
             Section(R.string.widget_calendar, listOf(on(FeedOptions.CAL_DAYS, R.string.find_calendar)), needs = FeedOptions.W_CALENDAR),
-            Section(R.string.widget_quakes, listOf(on(FeedOptions.QUAKES_NEAR, R.string.find_quakes)), needs = FeedOptions.W_QUAKES)
+            Section(R.string.widget_quakes, listOf(on(FeedOptions.QUAKES_NEAR, R.string.find_quakes)), needs = FeedOptions.W_QUAKES),
+            Section(R.string.part_home, listOf(to(Special.HOME_ADD, R.string.find_home), on(FeedOptions.HOME_BACK, R.string.find_home), on(FeedOptions.HOME_PICTURES, R.string.find_home), on(FeedOptions.HOME_EVERY, R.string.find_home)))
         ),
         Page.MEDIA to listOf(
             Section(R.string.part_videos, listOf(on(FeedOptions.VIDEOS, R.string.find_videos), on(FeedOptions.AUTOPLAY, R.string.find_videos))),
             Section(R.string.radio, listOf(on(FeedOptions.RADIO, R.string.find_radio), on(FeedOptions.RADIO_PLAYS, R.string.find_radio), on(FeedOptions.RADIO_DATA, R.string.find_radio), on(FeedOptions.RADIO_SLEEP, R.string.find_radio))),
+            Section(R.string.part_brief, listOf(on(FeedOptions.BRIEF, R.string.find_brief), on(FeedOptions.BRIEF_WEATHER, R.string.find_brief), on(FeedOptions.BRIEF_CALENDAR, R.string.find_brief), on(FeedOptions.BRIEF_NEWS, R.string.find_brief))),
             Section(R.string.part_alerts, listOf(on(FeedOptions.ALERTS, R.string.find_alerts)))
         ),
         Page.OFFLINE to listOf(

@@ -23,7 +23,8 @@ import java.util.concurrent.Executors
  * comes back may be anything, so each value is checked by itself, and what doesn't fit is left out.
  */
 object Backup {
-    const val FILE_NAME = "feed-for-nocebo-backup.json"
+    const val FILE_NAME = "${com.custom.glassdiscover.bridge.Launcher.FILES}-backup.json"
+    /** The same for every launcher, so that a file from one version also fits the other. */
     private const val FORMAT = "feed-for-nocebo-backup"
     private const val MOST_BYTES = 3_000_000
     private const val URI = "backup_uri"

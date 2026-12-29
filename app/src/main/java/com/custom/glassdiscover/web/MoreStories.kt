@@ -83,7 +83,7 @@ class MoreStories(private val context: Context, private val front: WebView) {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun open(): WebView {
-        val web = WebView(context)
+        val web = WebView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }
         hidden = web
         web.isFocusable = false
         web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

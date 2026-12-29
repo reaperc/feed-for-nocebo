@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.widget.Toast
 import com.custom.glassdiscover.R
+import com.custom.glassdiscover.bridge.Launcher
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.mine.MySites
 import com.custom.glassdiscover.mine.Net
@@ -27,7 +28,7 @@ import org.json.JSONObject
  */
 object Radio {
     /** An article to read aloud, unless it has an [episode]. */
-    class Item(val title: String, val source: String, val link: String, val picture: String, val episode: Podcast.Episode?)
+    class Item(val title: String, val source: String, val link: String, val picture: String, val episode: Podcast.Episode?, /** See [Briefing]. */ val isBriefing: Boolean = false)
     /** [left] of them wait for Wi-Fi, by the person's own choice. */
     class Found(val items: List<Item>, val left: Int)
 
@@ -74,6 +75,8 @@ object Radio {
     val part get() = speaker?.at ?: 0
     val parts get() = if (speaker?.state == Speaker.State.PLAYING || speaker?.state == Speaker.State.PAUSED) speaker?.pieces?.size ?: 0 else 0
     fun speed() = speaker?.speed() ?: 100
+    /** The voice that reads this very article right now, for the page that shows it. */
+    fun voice(link: String): Speaker? = speaker?.takeIf { v -> item?.let { it.episode == null && it.link == link } == true && (v.state == Speaker.State.PLAYING || v.state == Speaker.State.PAUSED) }
     fun nextSpeed() { speaker?.nextSpeed() }
 
     // ---- what there is to play ---------------------------------------------------------------
@@ -117,6 +120,7 @@ object Radio {
 
     /** Without Wi-Fi only what the person allows, and without any connection only what is on the phone. */
     private fun may(context: Context, item: Item): Boolean {
+        if (item.isBriefing) return true
         if (!FeedOptions.isConnected(context)) return isHere(context, item)
         if (!FeedOptions.isMetered(context)) return true
         val data = FeedOptions.get(context, FeedOptions.RADIO_DATA)
@@ -124,6 +128,23 @@ object Radio {
     }
 
     // ---- the buttons -------------------------------------------------------------------------
+
+    /** The briefing's one button. It takes the place of whatever plays. */
+    fun brief(context: Context) {
+        if (item?.isBriefing == true) { if (state == Podcast.State.PAUSED) toggle(); return }
+        stop()
+        val to = context.applicationContext ?: context
+        app = to
+        queue = listOf(Item(Briefing.title(to), "", "", "", null, isBriefing = true))
+        at = -1
+        isOn = true
+        played = 0
+        passed = 0
+        inARow = 0
+        note = ""
+        Sleep.cancel()
+        go(0)
+    }
 
     /** The one button. While the radio is on, it only makes it go on. */
     fun start(context: Context) {
@@ -177,7 +198,7 @@ object Radio {
         if (!isOn) return
         inARow = 0
         note = ""
-        forgetPlace()
+        if (item?.isBriefing != true) forgetPlace()
         go(at + 1)
     }
 
@@ -239,8 +260,9 @@ object Radio {
         if (now == null) {
             val nothing = played == 0 && passed > 0
             val waits = next > to
+            val brief = queue.any { it.isBriefing }
             stop()
-            return say(context.getString(if (waits) R.string.radio_rest_waits else if (nothing) R.string.radio_none_played else R.string.radio_over))
+            return if (brief) Unit else say(context.getString(if (waits) R.string.radio_rest_waits else if (nothing) R.string.radio_none_played else R.string.radio_over))
         }
         at = next
         if (!hold) if (now.episode != null) Podcast.play(context, now.episode, forRadio = true) else read(context, now)
@@ -253,6 +275,7 @@ object Radio {
     }
 
     private fun read(context: Context, now: Item) {
+        if (now.isBriefing) return write(context)
         textOf(context, now.link)?.let { return speak(it) }
         val mine = turn
         val link = Uri.parse(now.link)
@@ -264,6 +287,18 @@ object Radio {
             ReadLater(context).found(now.link, found.toString())
             fetch(context, found.toString(), mine)
         }
+    }
+
+    private fun write(context: Context) {
+        val mine = turn
+        Thread {
+            val text = runCatching { Briefing.make(context) }.onFailure { OverlayDiagnostics.recordTrouble(context, it) }.getOrNull()
+            main.post {
+                if (mine != turn) return@post
+                if (text == null) { stop(); return@post say(context.getString(R.string.brief_empty)) }
+                if (held) waiting = text else speak(text)
+            }
+        }.start()
     }
 
     private fun fetch(context: Context, link: String, mine: Int) {
@@ -281,7 +316,7 @@ object Radio {
         if (article.optString("title").isBlank()) article.put("title", now.title)
         if (Speaker.piecesOf(article).size < 2) return broke("short")
         val voice = speaker ?: Speaker(context) { heardFromSpeaker() }.also { it.onEnd = { over() }; speaker = it }
-        voice.play(article, place(context)?.takeIf { it.optString("u") == now.link }?.optInt("p") ?: 0)
+        voice.play(article, place(context)?.takeIf { it.optString("u") == now.link }?.optInt("p")?.takeIf { !now.isBriefing } ?: 0)
     }
 
     private fun heardFromSpeaker() {
@@ -306,7 +341,7 @@ object Radio {
         val context = app ?: return
         val now = item ?: return
         played++
-        if (now.episode == null) {
+        if (now.episode == null && !now.isBriefing) {
             forgetPlace()
             ReadLater(context).opened(now.link)
             Offline.told()
@@ -324,6 +359,11 @@ object Radio {
         val now = item ?: return
         if (why == "busy") { held = true; return changed() }
         lastWhy = why
+        if (now.isBriefing) {
+            val words = speaker?.trouble.orEmpty()
+            stop()
+            return say(words.ifEmpty { context.getString(R.string.listen_broke) })
+        }
         passed++
         val mine = ++turn
         if (now.episode == null) forgetPlace()
@@ -354,7 +394,7 @@ object Radio {
     /** While it reads aloud or gets the next one. The lock ends by itself, and every part of an article renews it. */
     private fun stayAwake(context: Context, on: Boolean) {
         if (!on) { awake?.let { if (it.isHeld) runCatching { it.release() } }; return }
-        val lock = awake ?: context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FeedForNocebo:radio")?.apply { setReferenceCounted(false) }?.also { awake = it }
+        val lock = awake ?: context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${Launcher.AGENT}:radio")?.apply { setReferenceCounted(false) }?.also { awake = it }
         runCatching { lock?.acquire(AWAKE_MS) }
     }
 
@@ -368,7 +408,7 @@ object Radio {
     private fun keepPlace() {
         val context = app ?: return
         val now = item ?: return
-        if (now.episode == null && parts > 0 && part > 0) ThemePreferences.prefs(context).edit().putString(PLACE, JSONObject().put("u", now.link).put("p", part).toString()).apply()
+        if (now.episode == null && !now.isBriefing && parts > 0 && part > 0) ThemePreferences.prefs(context).edit().putString(PLACE, JSONObject().put("u", now.link).put("p", part).toString()).apply()
     }
 
     private fun forgetPlace() { app?.let { ThemePreferences.prefs(it).edit().remove(PLACE).apply() } }

@@ -34,7 +34,7 @@ import com.custom.glassdiscover.theme.Shape
 import com.custom.glassdiscover.theme.ThemePreferences
 import org.json.JSONObject
 
-/** An article over the feed, in the look of the feed. The feed under it stays as it is. Its page runs no scripts. */
+/** An article over the feed, in the look of the feed. The feed under it stays as it is. Nothing from a site runs on its page. */
 class ReaderPanel(
     private val context: Context,
     private val host: ViewGroup,
@@ -47,6 +47,8 @@ class ReaderPanel(
     private val beside: (step: Int, go: Boolean, then: (Story?) -> Unit) -> Unit = { _, _, then -> then(null) },
     /** Opens another story of the feed in here, however its address is found. */
     private val openBeside: (Story) -> Unit = {},
+    /** It has left the screen. */
+    private val onClosed: () -> Unit = {},
     private val later: (Story, Boolean) -> Unit
 ) {
     class Story(val title: String, val url: String, val source: String, val image: String)
@@ -72,7 +74,10 @@ class ReaderPanel(
     private var article: JSONObject? = null
     private var listenButton: TextView? = null
     private var listenRow: LinearLayout? = null
-    private val speaker = Speaker(context) { showListening() }
+    private val speaker = Speaker(context) { showListening(); light() }.also { it.onWord = ::light }
+    private val follow = Follow(context, { web }) { Math.round((low?.height ?: 0) / density()) }
+    /** My radio can be reading this very article. */
+    private val radio: () -> Unit = { light() }
 
     val isOpen get() = view != null
 
@@ -132,6 +137,7 @@ class ReaderPanel(
         web?.animate()?.cancel()
         web?.alpha = 1f
         line?.scaleX = 0f
+        follow.fresh()
         bar?.show(atOnce = true)
         picture?.leave()
     }
@@ -147,6 +153,19 @@ class ReaderPanel(
             starts = { goThere(now, 0) }
             main.postDelayed({ if (now == turn) hasPage() }, 700L)
         }
+        // Once the page is there, for an article that My radio has begun
+        val now = turn
+        if (com.custom.glassdiscover.listen.Radio.voice(url) != null) main.postDelayed({ if (now == turn) light() }, 900L)
+    }
+
+    /** The part that the voice reads now lights up, whether it was started here or by My radio. */
+    private fun light() {
+        if (!reads) return
+        val voice = speaker.takeIf { it.state == Speaker.State.PLAYING || it.state == Speaker.State.PAUSED } ?: story?.let { com.custom.glassdiscover.listen.Radio.voice(it.url) }
+        voice?.let { if (it !== speaker) it.onWord = radio }
+        val part = voice?.part ?: return follow.off()
+        // Its own place comes first while the page still goes there
+        if (going == 0.0) follow.show(part, voice.word)
     }
 
     private var starts: (() -> Unit)? = null
@@ -192,7 +211,7 @@ class ReaderPanel(
     private fun scrolled(page: ArticleView, y: Int) {
         val most = page.most()
         line?.scaleX = if (reads && most > 0) (y.toFloat() / most).coerceIn(0f, 1f) else 0f
-        if (going > 0) bar?.jumpedTo(y) else bar?.scrolledTo(y, most)
+        if (going > 0 || follow.leads) bar?.jumpedTo(y) else bar?.scrolledTo(y, most)
     }
 
     // ---- to the side, to the next story ----------------------------------------------------------
@@ -390,7 +409,8 @@ class ReaderPanel(
             animate = FeedOptions.animate(context),
             time = if (FeedOptions.isOn(context, FeedOptions.READ_LINE)) ({ context.resources.getQuantityString(R.plurals.reader_minutes, it, it) }) else null,
             opens = FeedOptions.isOn(context, FeedOptions.READ_PICTURES),
-            place = place
+            place = place,
+            follows = Follow.isOn(context)
         )
     }
 
@@ -405,6 +425,8 @@ class ReaderPanel(
 
     private fun show(html: String) {
         bar?.jumpedTo(0)
+        // Only for Follow along. The page's own rules still let nothing on it run by itself
+        web?.settings?.javaScriptEnabled = Follow.isOn(context)
         web?.loadDataWithBaseURL("https://${MyFeed.HOST}/article", html, "text/html", "utf-8", null)
     }
 
@@ -421,12 +443,12 @@ class ReaderPanel(
         val look = Looks.current(context)
         val density = context.resources.displayMetrics.density
         val article0 = article
-        val article = ArticleView(context).apply {
+        val article = ArticleView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }.apply {
             setBackgroundColor(look.page)
             isVerticalScrollBarEnabled = false
             // Android's own stretch at both ends
             overScrollMode = if (FeedOptions.animate(context)) View.OVER_SCROLL_IF_CONTENT_SCROLLS else View.OVER_SCROLL_NEVER
-            onTouch = { going = 0.0 }
+            onTouch = { going = 0.0; follow.touch() }
             setOnScrollChangeListener { _, _, y, _, _ -> if (web === this) scrolled(this, y) }
             settings.javaScriptEnabled = false
             settings.allowFileAccess = false
@@ -565,6 +587,7 @@ class ReaderPanel(
         view = panel
         host.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         Motion.comeIn(panel)
+        com.custom.glassdiscover.listen.Podcast.listen(radio)
     }
 
     private fun showSaved() {
@@ -574,6 +597,8 @@ class ReaderPanel(
     }
 
     fun close() {
+        com.custom.glassdiscover.listen.Podcast.forget(radio)
+        story?.let { com.custom.glassdiscover.listen.Radio.voice(it.url) }?.onWord = null
         silence()
         keepPlace()
         picture?.leave()
@@ -589,6 +614,7 @@ class ReaderPanel(
                 host.removeView(leaving)
                 // Not in the middle of one of its own callbacks
                 old?.let { it.stopLoading(); host.post { it.destroy() } }
+                onClosed()
             }
         }
         view = null
