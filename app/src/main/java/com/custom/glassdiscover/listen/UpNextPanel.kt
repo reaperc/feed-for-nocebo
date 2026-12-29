@@ -1,0 +1,151 @@
+package com.custom.glassdiscover.listen
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.custom.glassdiscover.R
+import com.custom.glassdiscover.settings.DragLines
+import com.custom.glassdiscover.theme.FeedOptions
+import com.custom.glassdiscover.theme.Looks
+import com.custom.glassdiscover.theme.Motion
+
+/** What My radio plays next, over the feed: hold a line to drag it, or take it out. */
+class UpNextPanel(private val context: Context, private val host: ViewGroup, private val insets: IntArray, private val onClosed: () -> Unit) {
+    private val look = Looks.current(context)
+    private val density = context.resources.displayMetrics.density
+    private fun px(dp: Int) = (dp * density).toInt()
+    private var shown: List<Radio.Item> = emptyList()
+    private var closed = false
+    private val follow: () -> Unit = { if (!closed && Radio.upNext(context).map { it.key } != shown.map { it.key }) draw() }
+
+    private fun words(size: Float, color: Int) = TextView(context).apply { textSize = size; setTextColor(color) }
+    private fun button(viewId: Int, text: Int, press: () -> Unit) = words(14f, look.accent).apply {
+        id = viewId
+        setText(text)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(px(12), 0, px(12), 0)
+        isFocusable = true
+        Motion.touch(this, look, 12f)
+        setOnClickListener { press() }
+    }
+
+    private val lines = DragLines(context).apply {
+        id = R.id.next_lines
+        smooth = { FeedOptions.animate(context) }
+        raised = GradientDrawable().apply { cornerRadius = 12 * density; setColor(look.card); setStroke(px(2), look.accent) }
+        onMoved = { from, to -> move(from, to) }
+    }
+    private val note = words(14f, look.soft).apply { id = R.id.next_note; setPadding(px(20), 0, px(20), px(8)) }
+    private val play = button(R.id.next_play, R.string.listen_play) { close(); Radio.start(context) }
+    private val clear = button(R.id.next_clear, R.string.next_clear) { Radio.arrange(context, emptyList()); draw() }
+
+    private val sheet = LinearLayout(context).apply {
+        id = R.id.next_panel
+        orientation = LinearLayout.VERTICAL
+        isClickable = true
+        val round = Looks.corners(context).let { if (it < 0) 24 else it.coerceAtMost(28) } * density
+        background = GradientDrawable().apply { cornerRadii = floatArrayOf(round, round, round, round, 0f, 0f, 0f, 0f); setColor(look.card); setStroke(px(1).coerceAtLeast(1), if (look.dark) 0x33FFFFFF else 0x1F000000) }
+        setPadding(insets[0], px(12), insets[2], insets[3])
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(20), 0, px(8), 0)
+            addView(words(20f, look.ink).apply { setText(R.string.next_title); typeface = Typeface.DEFAULT_BOLD; isAccessibilityHeading = true }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            listOf(play, clear, button(R.id.next_close, R.string.next_close) { close() }).forEach { addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(48))) }
+        })
+        addView(note)
+        addView(ScrollView(context).apply { addView(lines) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    }
+    private val shade = FrameLayout(context).apply {
+        id = R.id.next_shade
+        elevation = 20 * density // over an open article
+        setBackgroundColor(0x99000000.toInt())
+        setOnClickListener { close() }
+        addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { topMargin = insets[1] + px(72) })
+    }
+
+    init {
+        draw()
+        host.addView(shade, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        Motion.comeIn(sheet, 60f)
+        Podcast.listen(follow)
+        UpNext.listen(follow)
+    }
+
+    private fun move(from: Int, to: Int) {
+        val now = shown.toMutableList()
+        // Whatever is moved by hand counts as chosen, and stays for the next time
+        now.add(to, now.removeAt(from).let { if (it.own) it else it.chosen() })
+        Radio.arrange(context, now)
+        draw()
+    }
+
+    private fun draw() {
+        shown = Radio.upNext(context)
+        lines.removeAllViews()
+        note.setText(if (shown.isEmpty()) R.string.next_none else if (shown.size == 1) R.string.next_one else R.string.next_hint)
+        play.visibility = if (shown.isEmpty() || Radio.isOn) View.GONE else View.VISIBLE
+        clear.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        shown.forEachIndexed { i, one -> lines.addView(line(one, i)) }
+    }
+
+    private fun line(one: Radio.Item, i: Int) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(20), px(8), px(8), px(8))
+        minimumHeight = px(60)
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(words(16f, look.ink).apply { text = one.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            addView(words(13f, look.soft).apply { text = listOf(one.source, context.getString(if (one.episode != null) R.string.next_episode else R.string.next_article)).filter { it.isNotEmpty() }.joinToString(" \u00B7 "); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(ImageView(context).apply {
+            id = R.id.next_remove
+            setImageResource(R.drawable.ic_close)
+            imageTintList = android.content.res.ColorStateList.valueOf(look.soft)
+            contentDescription = context.getString(R.string.next_remove, one.title)
+            setPadding(px(14), px(14), px(14), px(14))
+            isFocusable = true
+            Motion.touch(this, look, round = true)
+            setOnClickListener { Radio.arrange(context, shown.filter { it !== one }); draw() }
+        }, px(48), px(48))
+        isFocusable = true
+        // For someone who can't drag
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                if (i > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.next_up, context.getString(R.string.next_up)))
+                if (i < shown.size - 1) info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.next_down, context.getString(R.string.next_down)))
+            }
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                val to = when (action) { R.id.next_up -> i - 1; R.id.next_down -> i + 1; else -> return super.performAccessibilityAction(host, action, args) }
+                if (to in shown.indices) move(i, to)
+                return true
+            }
+        }
+    }
+
+    /** False when it was closed already. */
+    fun close(atOnce: Boolean = false): Boolean {
+        if (closed) return false
+        closed = true
+        Podcast.forget(follow)
+        UpNext.forget(follow)
+        if (atOnce) host.removeView(shade) else {
+            if (FeedOptions.animate(context)) shade.animate().alpha(0f).setDuration(130).start()
+            Motion.leave(sheet, 60f) { host.removeView(shade) }
+        }
+        onClosed()
+        return true
+    }
+}

@@ -25,6 +25,8 @@ class Item(val option: FeedOptions.Option?, val find: Int = 0, val special: Spec
 
 enum class Special(val title: Int, val id: Int) {
     HOME_ADD(R.string.home_add, R.id.row_home_add),
+    VOICE_BETTER(R.string.voice_better, R.id.row_voice_better),
+    VOICE_CHOOSE(R.string.voice_choose, R.id.row_voice_choose),
     HIDDEN_WORDS(R.string.option_hidden_words, R.id.row_hidden_words),
     TAB_ORDER(R.string.option_tab_order, R.id.row_tab_order),
     WIDGET_ORDER(R.string.option_widget_order, R.id.row_widget_order),
@@ -74,7 +76,9 @@ object Plan {
             )
         ),
         Page.READING to listOf(
-            Section(R.string.part_article, listOf(on(FeedOptions.READ_STYLE, R.string.find_read), on(FeedOptions.READ_HIDE, R.string.find_read), on(FeedOptions.READ_LINE, R.string.find_read), on(FeedOptions.READ_PLACE, R.string.find_read), on(FeedOptions.READ_PICTURES, R.string.find_read), on(FeedOptions.READ_SWIPE, R.string.find_read))),
+            Section(R.string.part_article, listOf(on(FeedOptions.READ_STYLE, R.string.find_read), on(FeedOptions.READ_HIDE, R.string.find_read), on(FeedOptions.READ_BAR, R.string.find_read_bar), on(FeedOptions.READ_LINE, R.string.find_read), on(FeedOptions.READ_PLACE, R.string.find_read), on(FeedOptions.READ_PICTURES, R.string.find_read), on(FeedOptions.READ_SWIPE, R.string.find_read))),
+            Section(R.string.part_words, listOf(on(FeedOptions.READ_WORDS, R.string.find_words), on(FeedOptions.READ_MARKS, R.string.find_marks))),
+            Section(R.string.part_marks, listOf(on(FeedOptions.MARK_COLOR, R.string.find_marks)), needs = FeedOptions.READ_MARKS),
             Section(R.string.part_aloud, listOf(on(FeedOptions.READ_FOLLOW, R.string.find_follow)))
         ),
         Page.MINE to listOf(
@@ -93,8 +97,9 @@ object Plan {
         ),
         Page.MEDIA to listOf(
             Section(R.string.part_videos, listOf(on(FeedOptions.VIDEOS, R.string.find_videos), on(FeedOptions.AUTOPLAY, R.string.find_videos))),
-            Section(R.string.radio, listOf(on(FeedOptions.RADIO, R.string.find_radio), on(FeedOptions.RADIO_PLAYS, R.string.find_radio), on(FeedOptions.RADIO_DATA, R.string.find_radio), on(FeedOptions.RADIO_SLEEP, R.string.find_radio))),
+            Section(R.string.radio, listOf(on(FeedOptions.RADIO, R.string.find_radio), on(FeedOptions.PLAY_NEXT, R.string.find_play_next), on(FeedOptions.RADIO_PLAYS, R.string.find_radio), on(FeedOptions.RADIO_DATA, R.string.find_radio), on(FeedOptions.RADIO_SLEEP, R.string.find_radio))),
             Section(R.string.part_brief, listOf(on(FeedOptions.BRIEF, R.string.find_brief), on(FeedOptions.BRIEF_WEATHER, R.string.find_brief), on(FeedOptions.BRIEF_CALENDAR, R.string.find_brief), on(FeedOptions.BRIEF_NEWS, R.string.find_brief))),
+            Section(R.string.part_voice, listOf(to(Special.VOICE_BETTER, R.string.find_voice), to(Special.VOICE_CHOOSE, R.string.find_voice))),
             Section(R.string.part_alerts, listOf(on(FeedOptions.ALERTS, R.string.find_alerts)))
         ),
         Page.OFFLINE to listOf(

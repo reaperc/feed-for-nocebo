@@ -24,7 +24,7 @@
     .card img{flex:0 0 104px;width:104px;height:104px;object-fit:cover;border-radius:${c.corners < 0 ? 12 : Math.min(c.corners, 16)}px;margin:12px 16px 0 0;background:${c.card}}
     .card h3{flex:1;min-width:0;margin:0;padding:12px 16px 0;font-size:17px;line-height:1.35;font-weight:500}
     .card.opened h3{color:${c.soft}}
-    .meta{height:28px;line-height:28px;padding:6px 108px 0 16px;color:${c.soft};font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .meta{height:28px;line-height:28px;padding:6px ${108 + (opts().queue ? 40 : 0)}px 0 16px;color:${c.soft};font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     ${window.__feedShared.shapeCss(c)}
     .card.poster a{display:block}.card.poster .pic{overflow:hidden}.card.poster .pic img{display:block;width:100%;height:100%;margin:0;border-radius:0}
     ${c.tone ? `.card img{filter:${c.tone === 'grey' ? 'grayscale(1)' : 'brightness(.78)'}}` : ''}
@@ -53,7 +53,9 @@
   const radio = el('button', '', 'My radio');
   radio.type = 'button';
   radio.addEventListener('click', () => window.GlassBridge.radio());
-  top.append(count, clear, ...(opts().radio && window.GlassBridge && window.GlassBridge.radio ? [radio] : []), look);
+  const marks = opts().marks && window.GlassBridge && window.GlassBridge.marks ? el('button', '', 'Highlights') : null;
+  if (marks) { marks.type = 'button'; marks.addEventListener('click', () => window.GlassBridge.marks()); }
+  top.append(count, clear, ...(opts().radio && window.GlassBridge && window.GlassBridge.radio ? [radio] : []), ...(marks ? [marks] : []), look);
   document.body.append(top, finder, list, end);
 
   let found = null; // what a search found, or null
@@ -81,9 +83,10 @@
     const name = el('h3');
     name.append(el('span', '', s.t));
     a.append(name);
+    window.__search.dress(a, name.firstChild, s);
     let host = '';
     try { host = new URL(s.u).hostname.replace(/^www\./, ''); } catch (_) {}
-    const meta = el('div', 'meta', s.s || host);
+    const meta = el('div', 'meta', (s.s || host) + (s.q ? ' · Highlight' : ''));
     if (s.a) meta.append(el('span', '', s.kept ? ' · saved on phone' : ' · will be saved on Wi-Fi'));
     else if (s.kept) meta.append(el('span', '', ' · saved on phone'));
     box.append(a, meta);

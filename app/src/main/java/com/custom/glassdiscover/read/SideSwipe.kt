@@ -43,7 +43,7 @@ class SideSwipe(context: Context) : FrameLayout(context) {
                 tracker?.addMovement(ev)
                 val dx = ev.rawX - downX
                 val dy = ev.rawY - downY
-                if (refused) return false
+                if (refused || !may()) return false // a finger that picks words is no swipe
                 // Once it is a scroll it stays one
                 if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) refused = true
                 else if (abs(dx) > slop * 1.5f && abs(dx) > abs(dy) * 1.8f) {

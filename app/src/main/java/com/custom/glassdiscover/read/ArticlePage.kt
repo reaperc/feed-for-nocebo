@@ -30,7 +30,11 @@ object ArticlePage {
         /** How far down the person was, from 0 to 1. Pictures up to there come at once, so that the page has its real height. */
         val place: Double = 0.0,
         /** The part that is being read aloud lights up. Each block gets its number then, and the page the colors for it. */
-        val follows: Boolean = false
+        val follows: Boolean = false,
+        /** A finger that rests picks words, and marked lines have this color behind them. Null leaves both out. */
+        val marked: Int? = null,
+        /** The strip behind the clock slides away with the clock. */
+        val leaves: Boolean = false
     )
 
     private const val RULES = "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
@@ -128,7 +132,7 @@ object ArticlePage {
             "figcaption{color:${hex(c.soft)};font-size:.78em;line-height:1.45;padding:8px 20px 0}blockquote{margin:0 0 1em;padding-inline-start:16px;border-inline-start:3px solid ${hex(c.accent)}}" +
             "ul{margin:0 0 1em;padding-inline-start:1.2em}li{margin:0 0 .4em}pre{white-space:pre-wrap;background:${hex(c.card)};padding:12px 14px;border-radius:${round}px;font:.85em/1.5 monospace}code{font-family:monospace}" +
             ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}.wait{color:${hex(c.soft)};font-size:.8em}.wait i{display:block;height:.95em;margin:0 0 .8em;border-radius:7px;background:${hex(Tones.mix(c.page, c.ink, 0.11))}}.wait i:nth-child(3n){width:62%}" +
-            "${shaped(style)}$tone${style.edge}${moving(style)}${reading(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
+            "${shaped(style)}$tone${style.edge}${moving(style)}${reading(style)}${picking(style)}${leaving(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
     }
 
     /** The part that is read aloud, and the word in it. An older web view only lights up the whole paragraph. */
@@ -138,6 +142,16 @@ object ArticlePage {
         val under = Tones.hex(Tones.mix(c.page, c.accent, if (c.dark) 0.34 else 0.24))
         return "::highlight(reading){background-color:$under;color:${Tones.hex(c.ink)}}::highlight(word){background-color:${Tones.hex(c.accent)};color:${Tones.hex(c.onAccent)}}.reading{background:$under;color:${Tones.hex(c.ink)};border-radius:6px;box-shadow:0 0 0 5px $under}"
     }
+
+    private fun picking(style: Style): String {
+        val color = style.marked ?: return ""
+        val c = style.look
+        val mark = "background-color:${Tones.hex(color)};color:${Tones.hex(c.ink)}"
+        val pick = "background-color:${Tones.hex(c.accent)};color:${Tones.hex(c.onAccent)}"
+        return "::highlight(mark){$mark}::highlight(pick){$pick}.marked{$mark}.picked{$pick}"
+    }
+
+    private fun leaving(style: Style) = if (!style.leaves) "" else ".edge{${if (style.animate) "transition:transform .2s ease-out;" else ""}will-change:transform}.bare .edge{transform:translateY(-110%)}"
 
     /** Whole minutes at an easy pace, and at least one: 220 words, or 500 signs where words have no spaces between them. */
     fun minutes(from: JSONObject): Int {
@@ -171,7 +185,7 @@ object ArticlePage {
         val day = from.optLong("when").takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)) }
         val by = listOfNotNull(from.optString("site").ifEmpty { host }.ifEmpty { null }, from.optString("by").ifEmpty { null }, day, style.time?.invoke(minutes(from))).joinToString(" · ")
         val blocks = from.optJSONArray("blocks") ?: JSONArray()
-        fun no(i: Int) = if (style.follows) " data-b=\"$i\"" else ""
+        fun no(i: Int) = if (style.follows || style.marked != null) " data-b=\"$i\"" else ""
         val title = "<h1${no(-1)}>${safe(from.optString("title"))}</h1>"
         val under = "<p class=\"by\">${safe(by)}</p>"
         var pictures = 0
@@ -230,6 +244,33 @@ object ArticlePage {
         out.append(if (sheets) "</section></main>" else "</main>")
         return page(style, from.optString("lang"), from.optBoolean("rtl"), out.toString())
     }
+
+    /** Every marked line, one card for each article. The links have a meaning only to the app: see [ReaderPanel]. */
+    fun marks(all: List<Highlights.Mark>, title: String, none: String, words: Map<String, String>, style: Style): String {
+        val c = style.look
+        fun link(what: String, id: String) = "<a class=\"do\" href=\"https://${MyFeed.HOST}/mark/$what/${safe(id)}\">${safe(words.getValue(what))}</a>"
+        val css = "<style>.of{color:${Tones.hex(c.soft)};font-size:.8em;line-height:1.45;margin:1.9em 0 .7em}.of b{display:block;color:${Tones.hex(c.ink)};font-size:1.25em}" +
+            ".line{background:${Tones.hex(c.card)};border-radius:${if (style.corners < 0) 14 else style.corners}px;padding:14px 16px 4px;margin:0 0 10px}.line .go{display:block;color:inherit;text-decoration:none;border-inline-start:4px solid ${Tones.hex(style.marked ?: c.accent)};padding-inline-start:12px;white-space:pre-line}" +
+            ".do{display:inline-block;padding:11px 18px 11px 0;font-size:.8em;font-weight:600;text-decoration:none}.top .do{padding-block:4px 0}</style>"
+        val out = StringBuilder(css).append("<main class=\"in\"><h1>").append(safe(title)).append("</h1>")
+        if (all.isEmpty()) out.append("<p class=\"box\">").append(safe(none)).append("</p>") else out.append("<div class=\"top\">").append(link("send", "all")).append("</div>")
+        all.groupBy { Highlights.key(it.url) }.values.forEach { same ->
+            val one = same.first()
+            val host = runCatching { URL(one.url).host.removePrefix("www.") }.getOrDefault("")
+            val day = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(same.maxOf { it.at }))
+            out.append("<div class=\"of\"><b>").append(safe(one.title)).append("</b>").append(safe("${one.source.ifEmpty { host }} · $day")).append("</div>")
+            // In the order of the article
+            same.sortedWith(compareBy({ it.parts[0].block }, { it.parts[0].from })).forEach { m ->
+                out.append("<div class=\"line\" id=\"m-${safe(m.id)}\"><a class=\"go\" href=\"https://${MyFeed.HOST}/mark/open/${safe(m.id)}\">").append(safe(m.words)).append("</a>")
+                    .append(link("share", m.id)).append(link("copy", m.id)).append(link("remove", m.id)).append("</div>")
+            }
+        }
+        return page(style, "", false, out.append("</main>").toString())
+    }
+
+    /** What a link on that page asks for: "open" and which one. Null for any other link. */
+    fun markOf(host: String?, path: String?): Pair<String, String>? =
+        if (host == MyFeed.HOST) path?.removePrefix("/mark/")?.takeIf { it != path }?.split('/')?.takeIf { it.size == 2 }?.let { it[0] to it[1] } else null
 
     /** Why there is no article. */
     fun note(title: String, words: String, style: Style): String =

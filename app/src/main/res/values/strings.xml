@@ -320,7 +320,7 @@
     <string name="reader_page">Open page</string>
     <string name="reader_page_says">Open the web page of this article</string>
     <string name="backup_title">Backup</string>
-    <string name="backup_none">Save your sites, saved stories, notes, countdowns, and settings to a file, so you can get them back later or move them to another phone. Your Google sign-in isn\'t included. Anyone who opens the file can read what\'s in it.</string>
+    <string name="backup_none">Save your sites, saved stories, highlights, notes, countdowns, and settings to a file, so you can get them back later or move them to another phone. Your Google sign-in isn\'t included. Anyone who opens the file can read what\'s in it.</string>
     <string name="backup_kept">Your backup is saved as %1$s and updates by itself. Last saved %2$s.</string>
     <string name="backup_once">Your backup is saved as %1$s, last updated %2$s. It can\'t update by itself there, so save it again after you change something.</string>
     <string name="backup_lost">The app can\'t find your backup file anymore. Save a new one.</string>
@@ -331,7 +331,7 @@
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed">Couldn\'t save the backup there. Try another place.</string>
     <string name="backup_not_ours">That file isn\'t a backup from this app.</string>
-    <string name="backup_question">Restore the backup from %1$s? It has %2$s. Your look and options will change to the ones in the backup. Your sites, hidden words, and saved stories stay, and the ones in the backup are added.</string>
+    <string name="backup_question">Restore the backup from %1$s? It has %2$s. Your look and options will change to the ones in the backup. Your sites, hidden words, saved stories, and highlights stay, and the ones in the backup are added.</string>
     <string name="backup_undated">an unknown date</string>
     <string name="backup_do_restore">Restore</string>
     <string name="backup_done">Backup restored</string>
@@ -626,7 +626,7 @@
     <string name="calendar_not_allowed">Without permission, the app can\'t read your calendar. You can allow it later.</string>
     <string name="calendar_in_settings">Android won\'t ask again. To use your calendar here, open this app\'s settings, tap Permissions, then Calendar, and choose Allow.</string>
     <string name="action_open_app_settings">Open settings</string>
-    <string name="licenses_data">Where the widgets on My feed get their facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
+    <string name="licenses_data">Where the app gets its facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day, and what a word means in the reading view, from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
     <!-- Version 33 -->
     <string name="option_w_hold">Hold to move on My feed</string>
     <string name="find_w_hold">widget drag long press reorder order move hold my feed</string>
@@ -650,13 +650,13 @@
     <string name="sleep_45">45 minutes</string>
     <string name="sleep_60">1 hour</string>
     <string name="find_radio">listen aloud read play podcast episode article sleep timer data</string>
-    <string name="radio_note">My radio reads your unread saved articles aloud and plays new episodes from your podcasts, one after another. Start it from My feed or Read later. It keeps playing with the screen off, and the moon in the player is the sleep timer.</string>
+    <string name="radio_note">My radio reads your unread saved articles aloud and plays new episodes from your podcasts, one after another. Start it from My feed or Read later. To choose what comes next, tap Play next on a story, and open the list from the player to change the order. It keeps playing with the screen off, and the moon in the player is the sleep timer.</string>
     <string name="radio_at">%1$d of %2$d</string>
     <string name="radio_back">Go back a little</string>
     <string name="radio_on_a_bit">Skip ahead a little</string>
     <string name="radio_next">Next</string>
     <string name="radio_stop">Stop My radio</string>
-    <string name="radio_empty">Nothing to play yet. Save an article with the bookmark, or add a podcast to My feed.</string>
+    <string name="radio_empty">Nothing to play yet. Save an article with the bookmark, tap Play next on a story, or add a podcast to My feed.</string>
     <string name="radio_only_wifi">Nothing is saved on your phone to play. Connect to Wi-Fi, or allow mobile data under Videos and podcasts in the settings.</string>
     <string name="radio_over">That was the last one on My radio.</string>
     <string name="radio_rest_waits">The rest isn\'t saved on your phone, so My radio stopped. Start it again on Wi-Fi.</string>
@@ -723,7 +723,7 @@
     <string name="option_read_place">Keep your place</string>
     <string name="option_read_pictures">Tap a picture to see it full screen</string>
     <string name="option_read_swipe">Swipe sideways to the next story</string>
-    <string name="reading_note">In a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nWhile an article is read aloud, the page follows the voice. Scroll by hand and it waits a few seconds before it moves again.\n\nYour place is only kept on your phone, without the address of the story.</string>
+    <string name="reading_note">To look up a word, hold it. The app sends that word to en.wiktionary.org, but nothing about the story. To highlight a line, hold a word, drag to pick more if you like, and tap Highlight. Your highlights stay on your phone and in your backup. You\'ll find them all in Read later, or when you open the search on My feed.\n\nSome launchers and phones keep the status bar on the screen. In that case it stays as it is.\n\nIn a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nWhile an article is read aloud, the page follows the voice. Scroll by hand and it waits a few seconds before it moves again. If the voice sounds robotic, look for A better voice under Videos and podcasts.\n\nYour place is only kept on your phone, without the address of the story.</string>
     <string name="sum_reading_plain">Plain articles</string>
     <plurals name="sum_reading"><item quantity="one">%d extra on</item><item quantity="other">%d extras on</item></plurals>
     <string name="find_read">reading view article reader progress time minutes place position bookmark picture photo zoom pinch full screen next story swipe buttons bar hide glass style effects</string>
@@ -793,4 +793,61 @@
     <string name="widget_sample_3">The small telescope that found a big planet</string>
     <string name="widget_sample_by_3">Night Sky \u00B7 7:55</string>
     <string name="home_add_how">Your launcher adds widgets itself. Hold an empty spot on your home screen, choose Widgets, and look for %1$s.</string>
+
+    <!-- 4.2: the status bar, words, highlights, and what plays next -->
+    <string name="option_read_bar">Hide the status bar while you scroll</string>
+    <string name="find_read_bar">status bar clock icons notch full screen fullscreen immersive hide reading view</string>
+    <string name="part_words">Words and highlights</string>
+    <string name="option_read_words">Hold a word to look it up</string>
+    <string name="option_read_marks">Highlights</string>
+    <string name="part_marks">Highlights</string>
+    <string name="find_words">dictionary meaning definition look up word hold wiktionary english vocabulary</string>
+    <string name="find_marks">highlight highlighter mark lines quotes save copy color underline</string>
+    <string name="option_mark_color">Highlight color</string>
+    <string name="mark_own">Your accent color</string>
+    <string name="mark_yellow">Yellow</string>
+    <string name="mark_green">Green</string>
+    <string name="mark_blue">Blue</string>
+    <string name="mark_pink">Pink</string>
+    <string name="word_looking">Looking it up…</string>
+    <string name="word_none">No meaning found for this word.</string>
+    <string name="word_no_answer">Couldn\'t reach Wiktionary. Check your connection and try again.</string>
+    <string name="word_source">From Wiktionary. See more</string>
+    <string name="mark_hint">Tip: hold a word and drag to pick more of the text.</string>
+    <string name="mark_sentence">Highlight sentence</string>
+    <string name="mark_add">Highlight</string>
+    <string name="mark_copy">Copy</string>
+    <string name="mark_remove">Remove highlight</string>
+    <string name="mark_added">Highlighted</string>
+    <string name="mark_removed">Highlight removed</string>
+    <string name="mark_full">You have 500 highlights. Remove a few to make room.</string>
+    <string name="marks_all">All highlights</string>
+    <string name="marks_none">No highlights yet. In the reading view, hold a word, then tap Highlight.</string>
+    <string name="marks_share">Share all</string>
+    <string name="marks_remove">Remove</string>
+    <string name="marks_removed">Removed. Tap to undo</string>
+    <string name="option_play_next">Play next button on stories</string>
+    <string name="play_next_mine">On My feed and Read later</string>
+    <string name="play_next_all">On every tab</string>
+    <string name="find_play_next">queue line up add story episode my radio order listen later</string>
+    <string name="next_title">Up next</string>
+    <string name="next_none">Nothing is lined up. Tap Play next on a story or an episode to add it.</string>
+    <string name="next_one">My radio plays this next.</string>
+    <string name="next_hint">My radio plays these from top to bottom. Hold one and drag it to move it.</string>
+    <string name="next_clear">Clear</string>
+    <string name="next_close">Close</string>
+    <string name="next_episode">Episode</string>
+    <string name="next_article">Read aloud</string>
+    <string name="next_remove">Take off the list: %1$s</string>
+    <string name="next_up">Move up</string>
+    <string name="next_down">Move down</string>
+    <string name="part_voice">A better voice</string>
+    <string name="voice_better">Marmalade TTS</string>
+    <string name="voice_better_says">A free, open source app with much nicer voices that run right on your phone. Tap to see it on F-Droid.</string>
+    <string name="voice_better_there">Installed. To use it, tap Choose the voice below and pick it as your preferred engine.</string>
+    <string name="voice_choose">Choose the voice</string>
+    <string name="voice_choose_says">Opens your phone\'s text-to-speech settings. Your articles, My radio, and the briefing all use the voice you pick there.</string>
+    <string name="voice_choose_now">Now: %1$s. Your articles, My radio, and the briefing all use it. Tap to change it in your phone\'s settings.</string>
+    <string name="voice_choose_not">Couldn\'t open them from here. Look for Text-to-speech in your phone\'s settings.</string>
+    <string name="find_voice">tts text to speech engine marmalade voice robotic listen read aloud f-droid better</string>
 </resources>

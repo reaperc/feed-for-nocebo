@@ -36,6 +36,8 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Earthquakes widget | The US Geological Survey. It sends the same list to everyone, and your phone picks out the ones near you, so it never learns your town. |
 | Adding a city to World clocks | Nothing if what you typed is on your phone's own list of cities. Otherwise, Open-Meteo gets it. |
 | Reading view and Read later | The article's own site. For a story from News, Google comes first, because only Google knows where the article is. |
+| Looking up a word in the reading view | Wiktionary gets the word you held, or the word it comes from, like "run" for "running". It gets nothing about the story. |
+| A better voice, in the settings | Nothing until you tap it. Then your browser opens F-Droid. |
 | My radio | The same places as when you open a saved article or play an episode yourself |
 | Saving for offline, on Wi-Fi only | The same sites and podcasts that you added |
 | Briefing | Open-Meteo for the weather, and the sites that you added |
@@ -53,9 +55,11 @@ A style code holds your colors, feed style, font, status bar, and a few other ch
 
 The home screen widget shows your stories to anyone who can see your home screen. It doesn't show your calendar. The briefing is put together on your phone each time, and nothing of it is kept.
 
+Your highlights stay on your phone, with the title and address of their story, until you remove them. They only leave it when you share or copy them, or in a backup file. Search only looks through what's already on your phone, so what you type isn't sent anywhere.
+
 The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
 
-A backup file holds your settings, lists, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
+A backup file holds your settings, lists, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
 
 ## What Copy diagnostics holds
 

@@ -100,6 +100,8 @@ object FeedOptions {
     val RADIO_PLAYS = Option("opt_radio_plays", R.string.option_radio_plays, intArrayOf(R.string.radio_mixed, R.string.radio_articles_first, R.string.radio_episodes_first, R.string.radio_articles, R.string.radio_episodes), 0)
     val RADIO_DATA = Option("opt_radio_data", R.string.option_radio_data, intArrayOf(R.string.radio_data_here, R.string.radio_data_articles, R.string.radio_data_all), 0)
     val RADIO_SLEEP = Option("opt_radio_sleep", R.string.option_radio_sleep, intArrayOf(R.string.option_off, R.string.sleep_15, R.string.sleep_30, R.string.sleep_45, R.string.sleep_60), 0)
+    /** The button that puts a story in line for My radio. */
+    val PLAY_NEXT = Option("opt_play_next", R.string.option_play_next, intArrayOf(R.string.play_next_mine, R.string.play_next_all, R.string.option_hidden), 0)
     // The briefing: see [com.custom.glassdiscover.listen.Briefing]
     /** The button on My feed and on the home screen widget. */
     val BRIEF = Option("opt_brief", R.string.option_brief, SHOWN_HIDDEN, 0)
@@ -140,6 +142,12 @@ object FeedOptions {
     val READ_HIDE = Option("opt_read_hide", R.string.option_read_hide, ON_OFF, 0)
     /** The line at the top and the minutes under the headline. */
     val READ_LINE = Option("opt_read_line", R.string.option_read_line, ON_OFF, 0)
+    /** The phone's own status bar, on the way down: see [com.custom.glassdiscover.read.ScrollAway]. */
+    val READ_BAR = Option("opt_read_bar", R.string.option_read_bar, ON_OFF, 0)
+    /** Hold a word to see what it means: see [com.custom.glassdiscover.read.Dictionary]. */
+    val READ_WORDS = Option("opt_read_words", R.string.option_read_words, ON_OFF, 0)
+    val READ_MARKS = Option("opt_read_marks", R.string.option_read_marks, ON_OFF, 0)
+    val MARK_COLOR = Option("opt_mark_color", R.string.option_mark_color, intArrayOf(R.string.mark_own, R.string.mark_yellow, R.string.mark_green, R.string.mark_blue, R.string.mark_pink), 0)
     val READ_PLACE = Option("opt_read_place", R.string.option_read_place, ON_OFF, 0)
     val READ_PICTURES = Option("opt_read_pictures", R.string.option_read_pictures, ON_OFF, 0)
     /** What lights up while the article is read aloud: see [com.custom.glassdiscover.read.Follow]. */
@@ -181,10 +189,10 @@ object FeedOptions {
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
         TABS, FIRST_TAB, MY_TAB, LATER_TAB, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
-        READ_STYLE, READ_HIDE, READ_LINE, READ_PLACE, READ_PICTURES, READ_FOLLOW, READ_SWIPE
+        READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
     )
 
     private const val KEY_HIDDEN = "hidden_words"
@@ -305,6 +313,9 @@ object FeedOptions {
         .put("animate", animate(context))
         .put("hold", isOn(context, W_HOLD))
         .put("radio", isOn(context, RADIO))
+        .put("queue", arrayOf("mine", "all", "")[get(context, PLAY_NEXT)])
+        .put("queued", com.custom.glassdiscover.listen.UpNext(context).forPage())
+        .put("marks", com.custom.glassdiscover.read.Highlights(context).list().size)
         .put("briefing", isOn(context, BRIEF))
         .put("mix", MIX_EVERY[get(context, MIX)])
         .put("more", get(context, MORE) != 1)

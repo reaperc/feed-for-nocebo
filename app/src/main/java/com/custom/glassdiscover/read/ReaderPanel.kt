@@ -49,6 +49,8 @@ class ReaderPanel(
     private val openBeside: (Story) -> Unit = {},
     /** It has left the screen. */
     private val onClosed: () -> Unit = {},
+    /** Asks for the phone's status bar to go, or to come back. Whether it does is up to Android: see [barThere]. */
+    private val statusBar: (show: Boolean) -> Unit = {},
     private val later: (Story, Boolean) -> Unit
 ) {
     class Story(val title: String, val url: String, val source: String, val image: String)
@@ -81,15 +83,89 @@ class ReaderPanel(
 
     val isOpen get() = view != null
 
-    /** Shows it from the phone when it is kept there, or else gets it from its site. */
-    fun open(what: Story) {
+    // ---- the lines that were marked --------------------------------------------------------------
+
+    private val marks = Highlights(context)
+    private val marker = Marker(context, { web }, { view }, insets, { if (reads) story else null }, { article?.optString("lang").orEmpty() }, openPage, share) { openMarks() }
+    /** The list of all marked lines is on the page, instead of an article. */
+    private var listing = false
+    /** The article was opened from that list, so Back goes there. */
+    private var fromMarks = false
+    /** The marked line that the page should go to once it's there. */
+    private var goal: String? = null
+    private var removed: Highlights.Mark? = null
+
+    fun openMarks() {
+        silence()
+        keepPlace()
+        story = null
+        turn++
+        if (view == null) build()
+        fresh()
+        near.fill(null)
+        listing = true
+        fromMarks = false
+        onlyList(true)
+        val says = mapOf("send" to R.string.marks_share, "share" to R.string.reader_share, "copy" to R.string.mark_copy, "remove" to R.string.marks_remove)
+        show(ArticlePage.marks(marks.list(), context.getString(R.string.part_marks), context.getString(R.string.marks_none), says.mapValues { context.getString(it.value) }, style()))
+    }
+
+    /** From the list, or from a search: the article, at that line. */
+    fun openMark(id: String): Boolean {
+        val mark = marks.get(id) ?: return false
+        val list = listing
+        open(Story(mark.title, mark.url, mark.source, mark.image), at = id)
+        fromMarks = list
+        near.fill(null)
+        return true
+    }
+
+    /** A link on the list was pressed. */
+    private fun inList(what: String, id: String) {
+        if (!listing) return
+        val mark = marks.get(id)
+        fun line(m: Highlights.Mark) = "\u201C${m.words}\u201D"
+        when (what) {
+            "open" -> openMark(id)
+            "share" -> mark?.let { share(line(it), it.url) }
+            "copy" -> mark?.let { m -> runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(m.title, m.words)) } }
+            "send" -> shareAll()
+            "remove" -> {
+                removed = marks.remove(id) ?: return
+                web?.evaluateJavascript("(() => { const e = document.getElementById(${JSONObject.quote("m-$id")}), a = document.createElement('a'); if (!e) return; a.className = 'do'; a.href = ${JSONObject.quote("https://${MyFeed.HOST}/mark/back/$id")}; a.textContent = ${JSONObject.quote(context.getString(R.string.marks_removed))}; e.__was = [...e.childNodes]; e.replaceChildren(a); })()", null)
+            }
+            "back" -> {
+                removed?.takeIf { it.id == id }?.let(marks::back)
+                web?.evaluateJavascript("(() => { const e = document.getElementById(${JSONObject.quote("m-$id")}); if (e && e.__was) e.replaceChildren(...e.__was); })()", null)
+            }
+        }
+    }
+
+    private fun shareAll() {
+        val text = marks.list().groupBy { Highlights.key(it.url) }.values.joinToString("\n\n") { same ->
+            same[0].title + "\n" + same[0].url + "\n" + same.sortedWith(compareBy({ it.parts[0].block }, { it.parts[0].from })).joinToString("\n") { "\u201C${it.words}\u201D" }
+        }
+        // Android passes on about this much between apps
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.part_marks)).putExtra(Intent.EXTRA_TEXT, text.take(100_000))
+        leaveTo { from -> runCatching { from.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+    }
+
+    /** The list needs none of the buttons for one article. */
+    private fun onlyList(on: Boolean) {
+        listOf(R.id.reader_listen, R.id.reader_save, R.id.reader_share, R.id.reader_page).forEach { low?.findViewById<View>(it)?.visibility = if (on) View.GONE else View.VISIBLE }
+    }
+
+    /** Shows it from the phone when it is kept there, or else gets it from its site. [at]: a marked line to go to. */
+    fun open(what: Story, at: String? = null) {
         silence()
         keepPlace()
         story = what
         val now = ++turn
         if (view == null) build()
         fresh()
-        lookBeside()
+        goal = at
+        onlyList(false)
+        if (at == null) lookBeside() else near.fill(null)
         showSaved()
         (saved.text(what.url) ?: Offline(context).text(what.url))?.let {
             saved.opened(what.url)
@@ -122,6 +198,7 @@ class ReaderPanel(
         turn++
         if (view == null) build()
         fresh()
+        onlyList(false)
         lookBeside()
         showSaved()
         show(ArticlePage.waiting(what.title, context.getString(R.string.reader_loading), style()))
@@ -138,13 +215,18 @@ class ReaderPanel(
         web?.alpha = 1f
         line?.scaleX = 0f
         follow.fresh()
+        marker.fresh()
+        listing = false
+        fromMarks = false
+        goal = null
         bar?.show(atOnce = true)
+        top.show(atOnce = true)
         picture?.leave()
     }
 
     private fun showArticle(what: JSONObject, url: String) {
         reads = true
-        going = if (FeedOptions.isOn(context, FeedOptions.READ_PLACE)) places.of(url) else 0.0
+        going = if (goal == null && FeedOptions.isOn(context, FeedOptions.READ_PLACE)) places.of(url) else 0.0
         show(ArticlePage.article(what, style(going)))
         if (going > 0) {
             // Out of sight for the moment that the page needs to get there
@@ -153,8 +235,11 @@ class ReaderPanel(
             starts = { goThere(now, 0) }
             main.postDelayed({ if (now == turn) hasPage() }, 700L)
         }
-        // Once the page is there, for an article that My radio has begun
+        // Once the page is there: the marked lines, and an article that My radio has begun
         val now = turn
+        main.postDelayed({ if (now == turn) marker.ready(goal) }, 500L)
+        // Pictures above it may have come since
+        if (goal != null) listOf(1_100L, 1_900L).forEach { main.postDelayed({ if (now == turn) goal?.let(marker::ready) }, it) }
         if (com.custom.glassdiscover.listen.Radio.voice(url) != null) main.postDelayed({ if (now == turn) light() }, 900L)
     }
 
@@ -211,7 +296,7 @@ class ReaderPanel(
     private fun scrolled(page: ArticleView, y: Int) {
         val most = page.most()
         line?.scaleX = if (reads && most > 0) (y.toFloat() / most).coerceIn(0f, 1f) else 0f
-        if (going > 0 || follow.leads) bar?.jumpedTo(y) else bar?.scrolledTo(y, most)
+        if (going > 0 || follow.leads || marker.leads) { bar?.jumpedTo(y); top.jumpedTo(y) } else { bar?.scrolledTo(y, most); top.scrolledTo(y, most) }
     }
 
     // ---- to the side, to the next story ----------------------------------------------------------
@@ -228,7 +313,39 @@ class ReaderPanel(
         for (i in 0..1) beside(if (i == 0) -1 else 1, false) { if (now == turn) near[i] = it }
     }
 
-    private fun sideways() = FeedOptions.isOn(context, FeedOptions.READ_SWIPE)
+    private fun sideways() = FeedOptions.isOn(context, FeedOptions.READ_SWIPE) && !listing && !fromMarks
+
+    // ---- the phone's status bar ----------------------------------------------------------------------
+
+    private fun barLeaves() = FeedOptions.isOn(context, FeedOptions.READ_BAR)
+    private fun touchHelp() = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+    private val top = ScrollAway(context.resources.displayMetrics.density, hides = { reads && barLeaves() && !touchHelp() }) { show, _ -> statusBar(show) }
+    /** The page goes on below the clock, with a strip behind it. Without that, it begins under the clock. */
+    private var fills = false
+    private var barIsThere = true
+
+    /** Android took the clock away, or brought it back. What stood behind it goes along. */
+    fun barThere(now: Boolean) {
+        if (barIsThere == now) return
+        barIsThere = now
+        if (view == null) return
+        tellBar()
+    }
+
+    private fun tellBar() {
+        val bare = !barIsThere && fills
+        web?.evaluateJavascript("document.documentElement.classList.toggle('bare', $bare)", null)
+        line?.animate()?.cancel()
+        val to = if (bare) -insets()[1].toFloat() else 0f
+        if (FeedOptions.animate(context)) line?.animate()?.translationY(to)?.setDuration(200)?.start() else line?.translationY = to
+    }
+
+    /** The feed is about to go, or something else needs the screen as it always is. */
+    fun showBars() {
+        if (view == null) return
+        bar?.show()
+        top.show(atOnce = true)
+    }
 
     /** Whether swipes to the side belong to what is open here, and not to the feed's own way out. */
     val holdsSwipes get() = isOpen && (picture != null || sideways())
@@ -247,7 +364,7 @@ class ReaderPanel(
         }
         at.animate().cancel()
         at.alpha = 1f
-        at.setPadding(side, (24 * density()).toInt() + if (look.edge == Edge.PLAIN) 0 else insets()[1], side, side)
+        at.setPadding(side, (24 * density()).toInt() + if (fills) insets()[1] else 0, side, side)
         at.setBackgroundColor(look.page)
         at.setTextColor(look.ink)
         at.text = near[if (toLeft) 1 else 0]?.title ?: context.getString(if (toLeft) R.string.reader_last else R.string.reader_first)
@@ -321,8 +438,10 @@ class ReaderPanel(
 
     /** For Back. False when nothing lies over the article. */
     fun back(): Boolean {
-        val open = picture ?: return false
-        open.leave()
+        picture?.let { it.leave(); return true }
+        if (marker.close()) return true
+        if (!fromMarks) return false
+        openMarks()
         return true
     }
 
@@ -384,7 +503,7 @@ class ReaderPanel(
 
     private fun voiceSettings() {
         if (speaker.state != Speaker.State.TROUBLE) return
-        leaveTo { from -> runCatching { from.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+        leaveTo { from -> runCatching { from.startActivity(com.custom.glassdiscover.listen.Voices.settings) }.isSuccess }
     }
 
     private fun words(why: String) = context.getString(
@@ -403,17 +522,20 @@ class ReaderPanel(
         ArticlePage.Style(
             look, Looks.font(context), Looks.corners(context),
             arrayOf("", "soft", "grey")[FeedOptions.get(context, FeedOptions.PICTURE_TONE)], FeedOptions.isOn(context, FeedOptions.PICTURES),
-            under(), Edge.css(look, Edge.whiteOnLight(context, look), under()),
+            under(), Edge.css(look, Edge.whiteOnLight(context, look), under()).ifEmpty { if (fills && look.edge == Edge.PLAIN) ".edge{position:fixed;left:0;right:0;top:0;height:${under()}px;z-index:2;pointer-events:none;background:${com.custom.glassdiscover.theme.Tones.hex(look.page)}}" else "" },
             shape = if (styled()) look.shape else Shape.USUAL,
             low = Math.round((BAR_DP * density() + insets()[3] + if (floats(look)) 2 * Edge.GAP_DP * density() else 0f) / density()),
             animate = FeedOptions.animate(context),
             time = if (FeedOptions.isOn(context, FeedOptions.READ_LINE)) ({ context.resources.getQuantityString(R.plurals.reader_minutes, it, it) }) else null,
             opens = FeedOptions.isOn(context, FeedOptions.READ_PICTURES),
             place = place,
-            follows = Follow.isOn(context)
+            follows = Follow.isOn(context),
+            marked = if (picks()) Highlights.color(look, FeedOptions.get(context, FeedOptions.MARK_COLOR)) else null,
+            leaves = barLeaves()
         )
     }
 
+    private fun picks() = Highlights.isOn(context) || FeedOptions.isOn(context, FeedOptions.READ_WORDS)
     private fun density() = context.resources.displayMetrics.density
     private fun styled() = FeedOptions.isOn(context, FeedOptions.READ_STYLE)
 
@@ -421,12 +543,13 @@ class ReaderPanel(
     private fun floats(look: Palette) = styled() && look.edge == Edge.CLEAR
 
     /** How much of the article's page lies below the status bar, in the page's own pixels. */
-    private fun under(): Int = if (Looks.current(context).edge == Edge.PLAIN) 0 else Math.round(insets()[1] / context.resources.displayMetrics.density)
+    private fun under(): Int = if (!fills) 0 else Math.round(insets()[1] / context.resources.displayMetrics.density)
 
     private fun show(html: String) {
         bar?.jumpedTo(0)
-        // Only for Follow along. The page's own rules still let nothing on it run by itself
-        web?.settings?.javaScriptEnabled = Follow.isOn(context)
+        top.jumpedTo(0)
+        // Only for what the app itself does there. The page's own rules still let nothing on it run by itself
+        web?.settings?.javaScriptEnabled = listing || picks() || barLeaves() || Follow.isOn(context)
         web?.loadDataWithBaseURL("https://${MyFeed.HOST}/article", html, "text/html", "utf-8", null)
     }
 
@@ -443,12 +566,17 @@ class ReaderPanel(
         val look = Looks.current(context)
         val density = context.resources.displayMetrics.density
         val article0 = article
+        fills = look.edge != Edge.PLAIN || barLeaves()
         val article = ArticleView(context).also { com.custom.glassdiscover.web.SignIn.closePages() }.apply {
             setBackgroundColor(look.page)
             isVerticalScrollBarEnabled = false
             // Android's own stretch at both ends
             overScrollMode = if (FeedOptions.animate(context)) View.OVER_SCROLL_IF_CONTENT_SCROLLS else View.OVER_SCROLL_NEVER
-            onTouch = { going = 0.0; follow.touch() }
+            onTouch = { going = 0.0; goal = null; follow.touch() }
+            onHold = { x, y -> reads && picture == null && marker.hold(x, y) }
+            onDrag = marker::drag
+            onLift = marker::lift
+            onTap = { x, y -> if (reads) marker.tap(x, y) }
             setOnScrollChangeListener { _, _, y, _, _ -> if (web === this) scrolled(this, y) }
             settings.javaScriptEnabled = false
             settings.allowFileAccess = false
@@ -462,12 +590,16 @@ class ReaderPanel(
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val to = request.url ?: return true
                     val number = ArticlePage.pictureOf(to.host, to.path)
-                    if (number != null) showPicture(number) else if ((to.scheme == "https" || to.scheme == "http") && to.host != MyFeed.HOST) openPage(to)
+                    val mark = ArticlePage.markOf(to.host, to.path)
+                    if (mark != null) host.post { inList(mark.first, mark.second) } else if (number != null) showPicture(number) else if ((to.scheme == "https" || to.scheme == "http") && to.host != MyFeed.HOST) openPage(to)
                     return true
                 }
 
                 override fun onPageCommitVisible(view: WebView, url: String?) {
-                    if (web === view) hasPage()
+                    if (web !== view) return
+                    hasPage()
+                    marker.ready(goal)
+                    tellBar()
                 }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -508,7 +640,7 @@ class ReaderPanel(
             if (into === bar) bar.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (BAR_DP * density).toInt(), weight))
             else into.addView(this, LinearLayout.LayoutParams((72 * density).toInt(), (48 * density).toInt()))
         }
-        button(R.id.reader_close, R.string.reader_close, R.string.reader_close_says, 1f) { close() }
+        button(R.id.reader_close, R.string.reader_close, R.string.reader_close_says, 1f) { if (!fromMarks || !back()) close() }
         button(R.id.reader_smaller, R.string.reader_smaller, R.string.reader_smaller_says, 1f) { changeZoom(-10) }
         button(R.id.reader_larger, R.string.reader_larger, R.string.reader_larger_says, 1f) { changeZoom(10) }
         listenButton = button(R.id.reader_listen, R.string.reader_listen, R.string.reader_listen_says, 1f) { listen() }
@@ -551,7 +683,7 @@ class ReaderPanel(
         }
         val pages = SideSwipe(context).apply {
             addView(article, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            may = { sideways() && picture == null }
+            may = { sideways() && picture == null && !marker.holding }
             onStart = ::swipeStart
             onMove = ::swipeMove
             onEnd = ::swipeEnd
@@ -569,7 +701,7 @@ class ReaderPanel(
             setBackgroundColor(look.page)
             elevation = 12 * density // above the notice about an empty feed
             isClickable = true
-            val inside = if (look.edge == Edge.PLAIN) top else 0
+            val inside = if (fills) 0 else top
             addView(pages, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(left, inside, right, 0) })
             addView(line, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (2.5f * density).toInt().coerceAtLeast(2), Gravity.TOP).apply { setMargins(left, top, right, 0) })
             addView(low, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
@@ -581,7 +713,7 @@ class ReaderPanel(
         this.line = line
         this.low = low
         this.bar = LowBar(low, hides = {
-            reads && FeedOptions.isOn(context, FeedOptions.READ_HIDE) && context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
+            reads && FeedOptions.isOn(context, FeedOptions.READ_HIDE) && !touchHelp()
         }, animate = { FeedOptions.animate(context) })
         web = article
         view = panel
@@ -602,6 +734,11 @@ class ReaderPanel(
         silence()
         keepPlace()
         picture?.leave()
+        marker.fresh()
+        top.show(atOnce = true)
+        listing = false
+        fromMarks = false
+        goal = null
         turn++
         story = null
         reads = false

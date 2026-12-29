@@ -16,7 +16,7 @@ None of this is in the source code or the APK. The app loads it while you use it
 - **Weather, sunrise, sunset, UV, and city search:** [Open-Meteo](https://open-meteo.com/), under CC BY 4.0.
 - **Air quality:** the [Copernicus Atmosphere Monitoring Service](https://atmosphere.copernicus.eu/), through Open-Meteo.
 - **Exchange rates:** [Frankfurter](https://frankfurter.dev/).
-- **Word of the day:** [Wiktionary](https://en.wiktionary.org/), under CC BY-SA 4.0. The app shortens the meanings.
+- **Word of the day, and what a word means in the reading view:** [Wiktionary](https://en.wiktionary.org/), under CC BY-SA 4.0. The app shortens the meanings.
 - **Earthquakes:** the [US Geological Survey](https://earthquake.usgs.gov/).
 - **On this day:** [Wikipedia](https://en.wikipedia.org/), under CC BY-SA 4.0.
 - **Picture of the day:** [NASA](https://science.nasa.gov/). Many of these pictures belong to their photographers. The card names the owner and links to NASA's page.

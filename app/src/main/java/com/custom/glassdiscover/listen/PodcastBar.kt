@@ -28,7 +28,9 @@ class PodcastBar(
     private val room: (Int) -> Unit,
     private val openPage: (Uri) -> Unit,
     /** An article of the radio opens as text. */
-    private val openArticle: (Playing.What) -> Unit = {}
+    private val openArticle: (Playing.What) -> Unit = {},
+    /** The list of what plays next. */
+    private val openList: () -> Unit = {}
 ) {
     private val density = context.resources.displayMetrics.density
     private fun px(dp: Int) = (dp * density).toInt()
@@ -224,6 +226,7 @@ class PodcastBar(
         low.addView(line, LinearLayout.LayoutParams(0, px(36), 1f))
         // With the radio there is one button more, and the title keeps its room
         if (builtFor) listOf(back, on).forEach { low.addView(it.apply { setPadding(px(9), px(7), px(9), px(7)) }, px(42), px(36)) }
+        if (builtFor && !builtBrief) low.addView(button(R.id.radio_list, R.drawable.ic_list, R.string.next_title, 22) { openList() }.apply { setPadding(px(10), px(7), px(10), px(7)) }, px(42), px(36))
         sleep = TextView(context).apply {
             id = R.id.sleep_timer
             textSize = 13f

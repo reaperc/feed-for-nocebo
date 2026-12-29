@@ -11,7 +11,7 @@ import org.json.JSONObject
  * page keeps still for a while after a finger was on it.
  */
 class Follow(private val context: Context, private val page: () -> WebView?, private val low: () -> Int) {
-    private val script by lazy { context.assets.open("follow.js").bufferedReader().use { it.readText() } }
+    private val script by lazy { listOf("article_words.js", "follow.js").joinToString("\n;") { name -> context.assets.open(name).bufferedReader().use { it.readText() } } }
     private var touched = -FREE_MS
     private var led = -LED_MS
     private var lit = false

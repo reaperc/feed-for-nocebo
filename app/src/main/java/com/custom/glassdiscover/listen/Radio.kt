@@ -28,7 +28,11 @@ import org.json.JSONObject
  */
 object Radio {
     /** An article to read aloud, unless it has an [episode]. */
-    class Item(val title: String, val source: String, val link: String, val picture: String, val episode: Podcast.Episode?, /** See [Briefing]. */ val isBriefing: Boolean = false)
+    class Item(val title: String, val source: String, val link: String, val picture: String, val episode: Podcast.Episode?, /** See [Briefing]. */ val isBriefing: Boolean = false,
+        /** The person put it in line themselves: see [UpNext]. */ val own: Boolean = false) {
+        val key: String get() = episode?.url ?: UpNext.keyOf(link)
+        fun chosen() = Item(title, source, link, picture, episode, isBriefing, own = true)
+    }
     /** [left] of them wait for Wi-Fi, by the person's own choice. */
     class Found(val items: List<Item>, val left: Int)
 
@@ -108,9 +112,11 @@ object Radio {
             4 -> episodes
             else -> (0 until maxOf(articles.size, episodes.size)).flatMap { listOfNotNull(articles.getOrNull(it), episodes.getOrNull(it)) }
         }
-        // The article that was stopped in the middle goes on first
+        // The article that was stopped in the middle goes on first, but what the person put in line goes before everything
         val last = place(context)?.optString("u")
-        val items = all.sortedBy { if (it.episode == null && it.link == last) 0 else 1 }
+        val own = UpNext(context).list()
+        val mine = own.mapTo(HashSet()) { it.key }
+        val items = own + all.filter { it.key !in mine }.sortedBy { if (it.episode == null && it.link == last) 0 else 1 }
         val (can, not) = items.partition { may(context, it) }
         return Found(can.take(MOST), not.size)
     }
@@ -124,8 +130,44 @@ object Radio {
         if (!FeedOptions.isConnected(context)) return isHere(context, item)
         if (!FeedOptions.isMetered(context)) return true
         val data = FeedOptions.get(context, FeedOptions.RADIO_DATA)
-        return data == 2 || data == 1 && item.episode == null || isHere(context, item)
+        return data == 2 || item.episode == null && (data == 1 || item.own) || isHere(context, item)
     }
+
+    // ---- in line -----------------------------------------------------------------------------
+
+    private val plays get() = isOn && item?.isBriefing != true
+
+    /** What comes after this one, or what the radio would begin with. */
+    fun upNext(context: Context): List<Item> = if (plays) queue.drop(at + 1) else UpNext(context).list()
+
+    /** Plays it after those that were put in line before. False when it's the one that plays right now. */
+    fun add(context: Context, what: Item): Boolean {
+        if (plays && item?.key == what.key) return false
+        val new = what.chosen()
+        UpNext(context).add(new)
+        if (plays) {
+            val rest = queue.drop(at + 1).filter { it.key != new.key }
+            val before = rest.takeWhile { it.own }.size
+            queue = queue.take(at + 1) + rest.take(before) + new + rest.drop(before)
+            changed()
+        }
+        return true
+    }
+
+    fun remove(context: Context, what: String) {
+        UpNext(context).remove(what)
+        if (plays) { queue = queue.filterIndexed { i, it -> i <= at || it.key != what && it.link != what }; changed() }
+    }
+
+    /** The whole line in another order, or with something taken out. */
+    fun arrange(context: Context, now: List<Item>) {
+        if (plays) queue = queue.take(at + 1) + now
+        // The one that plays now is still to be finished
+        UpNext(context).write(listOfNotNull(item?.takeIf { plays && it.own }) + now.filter { it.own })
+        if (plays) changed()
+    }
+
+    private fun done(what: Item?) { if (what?.own == true) app?.let { UpNext(it).remove(what.key) } }
 
     // ---- the buttons -------------------------------------------------------------------------
 
@@ -199,6 +241,7 @@ object Radio {
         inARow = 0
         note = ""
         if (item?.isBriefing != true) forgetPlace()
+        done(item)
         go(at + 1)
     }
 
@@ -341,6 +384,7 @@ object Radio {
         val context = app ?: return
         val now = item ?: return
         played++
+        done(now)
         if (now.episode == null && !now.isBriefing) {
             forgetPlace()
             ReadLater(context).opened(now.link)
@@ -365,6 +409,8 @@ object Radio {
             return say(words.ifEmpty { context.getString(R.string.listen_broke) })
         }
         passed++
+        // One that didn't load may work another time. The others never will
+        if (why in setOf("subscribers", "refused", "gone", "short", Reader.NOT_HTML)) done(now)
         val mine = ++turn
         if (now.episode == null) forgetPlace()
         if (++inARow >= ENOUGH) { stop(); return say(context.getString(R.string.radio_many)) }

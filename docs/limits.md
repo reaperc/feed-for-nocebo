@@ -13,6 +13,9 @@
 - If the feed is open when the morning or night mode starts, it changes after you close it.
 - The earthquake list is news, not a warning. The app checks it every half hour at most, and small earthquakes can be missing, especially outside the US.
 - Exchange rates change about once a day, and banks and cards use their own.
+- The status bar hides while you read on the one phone that's been tried. Others may keep it on the screen.
+- Word meanings come from the English Wiktionary, so they're in English, and you need a connection. You can keep up to 500 highlights.
+- The **Play next** button isn't on videos, and what you've lined up isn't in the backup. On Discover and News, the button only shows if you turn that on.
 - The reading view doesn't get around paywalls or sites that refuse it.
 - My radio skips those articles too, and any in a language your phone has no voice for. If six in a row won't play, it stops.
 - The briefing speaks English, so it skips headlines in other alphabets. It also skips videos, episodes, and comics.

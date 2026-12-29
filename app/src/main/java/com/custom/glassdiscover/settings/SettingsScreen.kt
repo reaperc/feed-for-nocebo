@@ -233,6 +233,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Special.TAB_ORDER -> FeedOptions.tabOrder(screen).joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
         Special.WIDGET_ORDER -> shown()
         Special.HOME_ADD -> screen.getString(if (com.custom.glassdiscover.home.HomeWidget.ids(screen).isEmpty()) R.string.home_add_says else R.string.home_add_there)
+        Special.VOICE_BETTER -> screen.getString(if (com.custom.glassdiscover.listen.Voices.hasBetter(screen)) R.string.voice_better_there else R.string.voice_better_says)
+        Special.VOICE_CHOOSE -> com.custom.glassdiscover.listen.Voices.now(screen).let { if (it.isEmpty()) screen.getString(R.string.voice_choose_says) else screen.getString(R.string.voice_choose_now, it) }
         Special.PREVIEW -> screen.getString(R.string.preview_says)
         Special.DIAGNOSTICS -> screen.getString(R.string.diagnostics_says)
         Special.RESET -> screen.getString(R.string.reset_says)
@@ -309,7 +311,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             Page.LOOK -> screen.getString(R.string.sum_look, screen.getString(Looks.chosen(screen, ThemePreferences.isDarkResolved(screen)).name), now(FeedOptions.TEXT_SIZE).lowercase()) +
                 if (ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM) screen.getString(R.string.sum_look_follow) else ""
             Page.STORIES -> FeedOptions.hidden(screen).size.let { screen.getString(if (FeedOptions.get(screen, FeedOptions.OPEN) == 0) R.string.sum_stories_web else R.string.sum_stories_reader) + if (it == 0) "" else ", " + screen.resources.getQuantityString(R.plurals.sum_hidden, it, it) }
-            Page.READING -> Plan.SECTIONS.getValue(Page.READING).flatMap { it.items }.count { if (it.option === FeedOptions.READ_FOLLOW) com.custom.glassdiscover.read.Follow.isOn(screen) else FeedOptions.isOn(screen, it.option!!) }.let { if (it == 0) screen.getString(R.string.sum_reading_plain) else screen.resources.getQuantityString(R.plurals.sum_reading, it, it) }
+            Page.READING -> Plan.SECTIONS.getValue(Page.READING).flatMap { it.items }.filter { it.option !== FeedOptions.MARK_COLOR }.count { if (it.option === FeedOptions.READ_FOLLOW) com.custom.glassdiscover.read.Follow.isOn(screen) else FeedOptions.isOn(screen, it.option!!) }.let { if (it == 0) screen.getString(R.string.sum_reading_plain) else screen.resources.getQuantityString(R.plurals.sum_reading, it, it) }
             Page.MINE -> MySites(screen).list().size.let { if (it == 0) screen.getString(R.string.sum_mine_none) else screen.resources.getQuantityString(R.plurals.backup_sites, it, it) }
             Page.WIDGETS -> Widgets.order(screen).filter { Widgets.isOn(screen, it) }.map { screen.getString(it.title) }.let { if (it.size < 4) shown() else screen.getString(R.string.sum_widgets, it[0], it[1], it.size - 2) }
             Page.MEDIA -> if (!FeedOptions.playsHere(screen)) screen.getString(R.string.sum_media_outside) else screen.getString(R.string.sum_media, now(FeedOptions.AUTOPLAY).replaceFirstChar { it.lowercase() })

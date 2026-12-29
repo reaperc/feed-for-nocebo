@@ -1,6 +1,6 @@
 // Follow along, end to end: the page that the app builds, the calls that it makes while a voice reads (both kept in
 // FeedTest.java, which checks that the app really makes them), and what follow.js does with them.
-const fs=require('fs'),{JSDOM}=require('jsdom');const A=process.argv[2]||__dirname+'/../app/src/main/assets/',script=fs.readFileSync(A+'follow.js','utf8');
+const fs=require('fs'),{JSDOM}=require('jsdom');const A=process.argv[2]||__dirname+'/../app/src/main/assets/',script=fs.readFileSync(A+'article_words.js','utf8')+'\n;'+fs.readFileSync(A+'follow.js','utf8');
 const T=fs.readFileSync(__dirname+'/FeedTest.java','utf8');const BODY=JSON.parse(/REAL_BODY=("(?:[^"\\]|\\.)*")/.exec(T)[1]);const CALLS=JSON.parse('['+/REAL_CALLS=\{(.*)\};/.exec(T)[1]+']');
 const SPOKEN=["A new light","The old tower at the harbor gets a new light this winter, and the town has waited for it for years.","\"It took 'two' winters,\" says the keeper, \"and more money than planned.\" The old lamp goes to the museum.","What stays","What stays is the sound of the horn: on foggy days it can be heard far out, and the boats still turn toward it.","The first evening with the new light is on Friday. Everyone who wants to can climb the tower and look out over the water.","After that it shines every night, a little brighter than before, and it needs only a fifth of the power."];
 let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log((c?'ok   ':'FAIL ')+n,c?'':x)};

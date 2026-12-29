@@ -85,4 +85,27 @@
     <item name="picture_close" type="id" />
     <item name="row_home_add" type="id" />
     <item name="story_host" type="id" />
+    <item name="word_card" type="id" />
+    <item name="word_title" type="id" />
+    <item name="word_body" type="id" />
+    <item name="word_source" type="id" />
+    <item name="word_mark" type="id" />
+    <item name="word_unmark" type="id" />
+    <item name="word_copy" type="id" />
+    <item name="word_share" type="id" />
+    <item name="word_all" type="id" />
+    <item name="word_undo" type="id" />
+    <item name="next_panel" type="id" />
+    <item name="next_shade" type="id" />
+    <item name="next_lines" type="id" />
+    <item name="next_note" type="id" />
+    <item name="next_play" type="id" />
+    <item name="next_clear" type="id" />
+    <item name="next_close" type="id" />
+    <item name="next_remove" type="id" />
+    <item name="next_up" type="id" />
+    <item name="next_down" type="id" />
+    <item name="radio_list" type="id" />
+    <item name="row_voice_better" type="id" />
+    <item name="row_voice_choose" type="id" />
 </resources>

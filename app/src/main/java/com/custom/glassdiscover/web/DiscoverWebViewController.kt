@@ -73,6 +73,10 @@ class DiscoverWebViewController(
     private val readerInsets: () -> IntArray = { IntArray(4) },
     /** How much of the feed's top a playing video takes. */
     private val onVideoRoom: ((Int) -> Unit)? = null,
+    /** The reading view asks for the phone's status bar to go, or to come back. */
+    private val onStatusBar: ((Boolean) -> Unit)? = null,
+    /** The list of what My radio plays next. */
+    private val onUpNext: (() -> Unit)? = null,
     /** Google's sign-in page wants to open, and the person hasn't read yet what that means in this version. */
     private val onSignIn: (() -> Unit)? = null
 ) {
@@ -205,12 +209,66 @@ class DiscoverWebViewController(
             share = { title, link -> sharer.share(title, Uri.parse(link)) },
             leaveTo = { leaveTo(it) },
             beside = ::beside,
+            statusBar = { onStatusBar?.invoke(it) },
             openBeside = { readText(it, Uri.parse(it.url), reader() ?: return@ReaderPanel) },
             later = { story, on ->
                 save(story, on)
                 tellSaved()
             }
         ).also { panel = it }
+    }
+
+    fun statusBarThere(now: Boolean) = panel?.barThere(now) ?: Unit
+    fun showBars() = panel?.showBars() ?: Unit
+
+    private fun openMarks() {
+        val view = reader() ?: return
+        video?.pause()
+        inline?.hide()
+        origin = ""
+        view.openMarks()
+    }
+
+    private fun openMark(id: String) {
+        val view = reader() ?: return
+        video?.pause()
+        inline?.hide()
+        origin = ""
+        view.openMark(id)
+    }
+
+    // ---- in line for My radio ------------------------------------------------------------------
+
+    /** Asked for one after the other, so they go in line that way, however long each takes to look up. */
+    private val lining = ArrayDeque<Pair<ReaderPanel.Story, Boolean>>()
+
+    private fun playNext(story: ReaderPanel.Story, on: Boolean) {
+        lining.add(story to on)
+        if (lining.size == 1) lineUp()
+    }
+
+    private fun lineUp() {
+        val (story, on) = lining.firstOrNull() ?: return
+        val done = {
+            lining.removeFirst()
+            lineUp()
+        }
+        if (!on) {
+            com.custom.glassdiscover.listen.Radio.remove(context, story.url)
+            return done()
+        }
+        mine().episode(story.url) { found ->
+            val episode = found ?: Offline(context).episode(story.url)
+            val item = if (episode != null) com.custom.glassdiscover.listen.Radio.Item(episode.title, episode.show, story.url, episode.picture, episode)
+            else com.custom.glassdiscover.listen.Radio.Item(story.title, story.source, story.url, story.image, null)
+            // The one that plays now can't come next, and the button says so again
+            if (!com.custom.glassdiscover.listen.Radio.add(context, item)) onQueue()
+            done()
+        }
+    }
+
+    private val onQueue: () -> Unit = {
+        if (isStoryPage(webView.url)) webView.evaluateJavascript("window.__feedQueued && window.__feedQueued(${com.custom.glassdiscover.listen.UpNext(context).forPage()})", null)
     }
 
     private var video: VideoPanel? = null
@@ -760,6 +818,28 @@ class DiscoverWebViewController(
             webView.post { storyOf(title, link, source, image)?.let { this@DiscoverWebViewController.read(it, link.orEmpty()) } }
         }
 
+        /** A line that was marked, from a search. */
+        @JavascriptInterface
+        fun openMark(id: String?) {
+            webView.post { if (hasSearch(webView.url)) this@DiscoverWebViewController.openMark(id.orEmpty().take(60)) }
+        }
+
+        @JavascriptInterface
+        fun marks() {
+            webView.post { if (drawnHere()) openMarks() }
+        }
+
+        /** Puts a story or an episode in line for My radio, or takes it out. */
+        @JavascriptInterface
+        fun playNext(title: String?, link: String?, source: String?, image: String?, on: Boolean) {
+            webView.post { storyOf(title, link, source, image)?.let { playNext(it, on) } }
+        }
+
+        @JavascriptInterface
+        fun upNext() {
+            webView.post { if (isStoryPage(webView.url)) onUpNext?.invoke() }
+        }
+
         /** The button for My radio, on My feed and Read later. */
         @JavascriptInterface
         fun radio() {
@@ -892,6 +972,7 @@ class DiscoverWebViewController(
     @SuppressLint("SetJavaScriptEnabled")
     fun configure() {
         Offline.listen(onSaved)
+        com.custom.glassdiscover.listen.UpNext.listen(onQueue)
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
         } else SignIn.closePages()
@@ -1284,6 +1365,7 @@ class DiscoverWebViewController(
         flushCookies()
         stopJudging()
         Offline.forget(onSaved)
+        com.custom.glassdiscover.listen.UpNext.forget(onQueue)
         main.removeCallbacksAndMessages(null)
         sharer.stop()
         saveFinder.stop()

@@ -86,12 +86,19 @@ class StoryActivity : Activity() {
         window.windowManager.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let {
             edges[0] = it.left; edges[1] = it.top; edges[2] = it.right; edges[3] = it.bottom
         }
+        host.setOnApplyWindowInsetsListener { _, insets -> panel?.barThere(insets.isVisible(WindowInsets.Type.statusBars())); insets }
         val share = StorySharer(this) { it(this) }.also { sharer = it }
         return ReaderPanel(
             this, host, { edges },
             openPage = { PageOpener.open(this, it) },
             share = { title, to -> share.share(title, Uri.parse(to)) },
             onClosed = { if (panel != null) finish() },
+            statusBar = { show ->
+                window.insetsController?.let {
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (show) it.show(WindowInsets.Type.statusBars()) else it.hide(WindowInsets.Type.statusBars())
+                }
+            },
             later = { story, on -> save(story, on) }
         )
     }

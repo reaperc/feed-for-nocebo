@@ -790,6 +790,8 @@ class MainActivity : Activity() {
             Special.TAB_ORDER -> arrangeTabs()
             Special.WIDGET_ORDER -> arrangeWidgets()
             Special.HOME_ADD -> addHomeWidget()
+            Special.VOICE_BETTER -> visit(com.custom.glassdiscover.listen.Voices.BETTER_PAGE)
+            Special.VOICE_CHOOSE -> if (runCatching { startActivity(com.custom.glassdiscover.listen.Voices.settings) }.isFailure) Toast.makeText(this, R.string.voice_choose_not, Toast.LENGTH_LONG).show()
             Special.PREVIEW -> openWebPanel(WebPage.FEED)
             Special.DIAGNOSTICS -> {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)

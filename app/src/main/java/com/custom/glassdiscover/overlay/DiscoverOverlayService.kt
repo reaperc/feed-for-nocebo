@@ -120,6 +120,9 @@ open class DiscoverOverlayService : Service() {
     private var madeShape = Shape.USUAL
     private var tabWeather: TextView? = null
     private var barInsets: Insets = Insets.NONE
+    /** The reading view asked for the status bar to go, and it isn't back yet. */
+    private var barAway = false
+    private var barWasAway = false
     private var noCardsBanner: View? = null
     private var noCardsTitle: TextView? = null
     private var noCardsBody: TextView? = null
@@ -734,7 +737,13 @@ open class DiscoverOverlayService : Service() {
 
         // Apply system bar insets inside the feed container so content clears status/nav bars
         swipeRefresh.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val there = insets.isVisible(WindowInsets.Type.statusBars())
+            if (there && !barAway) barWasAway = false
+            // While the reading view has it hidden, the feed below keeps its place
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let {
+                if (barWasAway) Insets.of(it.left, maxOf(it.top, insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top), it.right, it.bottom) else it
+            }
+            webViewController?.statusBarThere(there)
             val moved = barInsets != bars
             barInsets = bars
             placeTabs()
@@ -810,6 +819,8 @@ open class DiscoverOverlayService : Service() {
             onGone = { rebuildOverlay(closed = true) },
             readerHost = root,
             readerInsets = { intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom) },
+            onStatusBar = { showStatusBar(it) },
+            onUpNext = { openUpNext() },
             onVideoRoom = {
                 videoRoom = it
                 placeTabs()
@@ -895,12 +906,15 @@ open class DiscoverOverlayService : Service() {
                 placeTabs()
             },
             openPage = { controller.openStoryPage(it) },
-            openArticle = { controller.showArticle(it.title, it.link, it.show, it.picture) }
+            openArticle = { controller.showArticle(it.title, it.link, it.show, it.picture) },
+            openList = { openUpNext() }
         ).also { it.start() }
 
         root.onBackPressed = {
             if (closeGame()) {
                 // Back to the feed, which never moved
+            } else if (next?.close() == true) {
+                // Back to what was under the list
             } else if (quick?.close() == true) {
                 // Back to the feed, with what was chosen
             } else if (controller.closeReader()) {
@@ -919,8 +933,8 @@ open class DiscoverOverlayService : Service() {
         }
 
         var dragStartProgress = 1f
-        root.blockSwipeCloseForTouch = { rawY -> quick != null || game?.steers(rawY) == true || game == null && (podcast?.holds(rawY) == true || controller.readerHolds || controller.isYInHorizontalZone(rawY) || controller.videoHolds(rawY)) }
-        root.storySwipeFor = { _, rawY -> quick == null && game == null && currentProgress > 0.99f && !isOnTabs(rawY) && podcast?.holds(rawY) != true && controller.takesStorySwipe(rawY) }
+        root.blockSwipeCloseForTouch = { rawY -> quick != null || next != null || game?.steers(rawY) == true || game == null && (podcast?.holds(rawY) == true || controller.readerHolds || controller.isYInHorizontalZone(rawY) || controller.videoHolds(rawY)) }
+        root.storySwipeFor = { _, rawY -> quick == null && next == null && game == null && currentProgress > 0.99f && !isOnTabs(rawY) && podcast?.holds(rawY) != true && controller.takesStorySwipe(rawY) }
         root.onStorySwipeStart = { x, y -> controller.storySwipe(x, y) }
         root.onStorySwipeMove = { controller.storySwipeTo(it) }
         root.onStorySwipeEnd = { controller.storySwipeEnd(it) }
@@ -1014,6 +1028,14 @@ open class DiscoverOverlayService : Service() {
             fallNote = { fallNote() },
             onSurprise = { surprise() }
         ).also { it.open() }
+    }
+
+    private var next: com.custom.glassdiscover.listen.UpNextPanel? = null
+
+    private fun openUpNext() {
+        val root = rootView ?: return
+        if (next != null || quick != null || game != null) return
+        next = com.custom.glassdiscover.listen.UpNextPanel(root.context, root, intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom)) { next = null }
     }
 
     private fun openSettings(page: String) = leave(returns = true) { from ->
@@ -1434,6 +1456,19 @@ open class DiscoverOverlayService : Service() {
         }
     }
 
+    /** For the window that has the focus Android follows this. A launcher or a phone that says no just keeps the bar. */
+    private fun showStatusBar(show: Boolean) {
+        if (barAway == !show) return
+        val control = rootView?.windowInsetsController ?: return
+        barAway = !show
+        if (barAway) barWasAway = true
+        control.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (show) control.show(WindowInsets.Type.statusBars()) else control.hide(WindowInsets.Type.statusBars())
+        if (!show) mainHandler.postDelayed({
+            if (barAway) OverlayDiagnostics.recordStatusBar(this, if (rootView?.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars()) != false) "asked, but Android kept it" else "hides")
+        }, 900L)
+    }
+
     private fun updateLoadingVeil(ready: Boolean) {
         val veil = loadingVeil ?: return
         veil.animate().cancel()
@@ -1457,6 +1492,8 @@ open class DiscoverOverlayService : Service() {
 
     private fun applyScrollProgress(progress: Float, notifyLauncher: Boolean) {
         currentProgress = progress.coerceIn(0f, 1f)
+        // Before the home screen shows, its clock has to be back
+        if (currentProgress < 1f && barAway) { webViewController?.showBars(); showStatusBar(true) }
         val width = if (screenWidthPx > 0) screenWidthPx else computeScreenWidth()
 
         rootView?.let { root ->
@@ -1535,6 +1572,7 @@ open class DiscoverOverlayService : Service() {
                     if (Modes.now(this) != modeNow) mainHandler.postDelayed(modeTurn, FIRST_TAB_MS)
                 }
                 quick?.close(atOnce = true)
+                next?.close(atOnce = true)
                 mainHandler.postDelayed(goToFirstTab, FIRST_TAB_MS)
             }
             if (visible) tabBarHider?.show(atOnce = true) else com.custom.glassdiscover.theme.Backup.keepUp(this)
@@ -1605,8 +1643,11 @@ open class DiscoverOverlayService : Service() {
         isWindowAttached = false
         isInteractive = false
         overlayLayoutParams = null
+        barAway = false
+        barWasAway = false
 
         if (destroyWebView) {
+            next?.close(atOnce = true)
             closeGame()
             webViewController?.destroy()
             webViewController = null

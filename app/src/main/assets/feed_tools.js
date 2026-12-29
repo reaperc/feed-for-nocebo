@@ -217,6 +217,7 @@
   const BOOKMARK = 'M7 4h10v16l-5-4-5 4z';
   const ICONS = {
     save: BOOKMARK,
+    queue: 'M4 7h15M4 12h7M4 17h7M15 12.2v7.6l5.6-3.8z',
     share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9h13v-9H17',
     hide: 'M4 4l16 16M9.5 6.2A9.6 9.6 0 0 1 12 5.9c4.6 0 7.9 3.4 9.2 6.1a13 13 0 0 1-2.6 3.5M6.2 7.8A13.6 13.6 0 0 0 2.8 12c1.3 2.7 4.6 6.1 9.2 6.1 1.4 0 2.7-.3 3.8-.8M10 10a2.9 2.9 0 0 0 4 4'
   };
@@ -269,9 +270,33 @@
     // Kept for an undo, which would otherwise lose the picture of a hidden story
     s.picture = pictureOf(s);
     setSaved(s, on);
-    showUndo(on ? opts().savedLabel || 'Saved to Read later' : opts().removedLabel || 'Removed from Read later', () => setSaved(s, !on), true);
+    showUndo(on ? opts().savedLabel || 'Saved to Read later' : opts().removedLabel || 'Removed from Read later', () => setSaved(s, !on), true, on && canPlay(s) && !isQueued(s) ? ['Play next', () => { if (!isQueued(s)) toggleQueued(s); }] : null);
   };
   window.__feedSaved = list => { opts().later = list; window.__feedToolsRun(); };
+
+  // ---- in line for My radio --------------------------------------------------------------
+
+  // Its own pages have room for one button more. On Google's it's only there if the person wants it
+  const ownPage = window.location.hostname === 'my-feed.invalid' && !/^\/kept/.test(location.pathname);
+  const canPlay = s => !!s.url && !!(window.GlassBridge && window.GlassBridge.playNext) && !!opts().queue && !/^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url);
+  let queuedFor = null, queued = new Set();
+  const isQueued = s => {
+    if (queuedFor !== opts().queued) { queuedFor = opts().queued; queued = new Set(queuedFor || []); }
+    return !!s.url && queued.has(s.url);
+  };
+  const setQueued = (s, on) => {
+    isQueued(s);
+    if (on) queued.add(s.url); else queued.delete(s.url);
+    opts().queued = queuedFor = Array.from(queued);
+    bridge('playNext', s.title, s.url, sourceOf(s) || '', s.picture || pictureOf(s), on);
+    window.__feedToolsRun();
+  };
+  const toggleQueued = (s) => {
+    const on = !isQueued(s);
+    setQueued(s, on);
+    showUndo(on ? 'Up next on My radio' : 'Taken off My radio', () => setQueued(s, !on), true, on ? ['See list', () => bridge('upNext')] : null);
+  };
+  window.__feedQueued = list => { opts().queued = list; window.__feedToolsRun(); };
 
   const button = (kind, label, press) => {
     const btn = document.createElement('button');
@@ -303,6 +328,7 @@
     if (opts().share !== false && s.url) wanted.push('share');
     if (opts().hideButton !== false && (s.host || sourceOf(s))) wanted.push('hide');
     if (opts().save && s.url) wanted.push('save');
+    if (canPlay(s) && (opts().queue === 'all' || ownPage)) wanted.push('queue');
     const have = s.box.__feedButtons = s.box.__feedButtons || {};
     Object.keys(ICONS).forEach(kind => {
       if (!wanted.includes(kind)) { if (have[kind]) { have[kind].remove(); delete have[kind]; } return; }
@@ -310,6 +336,7 @@
         have[kind] = kind === 'share'
           ? button(kind, opts().shareLabel || 'Share story', x => bridge('share', x.title, x.url))
           : kind === 'save' ? button(kind, opts().saveLabel || 'Save to Read later', toggleSaved)
+          : kind === 'queue' ? button(kind, 'Play next on My radio', toggleQueued)
           : button(kind, opts().hideLabel || 'Hide this site', hideSite);
         if (window.getComputedStyle(s.box).position === 'static') s.box.style.setProperty('position', 'relative', 'important');
         s.box.appendChild(have[kind]);
@@ -323,6 +350,7 @@
           have.save.querySelector('path').setAttribute('fill', on ? 'currentColor' : 'none');
         }
       }
+      if (kind === 'queue') have.queue.setAttribute('aria-pressed', isQueued(s));
     });
     return { s, wanted, have, area };
   };
@@ -359,7 +387,7 @@
   };
 
   let undoTimer;
-  const showUndo = (name, undo, whole) => {
+  const showUndo = (name, undo, whole, more) => {
     let bar = document.getElementById('feed-undo');
     if (bar) bar.remove();
     bar = document.createElement('div');
@@ -371,7 +399,15 @@
     back.type = 'button';
     back.textContent = opts().undoLabel || 'Undo';
     back.addEventListener('click', e => { e.stopPropagation(); clearTimeout(undoTimer); bar.remove(); undo(); });
-    bar.append(text, back);
+    bar.append(text);
+    if (more) {
+      const other = document.createElement('button');
+      other.type = 'button';
+      other.textContent = more[0];
+      other.addEventListener('click', e => { e.stopPropagation(); clearTimeout(undoTimer); bar.remove(); more[1](); });
+      bar.append(other);
+    }
+    bar.append(back);
     document.body.appendChild(bar);
     clearTimeout(undoTimer);
     undoTimer = setTimeout(() => bar.remove(), 8000);
@@ -528,13 +564,13 @@
       document.head.appendChild(el);
     }
     const c = window.__feedShared.colors(dark()), back = c.box === 'filled' || c.shape === 'big' && !!(window.__mine || window.__later) ? c.card : /^(bubbles|glass)$/.test(c.shape) ? 'transparent' : c.page;
-    const css = `[data-feed-read]{opacity:.45!important}` + `.feed-share,.feed-hide,.feed-save{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
+    const css = `[data-feed-read]{opacity:.45!important}` + `.feed-share,.feed-hide,.feed-save,.feed-queue{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
       `border-radius:50%;background:${back};color:${c.soft};box-sizing:border-box;line-height:0;cursor:pointer}` +
-      `.feed-share:active,.feed-hide:active,.feed-save:active,.feed-save[aria-pressed="true"]{color:${c.accent}}` +
+      `.feed-share:active,.feed-hide:active,.feed-save:active,.feed-queue:active,.feed-save[aria-pressed="true"],.feed-queue[aria-pressed="true"]{color:${c.accent}}` +
       `#feed-swipe{position:fixed!important;z-index:9998;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;pointer-events:none;font:600 14px Roboto,system-ui,sans-serif}#feed-swipe svg{flex:0 0 auto}` +
       `#feed-undo{position:fixed!important;left:12px;right:12px;bottom:calc(16px + var(--feed-low,0px));z-index:9999;display:flex;align-items:center;justify-content:space-between;` +
       `padding:6px 8px 6px 16px;border-radius:12px;border:1px solid ${c.soft};background:${c.card};color:${c.ink};font:14px Roboto,system-ui,sans-serif}` +
-      `#feed-undo button{min-height:40px;padding:0 14px;border:0;background:none;color:${c.accent};font:inherit;font-weight:600}`;
+      `#feed-undo span{flex:1;min-width:0}#feed-undo button{flex:0 0 auto;min-height:40px;padding:0 14px;border:0;background:none;color:${c.accent};font:inherit;font-weight:600}`;
     if (el.textContent !== css) el.textContent = css;
   };
 
@@ -551,6 +587,7 @@
     if (!a || e.target.closest('.feed-tool, button, [role="button"]') ) return;
     const s = a.hasAttribute('data-same') ? { box: a, url: a.href, title: a.__story.t, source: a.__story.s } : (news ? newsStories() : discoverStories()).find(x => x.box.contains(a) && x.url);
     if (!s) return;
+    if (a.hasAttribute('data-mark')) { e.preventDefault(); e.stopImmediatePropagation(); bridge('openMark', a.getAttribute('data-mark')); return; }
     if (news ? !a.matches(READ) : !(window.__feedShared.articleUrl(a.getAttribute('href')))) return;
     bridge('counted', a.hasAttribute('data-sound') ? 'episode' : /^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) ? 'video' : 'story', sourceOf(s) || '');
     if (opts().seen && !seen.has(numberOf(s))) {

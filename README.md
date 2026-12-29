@@ -38,6 +38,8 @@ To save a story for later, swipe it to the right. If you keep swiping, it gets h
 
 When several of your sites cover the same news, *My feed* shows it on one card. The other sites are listed under the headline, and you can open any of them from there.
 
+Looking for something you saw earlier? **Search**, on *My feed* and in Read later, also finds words inside the stories saved on your phone, and in your highlights.
+
 Discover doesn't have to be all Google's picks, either. After every five stories, it has one from *My feed*. You can make that more or fewer, or turn it off, on the **Stories** page in the settings.
 
 The app also hides stories that Google marks as ads, unless you turn that off.
@@ -48,7 +50,9 @@ The app also hides stories that Google marks as ads, unless you turn that off.
 
 If you'd rather read without the clutter, you can have stories open in the reading view. It shows just the article, and it can read it out loud.
 
-It looks like the rest of your feed. If your stories are on glass, your articles are too. You see how long a story takes to read, and a thin line at the top fills up as you go. The bar at the bottom slides away while you scroll down.
+It looks like the rest of your feed. If your stories are on glass, your articles are too. You see how long a story takes to read, and a thin line at the top fills up as you go. The bar at the bottom slides away while you scroll down, and so does the status bar, if your phone allows it.
+
+If you don't know a word, hold it to see what it means. If you like a line, hold a word in it and tap **Highlight sentence**, or drag to pick more. The **Highlights** button in Read later shows everything you've marked.
 
 When the app reads a story to you, the part it's reading lights up, and the page scrolls along. If you scroll by hand, it waits a few seconds before it moves again.
 
@@ -71,6 +75,8 @@ YouTube videos play right in the feed. Podcasts do too, and they keep playing af
 ## My radio
 
 My radio is for when you'd rather listen than read. It reads out the saved articles you haven't opened yet and plays new podcast episodes in between, one after another. To start it, tap **Radio** at the top of *My feed*, or **My radio** in Read later.
+
+You can also choose what comes next. Tap the **Play next** button on a story or an episode, and My radio plays your picks first. To change the order, open the list from the player and drag.
 
 It keeps going with the screen off and the feed closed, and you can pause or skip from the lock screen. If you listen in bed, tap the moon in the player to have it stop after 15, 30, 45, or 60 minutes.
 
@@ -224,9 +230,9 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 ## What's been tested
 
-So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there.
+So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

@@ -26,7 +26,7 @@ object Backup {
     const val FILE_NAME = "${com.custom.glassdiscover.bridge.Launcher.FILES}-backup.json"
     /** The same for every launcher, so that a file from one version also fits the other. */
     private const val FORMAT = "feed-for-nocebo-backup"
-    private const val MOST_BYTES = 3_000_000
+    private const val MOST_BYTES = 6_000_000
     private const val URI = "backup_uri"
     private const val NAME = "backup_name"
     private const val AT = "backup_at"
@@ -54,6 +54,7 @@ object Backup {
             .put("town", Weather(context).town() ?: JSONObject.NULL).put("fahrenheit", prefs.getBoolean(Weather.FAHRENHEIT, false))
             .put("later", later).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
             .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save())
+            .put("highlights", JSONArray(com.custom.glassdiscover.read.Highlights(context).list().map { it.json() }))
     }
 
     /** Writes to the file that the person picked, and remembers it. Call it away from the screen's own thread. */
@@ -147,6 +148,7 @@ object Backup {
                 if (Weather(context).town() != null) ThemePreferences.prefs(context).edit().putBoolean(Weather.FAHRENHEIT, from.optBoolean("fahrenheit")).apply()
             }
             ReadLater(context).merge(later)
+            com.custom.glassdiscover.read.Highlights(context).merge(from.optJSONArray("highlights"))
             com.custom.glassdiscover.mine.Countdowns(context).merge(from.optJSONArray("countdowns"))
             from.optJSONArray("widgets")?.let { a -> Widgets.setOrder(context, Widgets.orderFrom((0 until minOf(a.length(), 40)).map { a.optString(it) })) }
             Notes(context).merge(from.optJSONArray("notes"))

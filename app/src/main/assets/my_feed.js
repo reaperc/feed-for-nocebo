@@ -64,7 +64,7 @@
     .card a{transition:opacity .18s}.card a:active{opacity:.7;transition-duration:.05s}
     .late img{opacity:0}.soon img{transition:opacity .22s}
     .card h3{margin:0;padding:12px 16px 0;font-size:18px;line-height:1.35;font-weight:500}
-    .meta{display:flex;gap:6px;height:28px;align-items:center;padding:6px ${36 + 40 * [opts().share, opts().hideButton, opts().save].filter(x => x !== false).length}px 0 16px;color:${c.soft};font-size:13px;white-space:nowrap;overflow:hidden}
+    .meta{display:flex;gap:6px;height:28px;align-items:center;padding:6px ${36 + 40 * [opts().share, opts().hideButton, opts().save, !!opts().queue].filter(x => x !== false).length}px 0 16px;color:${c.soft};font-size:13px;white-space:nowrap;overflow:hidden}
     .meta .here{flex:0 0 auto;width:15px;height:15px;background:${c.soft};-webkit-mask:var(--here) center/15px no-repeat;mask:var(--here) center/15px no-repeat;--here:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10M7.5 10l4.5 4.5L16.5 10M5 19.5h14'/%3E%3C/svg%3E")}
     .meta span:first-child{overflow:hidden;text-overflow:ellipsis}
     .pic.sound{position:relative}.pic.sound::after{content:'';position:absolute;right:6px;bottom:6px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.66) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M9 6.5v11l9-5.5z'/%3E%3C/svg%3E") center/22px no-repeat}
@@ -1071,9 +1071,10 @@
     const name = el('h3');
     name.append(el('span', '', s.t));
     a.append(name);
+    window.__search.dress(a, name.firstChild, s);
     if (s.cap) a.append(el('div', 'cap', s.cap));
     const meta = el('div', 'meta'), old = age(s);
-    meta.append(el('span', '', s.saved ? `${s.s || 'Read later'}${s.s ? ' · Read later' : ''}` : s.about ? `${s.s} · ${s.about}` : s.s));
+    meta.append(el('span', '', s.q ? `${s.s}${s.s ? ' · ' : ''}Highlight` : s.saved ? `${s.s || 'Read later'}${s.s ? ' · Read later' : ''}` : s.about ? `${s.s} · ${s.about}` : s.s));
     if (old) meta.append(el('span', '', old));
     if (s.a) meta.append(el('span', '', lasts(s)));
     const others = also.get(s);
@@ -1185,7 +1186,7 @@
     const all = chosen();
     if (ready) say(end, found ? '' : !data.sites.length ? '' : drawn < all.length ? '' : all.length ? 'You’re all caught up.' : busy ? 'Loading your stories…' : 'No stories yet.');
   };
-  const keyOf = () => (found ? 'search' : only || view) + '|' + chosen().map(s => [s, ...(also.get(s) || [])].map(x => x.u).join('+')).join('|') + '|' + (data.lead || '');
+  const keyOf = () => (found ? 'search' : only || view) + '|' + chosen().map(s => [s, ...(also.get(s) || [])].map(x => x.u + (x.q || x.m || '')).join('+')).join('|') + '|' + (data.lead || '');
   const draw = () => {
     if (waiting) { waiting.remove(); waiting = null; }
     drawnKey = keyOf();
