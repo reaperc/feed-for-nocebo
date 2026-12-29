@@ -86,6 +86,16 @@ It only reads your calendar if you allow that. You choose what's in the briefing
 
 <br>
 
+## A better voice
+
+The app reads aloud with your phone's own text-to-speech voice, and that one can sound pretty robotic. I love [Marmalade TTS](https://f-droid.org/packages/app.marmalade.tts/). It's a free, open source app with much nicer voices, and they run right on your phone.
+
+Install it from F-Droid and open it once to download a voice. Then pick it as the engine in your phone's text-to-speech settings. On a Samsung phone, that's Settings > General management > Text-to-speech > Preferred engine. From then on, the briefing, your articles, and My radio all use it.
+
+It's made by Maxwell Warren, not by me, and the code is [on GitHub](https://github.com/maxwhipw/marmalade-tts-android).
+
+<br>
+
 ## Widgets
 
 *My feed* has widgets above the stories. The weather is there once you add your town, and you can count down to a birthday or a trip, see NASA's picture of the day, and look back at what you read each month.
