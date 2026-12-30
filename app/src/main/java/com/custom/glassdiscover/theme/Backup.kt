@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.custom.glassdiscover.BuildConfig
+import com.custom.glassdiscover.listen.UpNext
+import com.custom.glassdiscover.mine.Alerts
+import com.custom.glassdiscover.mine.Breaks
 import com.custom.glassdiscover.mine.Clocks
 import com.custom.glassdiscover.mine.MySites
 import com.custom.glassdiscover.mine.Net
@@ -13,6 +16,9 @@ import com.custom.glassdiscover.mine.Rates
 import com.custom.glassdiscover.mine.ReadLater
 import com.custom.glassdiscover.mine.Weather
 import com.custom.glassdiscover.mine.Widgets
+import com.custom.glassdiscover.play.PlayView
+import com.custom.glassdiscover.read.ReaderPanel
+import com.custom.glassdiscover.watch.WatchNext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
@@ -45,6 +51,8 @@ object Backup {
         FeedOptions.ALL.forEach { options.put(it.key, FeedOptions.chosen(context, it)) }
         val sites = JSONArray(MySites(context).list().map { JSONObject().put("feed", it.feed).put("title", it.title).apply { if (it.group.isNotEmpty()) put("group", it.group) } })
         val later = JSONArray(ReadLater(context).list().map { it.json() })
+        // Set only once the person changed them, so that a fresh app doesn't bring its usual ones to another
+        val sizes = JSONObject().apply { NUMBERS.forEach { (key, _) -> if (prefs.contains(key)) put(key, prefs.getInt(key, 0)) } }
         return JSONObject().put("format", FORMAT).put("version", 1).put("app", BuildConfig.VERSION_NAME)
             .put("options", options).put("tabs", JSONArray(FeedOptions.tabOrder(context).map { it.key })).put("hidden", JSONArray(FeedOptions.hidden(context)))
             .put("theme", ThemePreferences.getThemeMode(context).key).put("source", ThemePreferences.getFeedSource(context).key)
@@ -55,7 +63,12 @@ object Backup {
             .put("later", later).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
             .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save())
             .put("highlights", JSONArray(com.custom.glassdiscover.read.Highlights(context).list().map { it.json() }))
+            .put("next", UpNext(context).save()).put("watch", WatchNext(context).save())
+            .put("alerts", Alerts.save(context)).put("breaks", Breaks.save(context)).put("numbers", sizes)
     }
+
+    /** Plain numbers that are set where they are used and not in the settings, with what each may be: the speeds of voices and episodes, the text of the reading view, and the best score of the little game. */
+    private val NUMBERS = mapOf("podcast_speed" to 50..300, "listen_speed" to 50..300, ReaderPanel.ZOOM to 60..220, PlayView.BEST to 0..100_000_000)
 
     /** Writes to the file that the person picked, and remembers it. Call it away from the screen's own thread. */
     fun save(context: Context, to: Uri): Boolean {
@@ -154,6 +167,15 @@ object Backup {
             Notes(context).merge(from.optJSONArray("notes"))
             Clocks(context).merge(from.optJSONArray("clocks"))
             Rates(context).merge(from.optJSONArray("pairs"))
+            UpNext(context).merge(from.optJSONArray("next"))
+            WatchNext(context).merge(from.optJSONArray("watch"))
+            Breaks.merge(context, from.optJSONArray("breaks"))
+            // After the sites, which they belong to
+            Alerts.merge(context, from.optJSONArray("alerts"))
+            from.optJSONObject("numbers")?.let { n ->
+                val now = ThemePreferences.prefs(context)
+                now.edit().apply { NUMBERS.forEach { (key, may) -> (n.opt(key) as? Int)?.takeIf { it in may }?.let { putInt(key, if (key == PlayView.BEST) maxOf(it, now.getInt(key, 0)) else it) } } }.apply()
+            }
             ThemePreferences.noteWebChange(context)
         }
     }

@@ -26,6 +26,7 @@ import com.custom.glassdiscover.mine.ReadStories
 import com.custom.glassdiscover.mine.YouTube
 import com.custom.glassdiscover.watch.InlineVideo
 import com.custom.glassdiscover.watch.VideoPanel
+import com.custom.glassdiscover.watch.WatchNext
 import com.custom.glassdiscover.read.ReaderPanel
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
@@ -243,6 +244,12 @@ class DiscoverWebViewController(
     private val lining = ArrayDeque<Pair<ReaderPanel.Story, Boolean>>()
 
     private fun playNext(story: ReaderPanel.Story, on: Boolean) {
+        // Videos have a line of their own, which the player at the top of the feed goes through
+        WatchNext.item(story.title, story.source, story.url)?.let {
+            val line = WatchNext(context)
+            if (!on) line.remove(it.video.id) else if (video?.shows(it.video.id) == true) onQueue() else line.add(it)
+            return
+        }
         lining.add(story to on)
         if (lining.size == 1) lineUp()
     }
@@ -268,7 +275,7 @@ class DiscoverWebViewController(
     }
 
     private val onQueue: () -> Unit = {
-        if (isStoryPage(webView.url)) webView.evaluateJavascript("window.__feedQueued && window.__feedQueued(${com.custom.glassdiscover.listen.UpNext(context).forPage()})", null)
+        if (isStoryPage(webView.url)) webView.evaluateJavascript("window.__feedQueued && window.__feedQueued(${com.custom.glassdiscover.listen.UpNext.inLine(context)})", null)
     }
 
     private var video: VideoPanel? = null
@@ -296,6 +303,15 @@ class DiscoverWebViewController(
             player.play(YouTube.Video(what.id, what.tall, at))
         }
         return true
+    }
+
+    /** From the list of what is in line: this video now, and the others after it. */
+    fun watchNow(item: WatchNext.Item) {
+        val link = Uri.parse(item.link)
+        com.custom.glassdiscover.listen.Playing.pause()
+        if (watch(link)) return
+        WatchNext(context).remove(item.video.id)
+        openStoryPage(link)
     }
 
     /** An episode plays at the bottom of the feed. [otherwise] when it isn't one that My feed has. */
@@ -352,7 +368,7 @@ class DiscoverWebViewController(
     private fun injectLater() {
         val dark = ThemePreferences.isDarkResolved(context)
         // Its own list stays as it is: no hidden words here, and no button to hide a site
-        val options = org.json.JSONObject(FeedOptions.forPage(context)).put("hidden", org.json.JSONArray()).put("hideAds", false).put("small", true).put("hideButton", false).put("save", true)
+        val options = org.json.JSONObject(FeedOptions.forPage(context)).put("hidden", org.json.JSONArray()).put("breaks", org.json.JSONArray()).put("hideAds", false).put("small", true).put("hideButton", false).put("save", true)
         webView.evaluateJavascript("window.__feedBlack = $dark;\nwindow.__feedLook = ${Looks.forPage(context)};\nwindow.__feedOptions = $options;\n$sharedScript\n$searchScript\n$laterScript\n$toolsScript\n${roomForPage()}\n$barScript\n${placeForPage()}", null)
         showLater()
     }
@@ -948,6 +964,12 @@ class DiscoverWebViewController(
         @JavascriptInterface
         fun sourcesSeen(json: String?) {
             webView.post { if (isStoryPage(webView.url)) com.custom.glassdiscover.mine.Sources.note(context, json.orEmpty().take(30_000)) }
+        }
+
+        /** The buttons after a site was hidden: not for good, but for some days. 0 ends it. */
+        @JavascriptInterface
+        fun takeBreak(name: String?, host: String?, days: Int) {
+            webView.post { if (isStoryPage(webView.url)) com.custom.glassdiscover.mine.Breaks.set(context, com.custom.glassdiscover.mine.Source(name.orEmpty().take(200), host.orEmpty().take(200)), days.coerceIn(0, 31)) }
         }
 
         @JavascriptInterface

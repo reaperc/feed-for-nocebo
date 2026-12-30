@@ -33,6 +33,8 @@ object FeedOptions {
     val ADS = Option("opt_ads", R.string.option_ads, intArrayOf(R.string.option_hidden, R.string.option_shown), 0)
     val SHARE = Option("opt_share", R.string.option_share, SHOWN_HIDDEN, 0)
     val HIDE_BUTTON = Option("opt_hide_button", R.string.option_hide_button, SHOWN_HIDDEN, 0)
+    /** The way to a break, right after a site was hidden: see [com.custom.glassdiscover.mine.Breaks]. */
+    val BREAKS = Option("opt_breaks", R.string.option_breaks, ON_OFF, 0)
     val SMALL = Option("opt_small", R.string.option_small, SHOWN_HIDDEN, 0)
     val MORE = Option(
         "opt_more", R.string.option_more,
@@ -108,6 +110,8 @@ object FeedOptions {
     val RADIO_SLEEP = Option("opt_radio_sleep", R.string.option_radio_sleep, intArrayOf(R.string.option_off, R.string.sleep_15, R.string.sleep_30, R.string.sleep_45, R.string.sleep_60), 0)
     /** The button that puts a story in line for My radio. */
     val PLAY_NEXT = Option("opt_play_next", R.string.option_play_next, intArrayOf(R.string.play_next_mine, R.string.play_next_all, R.string.option_hidden), 0)
+    /** The same button on videos: see [com.custom.glassdiscover.watch.WatchNext]. */
+    val VIDEO_NEXT = Option("opt_video_next", R.string.option_video_next, ON_OFF, 0)
     // The briefing: see [com.custom.glassdiscover.listen.Briefing]
     /** The button on My feed and on the home screen widget. */
     val BRIEF = Option("opt_brief", R.string.option_brief, SHOWN_HIDDEN, 0)
@@ -195,7 +199,7 @@ object FeedOptions {
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
         TABS, FIRST_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
         READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
@@ -276,6 +280,9 @@ object FeedOptions {
     /** Whether a tap on a YouTube video plays it in the feed. */
     fun playsHere(context: Context): Boolean = isOn(context, VIDEOS)
 
+    /** Whether videos can be put in line, which needs the player in the feed. */
+    fun queuesVideos(context: Context): Boolean = playsHere(context) && isOn(context, VIDEO_NEXT)
+
     /** Whether a video on My feed may start without a tap right now. */
     fun startsAlone(context: Context): Boolean =
         playsHere(context) && (get(context, AUTOPLAY) == 1 || get(context, AUTOPLAY) == 0 && !isMetered(context))
@@ -321,7 +328,8 @@ object FeedOptions {
         .put("hold", isOn(context, W_HOLD))
         .put("radio", isOn(context, RADIO))
         .put("queue", arrayOf("mine", "all", "")[get(context, PLAY_NEXT)])
-        .put("queued", com.custom.glassdiscover.listen.UpNext(context).forPage())
+        .put("queueVideos", queuesVideos(context))
+        .put("queued", com.custom.glassdiscover.listen.UpNext.inLine(context))
         .put("marks", com.custom.glassdiscover.read.Highlights(context).list().size)
         .put("briefing", isOn(context, BRIEF))
         .put("mix", MIX_EVERY[get(context, MIX)])
@@ -350,5 +358,7 @@ object FeedOptions {
         .put("undoLabel", context.getString(R.string.action_undo))
         .put("surprise", get(context, SURPRISE) != 2)
         .put("hidden", JSONArray(hidden(context)))
+        .put("breaks", com.custom.glassdiscover.mine.Breaks.forPage(context))
+        .put("breakDays", if (isOn(context, BREAKS)) JSONArray(com.custom.glassdiscover.mine.Breaks.DAYS.toList()) else JSONArray())
         .toString()
 }

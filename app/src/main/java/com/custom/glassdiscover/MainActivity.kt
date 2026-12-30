@@ -400,6 +400,11 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode == ASK_ALERTS) answered()
         if (requestCode == ASK_CALENDAR) calendarAnswered()
+        if (requestCode == ASK_RESTORED) restoredAlerts()
+    }
+
+    private fun restoredAlerts() {
+        if (Alerts.allowed(this)) Alerts.schedule(this) else Toast.makeText(this, R.string.alerts_wait, Toast.LENGTH_LONG).show()
     }
 
     /** Set when the button on My feed asked, so that the feed is there again after the answer. */
@@ -508,6 +513,10 @@ class MainActivity : Activity() {
                 found.restore(this)
                 Toast.makeText(this, R.string.backup_done, Toast.LENGTH_SHORT).show()
                 lookChanged()
+                // Alerts came back with it, and on a fresh app Android hasn't allowed them yet
+                if (Alerts.on(this).isNotEmpty() && !Alerts.allowed(this)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), ASK_RESTORED) else restoredAlerts()
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -1205,6 +1214,7 @@ class MainActivity : Activity() {
         private const val PICK_LIST_SAVE = 4
         private const val ASK_ALERTS = 5
         private const val ASK_CALENDAR = 6
+        private const val ASK_RESTORED = 7
         private const val ASKED_CALENDAR = "asked_calendar"
         private const val ACTION_LAUNCHER3_OVERLAY = "com.android.launcher3.WINDOW_OVERLAY"
     }

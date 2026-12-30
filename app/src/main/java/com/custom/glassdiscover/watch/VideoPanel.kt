@@ -18,6 +18,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.custom.glassdiscover.R
@@ -29,6 +30,7 @@ import com.custom.glassdiscover.theme.Looks
 /**
  * One YouTube video at the top of the feed, in YouTube's own embedded player, while the feed goes on below it. The
  * player has a web view of its own, which knows nothing of the feed. Nothing in it is blocked, changed or covered.
+ * When a video is over, the next one of [WatchNext] starts in the same player.
  */
 class VideoPanel(
     private val context: Context,
@@ -51,26 +53,71 @@ class VideoPanel(
     private var full: FrameLayout? = null
     private var fullDone: WebChromeClient.CustomViewCallback? = null
     private var size = 0 to 0
+    private val line = WatchNext(context)
+    private var next: ImageView? = null
+    /** YouTube's player is there and can take another video. */
+    private var ready = false
+    /** The feed is open. A closed one goes on to nothing. */
+    private var there = true
 
     val isOpen get() = view != null
     val isFull get() = full != null
+    fun shows(id: String) = isOpen && video?.id == id
 
     /** After the person tapped a video, and never by itself. */
     fun play(what: YouTube.Video) {
         val same = video?.id == what.id && trouble == 0 && isOpen
         if (same) return resume()
+        main.removeCallbacks(passOver)
         leaveFull()
         video = what
         title = ""
         trouble = 0
+        ready = false
         if (view == null) build() else place()
         showWords()
+        showNext()
         val player = web ?: return
         player.onResume()
         player.loadDataWithBaseURL(BASE, page(what), "text/html", "utf-8", null)
         main.removeCallbacks(noAnswer)
         main.postDelayed(noAnswer, ANSWER_MS)
         OverlayDiagnostics.recordVideo(context, "asked")
+    }
+
+    // ---- one after the other -------------------------------------------------------------------
+
+    /** On with the next in line. It comes in the same player, so the whole screen stays the whole screen. False when nothing is in line. */
+    private fun goOn(): Boolean {
+        val item = line.after(video?.id)?.takeIf { there && isOpen } ?: return false
+        main.removeCallbacks(passOver)
+        line.remove(video?.id)
+        val what = item.video
+        val player = web ?: return false
+        if (!ready) { play(what); title = item.title; showWords(); return true }
+        if (isFull && what.tall != video?.tall) leaveFull()
+        video = what
+        title = item.title
+        trouble = 0
+        if (!isFull) place()
+        showWords()
+        showNext()
+        player.evaluateJavascript("next('${what.id}', ${what.start})", null)
+        main.removeCallbacks(noAnswer)
+        main.postDelayed(noAnswer, ANSWER_MS)
+        OverlayDiagnostics.recordVideo(context, "asked, next in line")
+        return true
+    }
+
+    /** One that can't be played here doesn't hold up the others. Its words stand there for a moment first. */
+    private val passOver = Runnable { goOn() }
+
+    private val follow: () -> Unit = { showNext() }
+
+    private fun showNext() {
+        val item = line.after(video?.id)
+        next?.visibility = if (item == null) View.GONE else View.VISIBLE
+        next?.contentDescription = context.getString(R.string.video_next_says, item?.title.orEmpty())
     }
 
     private val noAnswer = Runnable { failed("no answer") }
@@ -86,6 +133,12 @@ class VideoPanel(
         }
         view?.keepScreenOn = false
         showWords()
+        // Without an answer it may work another time, so then it and everything after it waits
+        if (trouble != R.string.video_no_answer) {
+            line.remove(video?.id)
+            main.removeCallbacks(passOver)
+            if (line.after(video?.id) != null) main.postDelayed(passOver, PASS_MS)
+        }
     }
 
     private fun showWords() {
@@ -95,19 +148,23 @@ class VideoPanel(
 
     private fun heard(what: String) {
         when {
-            what == "ready" -> main.removeCallbacks(noAnswer)
+            what == "ready" -> { ready = true; main.removeCallbacks(noAnswer) }
             what.startsWith("title ") -> { title = what.substring(6).trim().take(200); if (trouble == 0) showWords() }
             what.startsWith("error ") -> failed(what.substring(6).take(12))
             what.startsWith("state ") -> {
                 val playing = what == "state 1" || what == "state 3"
                 view?.keepScreenOn = playing
+                // It's on its way, maybe with an ad in front
+                if (what != "state 0") main.removeCallbacks(noAnswer)
                 if (what == "state 1") {
                     main.removeCallbacks(noAnswer)
+                    main.removeCallbacks(passOver)
                     trouble = 0
                     showWords()
+                    line.remove(video?.id)
                     OverlayDiagnostics.recordVideo(context, "played")
                 }
-                if (what == "state 0") leaveFull()
+                if (what == "state 0" && !goOn()) leaveFull()
             }
         }
     }
@@ -175,6 +232,18 @@ class VideoPanel(
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(line, LinearLayout.LayoutParams(0, full, 1f))
+            addView(ImageView(context).apply {
+                id = R.id.video_next
+                setImageResource(R.drawable.ic_next)
+                imageTintList = android.content.res.ColorStateList.valueOf(look.accent)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val pad = (12 * density).toInt()
+                setPadding(pad, pad, pad, pad)
+                isFocusable = true
+                visibility = View.GONE
+                setOnClickListener { goOn() }
+                next = this
+            }, LinearLayout.LayoutParams((44 * density).toInt(), full))
             addView(button(R.id.video_share, R.string.reader_share, R.string.video_share_says) { video?.let { share(title, Uri.parse(it.link)) } }, LinearLayout.LayoutParams(wrap, full))
             addView(button(R.id.video_outside, R.string.video_outside, R.string.video_outside_says) { video?.let { outside(Uri.parse(it.link)) } }, LinearLayout.LayoutParams(wrap, full))
             addView(button(R.id.video_close, R.string.video_close, R.string.video_close_says) { close() }, LinearLayout.LayoutParams(wrap, full))
@@ -197,6 +266,7 @@ class VideoPanel(
         }
         host.addView(view, FrameLayout.LayoutParams(full, wrap, Gravity.TOP))
         host.addOnLayoutChangeListener(resized)
+        com.custom.glassdiscover.listen.UpNext.listen(follow)
         place()
     }
 
@@ -285,7 +355,9 @@ class VideoPanel(
     fun feedShown(now: Boolean) {
         main.removeCallbacks(sleep)
         main.removeCallbacks(forget)
+        there = now
         if (!isOpen) return
+        if (!now) main.removeCallbacks(passOver)
         if (now) {
             web?.onResume()
             return
@@ -317,6 +389,8 @@ class VideoPanel(
         main.removeCallbacks(noAnswer)
         main.removeCallbacks(sleep)
         main.removeCallbacks(forget)
+        main.removeCallbacks(passOver)
+        com.custom.glassdiscover.listen.UpNext.forget(follow)
         host.removeOnLayoutChangeListener(resized)
         view?.let(host::removeView)
         val old = web
@@ -324,6 +398,8 @@ class VideoPanel(
         frame = null
         web = null
         words = null
+        next = null
+        ready = false
         video = null
         old?.let { it.stopLoading(); host.post { it.destroy() } }
         room(0)
@@ -332,6 +408,7 @@ class VideoPanel(
     companion object {
         private const val ROW_DP = 48
         private const val ANSWER_MS = 15_000L
+        private const val PASS_MS = 6_000L
         private const val FORGET_MS = 10 * 60_000L
         private const val SAYS = "[Video] "
 
@@ -361,6 +438,7 @@ function onYouTubeIframeAPIReady() {
     }
   });
 }
+function next(id, at) { player.loadVideoById({ videoId: id, startSeconds: at }); }
 function begin(id, at) { player.mute(); player.loadVideoById({ videoId: id, startSeconds: at }); }
 function called() { try { const t = player.getVideoData().title; if (t) say('title ' + t); } catch (_) {} }
 </script><script src="https://www.youtube.com/iframe_api" onerror="say('error offline')"></script></body></html>"""

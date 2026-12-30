@@ -1038,7 +1038,7 @@ open class DiscoverOverlayService : Service() {
     private fun openUpNext() {
         val root = rootView ?: return
         if (next != null || quick != null || game != null) return
-        next = com.custom.glassdiscover.listen.UpNextPanel(root.context, root, intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom)) { next = null }
+        next = com.custom.glassdiscover.listen.UpNextPanel(root.context, root, intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom), watch = { webViewController?.watchNow(it) }) { next = null }
     }
 
     private fun openSettings(page: String) = leave(returns = true) { from ->

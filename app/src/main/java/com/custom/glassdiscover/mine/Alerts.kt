@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
+import com.custom.glassdiscover.home.StoryActivity
 import com.custom.glassdiscover.listen.Podcast
 import com.custom.glassdiscover.listen.PodcastService
 import com.custom.glassdiscover.theme.FeedOptions
@@ -25,13 +26,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Notices about new videos and episodes, only for the channels and shows that the person turned them on for. The phone
+ * Notices about new stories, videos and episodes, only for the sites that the person turned them on for. The phone
  * looks every few hours, when Android finds it a good moment. With none turned on, nothing ever runs.
  */
 object Alerts {
     private const val KEY = "alerts"
     private const val WAITING = "alert_waiting"
     private const val CHANNEL = "new_videos"
+    /** Apart from the other one, so that Android's settings can make each of them silent. */
+    private const val STORIES = "new_stories"
+    /** Came from a backup, and nothing was read yet. The first look only learns what there is. */
+    private const val UNREAD = "*"
     private const val JOB = 22
     private const val MOST_KNOWN = 80
     private const val RECENT_MS = 4 * 86_400_000L
@@ -58,6 +63,22 @@ object Alerts {
         synchronized(LOCK) {
             val all = read(context)
             if (on) all.put(id, JSONArray(links(MySites(context), id))) else all.remove(id)
+            write(context, all)
+        }
+        schedule(context)
+    }
+
+    /** For the backup. A site has another id on every phone, but its address stays. */
+    fun save(context: Context): JSONArray = on(context).let { on -> JSONArray(MySites(context).list().filter { it.id in on }.map { it.feed }) }
+
+    /** From a backup. What the person turned on here stays on. */
+    fun merge(context: Context, more: JSONArray?) {
+        val feeds = (0 until minOf(more?.length() ?: 0, MySites.MAX_SITES)).mapTo(HashSet()) { more!!.optString(it) }
+        if (feeds.isEmpty()) return
+        val sites = MySites(context)
+        synchronized(LOCK) {
+            val all = read(context)
+            sites.list().filter { it.feed in feeds && !all.has(it.id) }.forEach { all.put(it.id, JSONArray(links(sites, it.id).ifEmpty { listOf(UNREAD) })) }
             write(context, all)
         }
         schedule(context)
@@ -109,11 +130,12 @@ object Alerts {
         }
     }
 
-    /** One request for each channel, one after the other. */
+    /** One request for each site, one after the other. */
     fun look(context: Context, stop: () -> Boolean = { false }) {
         val sites = MySites(context)
         val on = on(context)
         val now = System.currentTimeMillis()
+        val hidden = Hidden(context)
         var failed = 0
         var told = 0
         sites.list().filter { it.id in on }.forEach { site ->
@@ -125,29 +147,38 @@ object Alerts {
                 val stories = sites.of(site.id)
                 val fresh = stories.filter { it.optString("u") !in known }
                 if (fresh.isNotEmpty()) write(context, all.put(site.id, JSONArray((stories.map { it.optString("u") } + known).distinct().take(MOST_KNOWN * 2))))
-                fresh.filter { it.optLong("d") > now - RECENT_MS }
+                // Nothing about what the person hid, or what takes a break
+                if (known == listOf(UNREAD)) emptyList() else fresh.filter { it.optLong("d") > now - RECENT_MS && !hidden.has(named(it, site)) }
             }
             if (new.isNotEmpty()) { tell(context, site, new); told += new.size }
         }
         OverlayDiagnostics.recordAlerts(context, "looked at ${on.size}, new=$told, no answer=$failed, ${java.time.Instant.ofEpochMilli(now)}")
     }
 
+    /** With the name of who wrote it, which the page has under the story. A topic has another one for each. */
+    private fun named(story: JSONObject, site: MySites.Site) = JSONObject(story.toString()).put("s", story.optString("by").ifEmpty { site.title })
+
     private fun tell(context: Context, site: MySites.Site, new: List<JSONObject>) {
         if (!allowed(context)) return
         val manager = context.getSystemService(NotificationManager::class.java)!!
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.alerts_channel), NotificationManager.IMPORTANCE_DEFAULT))
-        val first = new.first()
+        val first = named(new.first(), site)
+        val video = YouTube.isVideo(first.optString("u")) || YouTube.channelIn(site.feed) != null
+        val story = !video && !first.has("a")
+        val channel = if (story) STORIES else CHANNEL
+        manager.createNotificationChannel(NotificationChannel(channel, context.getString(if (story) R.string.alerts_channel_stories else R.string.alerts_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val sound = MySites.episode(first, site.title)
         val press = if (sound != null) PodcastService.press(context, PodcastService.PLAY, sound.json())
         else {
             val link = Uri.parse(first.optString("u"))
             if (link.scheme != "https" && link.scheme != "http") return
-            // Android picks the app for it, like for any other link
-            PendingIntent.getActivity(context, site.id.hashCode(), Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            // A story opens the way stories open in the feed. For a video Android picks the app, like for any other link
+            val open = if (story) StoryActivity.open(context, first) else Intent(Intent.ACTION_VIEW, link)
+            PendingIntent.getActivity(context, site.id.hashCode(), open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val more = if (new.size > 1) context.resources.getQuantityString(R.plurals.alerts_more, new.size - 1, new.size - 1) else ""
-        manager.notify(site.id, 1, Notification.Builder(context, CHANNEL).setSmallIcon(if (sound != null) R.drawable.ic_podcast else R.drawable.ic_play)
-            .setContentTitle(site.title).setContentText(first.optString("t") + more).setStyle(Notification.BigTextStyle().bigText(first.optString("t") + more))
+        val words = first.optString("t") + (if (first.has("by")) " \u00b7 " + first.optString("by") else "") + more
+        manager.notify(site.id, 1, Notification.Builder(context, channel).setSmallIcon(if (sound != null) R.drawable.ic_podcast else if (story) R.drawable.ic_set_stories else R.drawable.ic_play)
+            .setContentTitle(site.title).setContentText(words).setStyle(Notification.BigTextStyle().bigText(words))
             .setWhen(first.optLong("d")).setShowWhen(true).setAutoCancel(true).setContentIntent(press).build())
     }
 }

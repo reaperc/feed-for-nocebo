@@ -47,7 +47,7 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 
 Sun and air, Exchange rates, Word of the day, and Earthquakes only connect while you have them turned on. The app keeps each one's last answer on your phone, so there's something to show if the service doesn't answer.
 
-You can turn off the card of the day, saving for offline, and the notice about new versions. With an alert on, the app also asks those channels and shows every few hours in the background.
+You can turn off the card of the day, saving for offline, and the notice about new versions. With an alert on, the app also asks that website, topic, channel, or podcast every few hours in the background.
 
 When the app reads something out loud, in the reading view, on My radio, or in the briefing, it uses a voice that works on your phone itself. The text isn't sent to a voice service.
 
@@ -57,11 +57,11 @@ The home screen widget shows your stories to anyone who can see your home screen
 
 Your highlights stay on your phone, with the title and address of their story, until you remove them. They only leave it when you share or copy them, or in a backup file. Search only looks through what's already on your phone, so what you type isn't sent anywhere.
 
-To help you pick a source to block, the app keeps the names and websites of up to 150 sources that were in your feed in the last 30 days. That list stays on your phone, and it isn't in the backup. The sources you block are, along with your hidden words.
+To help you pick a source to block, the app keeps the names and websites of up to 150 sources that were in your feed in the last 30 days. That list stays on your phone, and it isn't in the backup. The sources you block or give a break are, along with your hidden words.
 
 The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
 
-A backup file holds your settings, lists, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
+A backup file holds your settings, lists, alerts, what you've lined up to play, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
 
 ## What Copy diagnostics holds
 

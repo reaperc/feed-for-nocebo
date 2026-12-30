@@ -773,7 +773,7 @@ class ReaderPanel(
         reader.stop()
     }
 
-    private companion object {
+    companion object {
         const val ZOOM = "reader_zoom"
         const val BAR_DP = 52
     }

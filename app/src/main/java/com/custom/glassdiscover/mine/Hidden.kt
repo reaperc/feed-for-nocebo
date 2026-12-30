@@ -5,9 +5,9 @@ import com.custom.glassdiscover.theme.FeedOptions
 import org.json.JSONObject
 import java.net.URI
 
-/** What the person hides, for what isn't drawn by the feed's page: the briefing, the home screen widget, and what is saved for later. The same rules as in feed_tools.js. */
+/** What the person hides, for what isn't drawn by the feed's page: the briefing, the home screen widget, alerts, and what is saved for later. The same rules as in feed_tools.js. */
 class Hidden(words: List<String>) {
-    constructor(context: Context) : this(FeedOptions.hidden(context))
+    constructor(context: Context) : this(FeedOptions.hidden(context) + Breaks.entries(context))
 
     private val rules: List<(JSONObject) -> Boolean> = words.map { entry ->
         if (isSource(entry)) return@map { s: JSONObject -> blocks(entry, Source(s.optString("s"), host(s))) }

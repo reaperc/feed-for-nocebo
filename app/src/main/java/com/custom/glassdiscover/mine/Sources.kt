@@ -64,7 +64,8 @@ object Sources {
         ThemePreferences.prefs(context).edit().putString(KEY, JSONArray(keep.map { JSONArray().put(it.source.name).put(it.source.host).put(it.day) }).toString()).apply()
     }
 
-    private fun clean(name: String, host: String): Source? {
+    /** Null for what isn't a source at all. */
+    fun clean(name: String, host: String): Source? {
         val words = name.replace(Regex("[\\s\\p{Cntrl}]+"), " ").trim().let { if (it.length in 2..60 && LETTER.containsMatchIn(it)) it else "" }
         val site = Hidden.siteOf(host)?.takeIf { it.length <= 70 && !it.endsWith("google.com") }.orEmpty()
         return if (words.isEmpty() && (site.isEmpty() || site == YOUTUBE)) null else Source(words, site)
@@ -83,9 +84,13 @@ object Sources {
     fun set(context: Context, source: Source, blocked: Boolean) {
         val now = rules(context)
         if (blocked) entries(source).filter { e -> now.none { it.equals(e, ignoreCase = true) } }.forEach { FeedOptions.changeHidden(context, it, true) }
-        else now.filter { Hidden.blocks(it, source) }.forEach { FeedOptions.changeHidden(context, it, false) }
+        // Turned on again means that it's there, whichever way it was left out. And blocked is more than a break
+        else unblock(context, source)
+        Breaks.set(context, source, 0)
         ThemePreferences.noteWebChange(context)
     }
+
+    fun unblock(context: Context, source: Source) = rules(context).filter { Hidden.blocks(it, source) }.forEach { FeedOptions.changeHidden(context, it, false) }
 
     /** What somebody typed: an address, also with everything around it, or a name. Null when it's neither. */
     fun typed(context: Context, text: String): Source? {

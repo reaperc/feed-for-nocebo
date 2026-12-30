@@ -1,6 +1,7 @@
 package com.custom.glassdiscover.settings
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.InputType
@@ -12,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.custom.glassdiscover.R
+import com.custom.glassdiscover.mine.Breaks
 import com.custom.glassdiscover.mine.Source
 import com.custom.glassdiscover.mine.Sources
 import com.custom.glassdiscover.theme.Looks
@@ -19,13 +21,15 @@ import com.custom.glassdiscover.theme.Palette
 import com.custom.glassdiscover.theme.SetupColors
 
 /**
- * Blocked sources: a box to type one, those that are blocked, and those that were in the feed lately. A line stays where
+ * Blocked sources: a box to type one, those that take a break, those that are blocked, and those that were in the feed
+ * lately. Each has a switch, and a button for a break of some days. A line stays where
  * it is when its switch is turned, so that the same press takes it back. It moves the next time the page opens.
  */
 class BlockedPage(
     private val screen: Activity, private val into: LinearLayout,
     /** A line with a switch, as on the other pages. What comes back draws its words and colors. */
     private val line: (LinearLayout, String, () -> String, () -> Boolean, () -> Unit) -> (Palette) -> Unit,
+    private val dialogTheme: () -> Int,
     private val onChange: () -> Unit
 ) {
     private val dp = screen.resources.displayMetrics.density
@@ -38,6 +42,7 @@ class BlockedPage(
     private val press = TextView(screen)
     private val box = LinearLayout(screen)
     private val lists = LinearLayout(screen)
+    private var resting: List<Source> = emptyList()
     private var blocked: List<Source> = emptyList()
     private var others: List<Source> = emptyList()
     private val draws = ArrayList<(Palette) -> Unit>()
@@ -92,8 +97,9 @@ class BlockedPage(
 
     /** What is blocked and what was seen may both have changed since the page was open last. */
     fun load() {
+        resting = Breaks.list(screen).map { it.source }
         blocked = Sources.blocked(screen)
-        others = Sources.list(screen).filter { s -> !Sources.isBlocked(screen, s) }.sortedBy { it.title.lowercase() }
+        others = Sources.list(screen).filter { s -> !Sources.isBlocked(screen, s) && Breaks.of(screen, s) == null }.sortedBy { it.title.lowercase() }
         draw()
     }
 
@@ -112,6 +118,7 @@ class BlockedPage(
         draws.clear()
         val part = field.text.toString().trim().lowercase()
         fun fits(s: Source) = part.isEmpty() || part in s.name.lowercase() || part in s.host
+        list(R.string.part_resting, resting.filter(::fits))
         list(R.string.part_blocked, blocked.filter(::fits))
         list(R.string.part_seen, others.filter(::fits))
         if (others.isEmpty()) small(R.string.seen_none)
@@ -139,17 +146,52 @@ class BlockedPage(
         lists.addView(card, LinearLayout.LayoutParams(full, wrap).apply { bottomMargin = px(16) })
         draws += { head.setTextColor(it.soft); SetupColors.card(card, it) }
         sources.forEach { s ->
-            draws += line(card, s.title, { says(s) }, { !Sources.isBlocked(screen, s) }) {
-                Sources.set(screen, s, !Sources.isBlocked(screen, s))
+            fun shows() = !Sources.isBlocked(screen, s) && Breaks.of(screen, s) == null
+            draws += line(card, s.title, { says(s) }, ::shows) {
+                Sources.set(screen, s, shows())
                 onChange()
             }
+            // Before the switch, so that both can be pressed by themselves
+            val row = card.getChildAt(card.childCount - 1) as LinearLayout
+            val rest = TextView(screen).apply {
+                tag = REST
+                setText(R.string.break_do)
+                contentDescription = screen.getString(R.string.break_from, s.title)
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                minHeight = px(48)
+                setPadding(px(10), 0, px(10), 0)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { askHowLong(s) }
+            }
+            row.addView(rest, row.childCount - 1, LinearLayout.LayoutParams(wrap, wrap))
+            draws += { rest.setTextColor(it.accent) }
         }
+    }
+
+    private fun askHowLong(s: Source) {
+        val now = Breaks.of(screen, s)
+        val names = listOf(R.string.break_day, R.string.break_week) + if (now != null) listOf(R.string.break_end) else emptyList()
+        AlertDialog.Builder(screen, dialogTheme()).setTitle(screen.getString(R.string.break_from, s.title))
+            .setItems(names.map { screen.getString(it) }.toTypedArray()) { _, i ->
+                Breaks.set(screen, s, Breaks.DAYS.getOrElse(i) { 0 })
+                com.custom.glassdiscover.theme.ThemePreferences.noteWebChange(screen)
+                onChange()
+                into.announceForAccessibility("${s.title}: ${says(s)}")
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun says(s: Source): String {
         val where = if (s.host == Sources.YOUTUBE) screen.getString(R.string.part_videos) else if (s.name.isEmpty()) "" else s.host
-        return listOf(if (Sources.isBlocked(screen, s)) screen.getString(R.string.part_blocked) else "", where).filter { it.isNotEmpty() }.joinToString(" \u00b7 ")
+        val rest = Breaks.of(screen, s)
+        return listOf(if (Sources.isBlocked(screen, s)) screen.getString(R.string.part_blocked) else if (rest != null) screen.getString(R.string.break_until, whenBack(rest.until)) else "", where).filter { it.isNotEmpty() }.joinToString(" \u00b7 ")
     }
+
+    /** "Thu, Dec 31, 1:15 PM", in the phone's own way of writing it. */
+    private fun whenBack(at: Long) = android.text.format.DateUtils.formatDateTime(screen, at, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_ALL or android.text.format.DateUtils.FORMAT_NO_YEAR)
 
     private fun block() {
         val source = Sources.typed(screen, field.text.toString()) ?: return
@@ -158,5 +200,10 @@ class BlockedPage(
         load()
         into.announceForAccessibility(screen.getString(R.string.blocked_now, source.title))
         onChange()
+    }
+
+    companion object {
+        /** On the button of a line, for tests. */
+        const val REST = "break"
     }
 }

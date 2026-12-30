@@ -364,9 +364,10 @@ class MySites(private val context: Context, private val openPage: (String) -> St
 
     private fun hasSound(id: String) = kept(id)?.optJSONArray("stories")?.optJSONObject(0)?.has("a") == true
 
-    fun forPage(): JSONArray = alertsOn(Alerts.on(context))
+    /** Without Android's permission no alert can come, so then none shows as on, and a tap asks for it. */
+    fun forPage(): JSONArray = alertsOn(if (Alerts.allowed(context)) Alerts.on(context) else emptySet())
 
-    private fun alertsOn(alerts: Set<String>): JSONArray = JSONArray(list().map { val (count, newest) = holds(it.id); val sound = hasSound(it.id); JSONObject().put("sound", sound).put("alert", it.id in alerts).put("canAlert", sound || YouTube.channelIn(it.feed) != null).put("topic", Topics.of(it.feed) != null).put("group", it.group).put("count", count).put("newest", newest).put("id", it.id).put("title", it.title).put("host", runCatching { URL(it.feed).host.removePrefix("www.") }.getOrDefault("")) })
+    private fun alertsOn(alerts: Set<String>): JSONArray = JSONArray(list().map { val (count, newest) = holds(it.id); val sound = hasSound(it.id); JSONObject().put("sound", sound).put("alert", it.id in alerts).put("canAlert", true).put("topic", Topics.of(it.feed) != null).put("group", it.group).put("count", count).put("newest", newest).put("id", it.id).put("title", it.title).put("host", runCatching { URL(it.feed).host.removePrefix("www.") }.getOrDefault("")) })
 
     companion object {
         fun episode(story: JSONObject, show: String) = com.custom.glassdiscover.listen.Podcast.Episode(story.optString("a"), story.optString("t"), show, story.optString("i"), story.optString("u"))

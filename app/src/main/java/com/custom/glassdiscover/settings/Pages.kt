@@ -72,7 +72,7 @@ object Plan {
         Page.STORIES to listOf(
             Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), on(FeedOptions.MIX, R.string.find_mix), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
             Section(R.string.part_left_out, listOf(to(Special.BLOCKED, R.string.find_blocked), to(Special.HIDDEN_WORDS, R.string.find_hidden), on(FeedOptions.ADS, R.string.find_hidden))),
-            Section(R.string.part_buttons, listOf(on(FeedOptions.SAVE, R.string.find_save), on(FeedOptions.SHARE), on(FeedOptions.HIDE_BUTTON, R.string.find_hidden))),
+            Section(R.string.part_buttons, listOf(on(FeedOptions.SAVE, R.string.find_save), on(FeedOptions.SHARE), on(FeedOptions.HIDE_BUTTON, R.string.find_hidden), on(FeedOptions.BREAKS, R.string.find_break))),
             Section(
                 R.string.part_more,
                 listOf(on(FeedOptions.GOOGLE_TOP), on(FeedOptions.SMALL), on(FeedOptions.FULL_WIDTH), on(FeedOptions.SPACING), on(FeedOptions.MORE, R.string.find_data), on(FeedOptions.FILL)), more = true
@@ -99,7 +99,7 @@ object Plan {
             Section(R.string.part_home, listOf(to(Special.HOME_ADD, R.string.find_home), on(FeedOptions.HOME_BACK, R.string.find_home), on(FeedOptions.HOME_PICTURES, R.string.find_home), on(FeedOptions.HOME_EVERY, R.string.find_home)))
         ),
         Page.MEDIA to listOf(
-            Section(R.string.part_videos, listOf(on(FeedOptions.VIDEOS, R.string.find_videos), on(FeedOptions.AUTOPLAY, R.string.find_videos))),
+            Section(R.string.part_videos, listOf(on(FeedOptions.VIDEOS, R.string.find_videos), on(FeedOptions.AUTOPLAY, R.string.find_videos), on(FeedOptions.VIDEO_NEXT, R.string.find_video_next))),
             Section(R.string.radio, listOf(on(FeedOptions.RADIO, R.string.find_radio), on(FeedOptions.PLAY_NEXT, R.string.find_play_next), on(FeedOptions.RADIO_PLAYS, R.string.find_radio), on(FeedOptions.RADIO_DATA, R.string.find_radio), on(FeedOptions.RADIO_SLEEP, R.string.find_radio))),
             Section(R.string.part_brief, listOf(on(FeedOptions.BRIEF, R.string.find_brief), on(FeedOptions.BRIEF_WEATHER, R.string.find_brief), on(FeedOptions.BRIEF_CALENDAR, R.string.find_brief), on(FeedOptions.BRIEF_NEWS, R.string.find_brief))),
             Section(R.string.part_voice, listOf(to(Special.VOICE_BETTER, R.string.find_voice), to(Special.VOICE_CHOOSE, R.string.find_voice))),
@@ -143,6 +143,7 @@ object Plan {
         Place(Page.LOOK, R.id.bars_title, R.string.option_bar, R.string.find_bar),
         Place(Page.LOOK, R.id.row_accent, R.string.option_accent, R.string.find_style),
         Place(Page.BLOCKED, R.id.edit_block, R.string.block_title, R.string.find_blocked),
+        Place(Page.BLOCKED, R.id.blocked_lists, R.string.break_title, R.string.find_break),
         Place(Page.MINE, R.id.text_sites, R.string.place_sites, R.string.find_sites),
         Place(Page.OFFLINE, R.id.card_offline, R.string.offline_clear, R.string.find_offline),
         Place(Page.TABS, R.id.card_source, R.string.step_feed_source_title, R.string.find_source),

@@ -115,4 +115,7 @@
     <item name="btn_block" type="id" />
     <item name="blocked_lists" type="id" />
     <item name="btn_top" type="id" />
+    <item name="video_next" type="id" />
+    <item name="next_videos" type="id" />
+    <item name="next_watch" type="id" />
 </resources>

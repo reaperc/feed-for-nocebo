@@ -96,9 +96,11 @@
     <string name="podcast_place">Position in the episode</string>
     <string name="podcast_channel">Podcast player</string>
     <string name="alerts_channel">New videos and episodes</string>
+    <string name="alerts_channel_stories">New stories from websites and topics</string>
+    <string name="alerts_wait">Your alerts are back, but notifications are turned off for this app. Turn them on in Android\'s settings to get them.</string>
     <string name="alerts_on">You\'ll get a notification when %1$s has something new.</string>
     <string name="alerts_not_allowed">Notifications are turned off for this app. Turn them on for Feed for Nocebo in Android\'s settings, then tap the alert again.</string>
-    <string name="option_alerts">Check for new videos and episodes</string>
+    <string name="option_alerts">Check for something new</string>
     <string name="alerts_1">About every hour</string>
     <string name="alerts_3">About every 3 hours</string>
     <string name="alerts_6">About every 6 hours</string>
@@ -322,7 +324,7 @@
     <string name="reader_page">Open page</string>
     <string name="reader_page_says">Open the web page of this article</string>
     <string name="backup_title">Backup</string>
-    <string name="backup_none">Save your sites, saved stories, highlights, notes, countdowns, and settings to a file, so you can get them back later or move them to another phone. Your Google sign-in isn\'t included. Anyone who opens the file can read what\'s in it.</string>
+    <string name="backup_none">Save your sites, alerts, saved stories, highlights, notes, countdowns, Play next list, and settings to a file, so you can get them back later or move them to another phone. Your Google sign-in isn\'t included. Anyone who opens the file can read what\'s in it.</string>
     <string name="backup_kept">Your backup is saved as %1$s and updates by itself. Last saved %2$s.</string>
     <string name="backup_once">Your backup is saved as %1$s, last updated %2$s. It can\'t update by itself there, so save it again after you change something.</string>
     <string name="backup_lost">The app can\'t find your backup file anymore. Save a new one.</string>
@@ -333,7 +335,7 @@
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed">Couldn\'t save the backup there. Try another place.</string>
     <string name="backup_not_ours">That file isn\'t a backup from this app.</string>
-    <string name="backup_question">Restore the backup from %1$s? It has %2$s. Your look and options will change to the ones in the backup. Your sites, hidden words, saved stories, and highlights stay, and the ones in the backup are added.</string>
+    <string name="backup_question">Restore the backup from %1$s? It has %2$s. Your look and options will change to the ones in the backup. Your sites, alerts, hidden words, saved stories, highlights, and Play next list stay, and the ones in the backup are added.</string>
     <string name="backup_undated">an unknown date</string>
     <string name="backup_do_restore">Restore</string>
     <string name="backup_done">Backup restored</string>
@@ -425,7 +427,7 @@
     <string name="reset_says">Go back to the defaults. You keep your style, sites, and hidden words.</string>
     <string name="sites_none">You haven\'t added any sites yet. Open My feed and tap “Add” to add websites, channels, podcasts, and topics.</string>
     <plurals name="sites_some"><item quantity="one">You follow %d site or topic. To add, group, or remove sites, open My feed.</item><item quantity="other">You follow %d sites and topics. To add, group, or remove sites, open My feed.</item></plurals>
-    <string name="media_note">To get notified about new videos or episodes, open your list of sites on My feed and tap “Alerts off” next to a channel or podcast.</string>
+    <string name="media_note">To get a notification when there\'s something new, open your list of sites on My feed and tap “Alerts off” next to a website, topic, channel, or podcast. Each one tells you at most once every time the app checks. You won\'t hear about sources you blocked or gave a break.</string>
     <string name="about">Version %1$s</string>
     <string name="place_sites">Sites, channels, and topics</string>
     <string name="quick_more">More</string>
@@ -449,7 +451,7 @@
     <string name="find_countdowns">calendar date days birthday</string>
     <string name="find_recap">statistics month counts</string>
     <string name="find_videos">autoplay play mute sound mobile data channel</string>
-    <string name="find_alerts">notifications podcasts channels new episodes look</string>
+    <string name="find_alerts">notifications notify podcasts channels websites topics news new stories episodes videos look</string>
     <string name="find_first">start default tab sort</string>
     <string name="find_swipe">gesture drag distance length gestures</string>
     <string name="find_story_swipe">gesture save hide</string>
@@ -833,7 +835,7 @@
     <string name="play_next_all">On every tab</string>
     <string name="find_play_next">queue line up add story episode my radio order listen later</string>
     <string name="next_title">Up next</string>
-    <string name="next_none">Nothing is lined up. Tap Play next on a story or an episode to add it.</string>
+    <string name="next_none">Nothing is lined up. Tap Play next on a story, an episode, or a video to add it.</string>
     <string name="next_one">My radio plays this next.</string>
     <string name="next_hint">My radio plays these from top to bottom. Hold one and drag it to move it.</string>
     <string name="next_clear">Clear</string>
@@ -854,7 +856,7 @@
     <string name="find_voice">tts text to speech engine marmalade voice robotic listen read aloud f-droid better</string>
     <!-- Version 4.3: blocked sources, return to top, corners -->
     <string name="page_blocked">Blocked sources</string>
-    <string name="blocked_note">Block a source, and its stories disappear from Discover, News, and My feed. You can block it before it ever shows up. Turn it back on, and its stories come back. What you saved in Read later stays there.</string>
+    <string name="blocked_note">Block a source, and its stories disappear from Discover, News, and My feed. You can block it before it ever shows up. Turn it back on, and its stories come back.\n\nOnly need a rest from it? Tap Break and pick a day or a week. After that, it comes back by itself. What you saved in Read later stays there.</string>
     <string name="block_title">Block a source</string>
     <string name="block_hint">example.com or a name</string>
     <string name="block_do">Block</string>
@@ -871,4 +873,24 @@
     <string name="option_top_button">Return to top button</string>
     <string name="find_top_button">scroll back to top up arrow floating button jump</string>
     <string name="find_corners">round rounded square soft shape edges squarish</string>
+
+    <!-- Version 4.4: a break from a source, videos in line, alerts for websites, a fuller backup -->
+    <string name="break_do">Break</string>
+    <string name="break_title">Take a break from a source</string>
+    <string name="break_from">Take a break from %1$s</string>
+    <string name="break_day">For a day</string>
+    <string name="break_week">For a week</string>
+    <string name="break_end">End the break now</string>
+    <string name="break_until">Back %1$s</string>
+    <string name="part_resting">Taking a break</string>
+    <plurals name="sum_resting"><item quantity="one">%d on a break</item><item quantity="other">%d on a break</item></plurals>
+    <string name="option_breaks">Offer a break when you hide a site</string>
+    <string name="find_break">break pause snooze mute a day a week hide for a while source site</string>
+    <string name="option_video_next">Play next for videos</string>
+    <string name="find_video_next">queue line up next video watch later playlist youtube</string>
+    <string name="video_next_says">Next video: %1$s</string>
+    <string name="next_videos">Videos</string>
+    <string name="next_videos_note">These play one after the other at the top of the feed, while it\'s open. My radio skips them, because YouTube videos can\'t play in the background here.</string>
+    <string name="next_video">Video</string>
+    <string name="next_watch">Watch</string>
 </resources>

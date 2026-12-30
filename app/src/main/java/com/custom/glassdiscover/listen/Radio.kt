@@ -9,6 +9,7 @@ import android.widget.Toast
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.bridge.Launcher
 import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
+import com.custom.glassdiscover.mine.Hidden
 import com.custom.glassdiscover.mine.MySites
 import com.custom.glassdiscover.mine.Net
 import com.custom.glassdiscover.mine.Offline
@@ -92,7 +93,8 @@ object Radio {
         val sites = MySites(context)
         val heard = Heard(context).all()
         val now = System.currentTimeMillis()
-        val shows = if (sites.everHeard()) sites.list().map { site -> sites.of(site.id).filter { it.has("a") }.mapNotNull { s -> MySites.episode(s, s.optString("s").ifEmpty { site.title })?.let { it to s.optLong("d") } } } else emptyList()
+        val hidden = Hidden(context)
+        val shows = if (sites.everHeard()) sites.list().map { site -> sites.of(site.id).filter { it.has("a") && !hidden.has(JSONObject().put("t", it.optString("t")).put("u", it.optString("u")).put("s", site.title)) }.mapNotNull { s -> MySites.episode(s, s.optString("s").ifEmpty { site.title })?.let { it to s.optLong("d") } } } else emptyList()
         val known = HashMap<String, Podcast.Episode>()
         Offline(context).known().forEach { known[it.link] = it }
         shows.flatten().forEach { known[it.first.link] = it.first }

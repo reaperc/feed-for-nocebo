@@ -17,7 +17,9 @@
 - Exchange rates change about once a day, and banks and cards use their own.
 - The status bar hides while you read on the one phone that's been tried. Others may keep it on the screen.
 - Word meanings come from the English Wiktionary, so they're in English, and you need a connection. You can keep up to 500 highlights.
-- The **Play next** button isn't on videos, and what you've lined up isn't in the backup. On Discover and News, the button only shows if you turn that on.
+- On Discover and News, the **Play next** button only shows if you turn that on.
+- Videos you've lined up play while the feed is open. My radio skips them, because YouTube videos can't play in the background here. If YouTube won't let one play in the app, the next one starts.
+- What you line up after your last backup isn't in it. A break you've given a source keeps its end date in the backup, so it can be over by the time you restore it.
 - The reading view doesn't get around paywalls or sites that refuse it.
 - My radio skips those articles too, and any in a language your phone has no voice for. If six in a row won't play, it stops.
 - The briefing speaks English, so it skips headlines in other alphabets. It also skips videos, episodes, and comics.
@@ -28,5 +30,5 @@
 - Videos aren't saved for offline, and neither are stories from sites that ask for no copies or are for subscribers only. Android decides when the saving runs.
 - With the **Fully clear** status bar, the clock can be hard to read over a bright picture, because Android and Nocebo choose its color.
 - Keep a backup of your lists. One phone lost its sites and options once, and the cause was never found. The app keeps a spare copy of the site list.
-- Android decides when the app may look for new videos and episodes, so an alert can come hours late.
+- Android decides when the app may look for something new, so an alert can come hours late. You hear from each website, topic, channel, or podcast once per look at most. After you restore a backup, the first look only notes what's there already.
 - The app depends on Google's page layout and on how Nocebo finds its companion. An update to either can break it.

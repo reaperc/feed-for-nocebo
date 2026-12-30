@@ -112,7 +112,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         blocked = BlockedPage(screen, screen.requireViewById(R.id.page_blocked), { into, name, says, isOn, press ->
             // Not one of the lines that stay, so it isn't kept with them
             row(into, name, 0, says, isOn, press = press).also { rows -= it; it.plain = false }::refresh
-        }) { refresh() }
+        }, { if (ThemePreferences.isDarkResolved(screen)) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert }) { refresh() }
         screen.requireViewById<View>(R.id.page_back).setOnClickListener { back() }
         clear.setOnClickListener { search.setText("") }
         search.addTextChangedListener(object : TextWatcher {
@@ -236,7 +236,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
 
     private fun valueOf(item: Item): String = item.option?.let { screen.getString(it.labels[FeedOptions.get(screen, it)]) } ?: when (item.special!!) {
         Special.HIDDEN_WORDS -> FeedOptions.hidden(screen).size.let { if (it == 0) screen.getString(R.string.hidden_none) else it.toString() }
-        Special.BLOCKED -> Sources.blocked(screen).size.let { if (it == 0) screen.getString(R.string.blocked_none) else it.toString() }
+        Special.BLOCKED -> leftOut().ifEmpty { screen.getString(R.string.blocked_none) }
         Special.TAB_ORDER -> FeedOptions.tabOrder(screen).joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
         Special.WIDGET_ORDER -> shown()
         Special.HOME_ADD -> screen.getString(if (com.custom.glassdiscover.home.HomeWidget.ids(screen).isEmpty()) R.string.home_add_says else R.string.home_add_there)
@@ -259,6 +259,10 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Special.STYLE_USE -> screen.getString(R.string.style_use_says)
         Special.STYLE_BACK -> screen.getString(R.string.style_back_says)
     }
+
+    /** How many sources are blocked, and how many take a break. */
+    private fun leftOut() = listOf(R.plurals.sum_blocked to Sources.blocked(screen).size, R.plurals.sum_resting to com.custom.glassdiscover.mine.Breaks.list(screen).size)
+        .filter { it.second > 0 }.joinToString(", ") { (words, n) -> screen.resources.getQuantityString(words, n, n) }
 
     /** The widgets that are on, in their order. */
     private fun shown() = Widgets.order(screen).filter { Widgets.isOn(screen, it) }.joinToString(", ") { screen.getString(it.title) }.ifEmpty { screen.getString(R.string.widgets_none) }
@@ -319,7 +323,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             Page.LOOK -> screen.getString(R.string.sum_look, screen.getString(Looks.chosen(screen, ThemePreferences.isDarkResolved(screen)).name), now(FeedOptions.TEXT_SIZE).lowercase()) +
                 if (ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM) screen.getString(R.string.sum_look_follow) else ""
             Page.STORIES -> FeedOptions.hidden(screen).size.let { screen.getString(if (FeedOptions.get(screen, FeedOptions.OPEN) == 0) R.string.sum_stories_web else R.string.sum_stories_reader) + if (it == 0) "" else ", " + screen.resources.getQuantityString(R.plurals.sum_hidden, it, it) }
-            Page.BLOCKED -> Sources.blocked(screen).size.let { if (it == 0) screen.getString(R.string.sum_blocked_none) else count(R.plurals.sum_blocked, it) }
+            Page.BLOCKED -> leftOut().ifEmpty { screen.getString(R.string.sum_blocked_none) }
             Page.READING -> Plan.SECTIONS.getValue(Page.READING).flatMap { it.items }.filter { it.option !== FeedOptions.MARK_COLOR }.count { if (it.option === FeedOptions.READ_FOLLOW) com.custom.glassdiscover.read.Follow.isOn(screen) else FeedOptions.isOn(screen, it.option!!) }.let { if (it == 0) screen.getString(R.string.sum_reading_plain) else screen.resources.getQuantityString(R.plurals.sum_reading, it, it) }
             Page.MINE -> MySites(screen).list().size.let { if (it == 0) screen.getString(R.string.sum_mine_none) else screen.resources.getQuantityString(R.plurals.backup_sites, it, it) }
             Page.WIDGETS -> Widgets.order(screen).filter { Widgets.isOn(screen, it) }.map { screen.getString(it.title) }.let { if (it.size < 4) shown() else screen.getString(R.string.sum_widgets, it[0], it[1], it.size - 2) }

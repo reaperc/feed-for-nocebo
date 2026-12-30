@@ -77,11 +77,19 @@
   const squash = t => plain(t).replace(/[^\p{L}\p{N}]/gu, '');
   const mainOf = site => { const p = site.split('.'); return p.length === 2 || p.length === 3 && /^(co|com|org|net|ne|or|ac|gov|go)$/.test(p[1]) ? squash(p[0]) : null; };
   const noAddress = s => !s.host || s.host === 'news.google.com';
+  // A source that takes a break is left out like a hidden one, until its time is over. The page can stay open that long,
+  // so it looks at the clock itself, and wakes up when the first one ends
+  const breaksNow = () => {
+    const now = Date.now(), all = (opts().breaks || []).filter(b => b.u > now);
+    clearTimeout(window.__feedBreakOver);
+    if (all.length) window.__feedBreakOver = setTimeout(() => window.__feedToolsRun(), Math.min(2 ** 31 - 1, Math.min(...all.map(b => b.u)) - now + 50));
+    return all.map(b => b.e);
+  };
   const readRules = () => {
-    const key = JSON.stringify(opts().hidden || []);
+    const all = [...(opts().hidden || []), ...breaksNow()], key = JSON.stringify(all);
     if (key === rulesFor) return;
     rulesFor = key;
-    rules = (opts().hidden || []).map(entry => {
+    rules = all.map(entry => {
       const text = plain(entry);
       if (text.startsWith('site:')) {
         const name = text.slice(5).trim();
@@ -306,15 +314,17 @@
     // Kept for an undo, which would otherwise lose the picture of a hidden story
     s.picture = pictureOf(s);
     setSaved(s, on);
-    showUndo(on ? opts().savedLabel || 'Saved to Read later' : opts().removedLabel || 'Removed from Read later', () => setSaved(s, !on), true, on && canPlay(s) && !isQueued(s) ? ['Play next', () => { if (!isQueued(s)) toggleQueued(s); }] : null);
+    showUndo(on ? opts().savedLabel || 'Saved to Read later' : opts().removedLabel || 'Removed from Read later', () => setSaved(s, !on), true, on && canPlay(s) && !isQueued(s) ? [['Play next', () => { if (!isQueued(s)) toggleQueued(s); }]] : null);
   };
   window.__feedSaved = list => { opts().later = list; window.__feedToolsRun(); };
 
-  // ---- in line for My radio --------------------------------------------------------------
+  // ---- in line for My radio, or for the player at the top of the feed -----------------------
 
   // Its own pages have room for one button more. On Google's it's only there if the person wants it
   const ownPage = window.location.hostname === 'my-feed.invalid' && !/^\/kept/.test(location.pathname);
-  const canPlay = s => !!s.url && !!(window.GlassBridge && window.GlassBridge.playNext) && !!opts().queue && !/^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url);
+  const isTube = s => /^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url);
+  const isVideo = s => /^https?:\/\/((www\.|m\.)?youtube\.com\/(watch\?|shorts\/|live\/)|youtu\.be\/)/.test(s.url);
+  const canPlay = s => !!s.url && !!(window.GlassBridge && window.GlassBridge.playNext) && !!opts().queue && (!isTube(s) || opts().queueVideos === true && isVideo(s));
   let queuedFor = null, queued = new Set();
   const isQueued = s => {
     if (queuedFor !== opts().queued) { queuedFor = opts().queued; queued = new Set(queuedFor || []); }
@@ -330,7 +340,7 @@
   const toggleQueued = (s) => {
     const on = !isQueued(s);
     setQueued(s, on);
-    showUndo(on ? 'Up next on My radio' : 'Taken off My radio', () => setQueued(s, !on), true, on ? ['See list', () => bridge('upNext')] : null);
+    showUndo(isTube(s) ? (on ? 'Up next in your videos' : 'Taken off your videos') : on ? 'Up next on My radio' : 'Taken off My radio', () => setQueued(s, !on), true, on ? [['See list', () => bridge('upNext')]] : null);
   };
   window.__feedQueued = list => { opts().queued = list; window.__feedToolsRun(); };
 
@@ -386,7 +396,11 @@
           have.save.querySelector('path').setAttribute('fill', on ? 'currentColor' : 'none');
         }
       }
-      if (kind === 'queue') have.queue.setAttribute('aria-pressed', isQueued(s));
+      if (kind === 'queue') {
+        have.queue.setAttribute('aria-pressed', isQueued(s));
+        const says = isTube(s) ? 'Play this video next' : 'Play next on My radio';
+        if (have.queue.getAttribute('aria-label') !== says) have.queue.setAttribute('aria-label', says);
+      }
     });
     return { s, wanted, have, area };
   };
@@ -400,6 +414,20 @@
     const same = s.box.querySelector('.same'), under = same ? same.offsetHeight : 0; // the list in a card of several sites
     const y = menu ? menu.top + menu.height / 2 - SIZE / 2 - area.top : (news ? 0 : area.height - under - SIZE / 2 - (usual ? usual.middle : 26));
     return () => wanted.forEach((kind, i) => place(have[kind], right - SIZE * (i + 1), y));
+  };
+
+  // Not for good, only for some days: takes back the hiding that was just done
+  const DAY = 864e5, daysWords = n => n === 1 ? 'a day' : n === 7 ? 'a week' : n + ' days';
+  const takeBreak = (s, entries, added, days) => {
+    const back = days => {
+      opts().breaks = (opts().breaks || []).filter(b => !entries.includes(b.e)).concat(days ? entries.map(e => ({ e, u: Date.now() + days * DAY })) : []);
+      bridge('takeBreak', sourceOf(s) || '', (s.host || '').replace(/^(www|m|amp)\./, ''), days);
+      window.__feedToolsRun();
+    };
+    opts().hidden = (opts().hidden || []).filter(x => !added.includes(x));
+    added.forEach(e => bridge('setHidden', e, false));
+    back(days);
+    showUndo(`${sourceOf(s) || entries[0]}: back in ${daysWords(days)}`, () => back(0), true);
   };
 
   // Adds the publisher to the hidden list: its address, and its name for Google News
@@ -419,7 +447,7 @@
       opts().hidden = list.filter(x => !added.includes(x));
       added.forEach(e => bridge('setHidden', e, false));
       window.__feedToolsRun();
-    });
+    }, false, window.GlassBridge && window.GlassBridge.takeBreak ? (opts().breakDays || []).map(n => [n === 7 ? '1 week' : n === 1 ? '1 day' : n + ' days', () => takeBreak(s, entries, added, n), `Hide it only for ${daysWords(n)}`]) : null);
   };
 
   let undoTimer;
@@ -436,13 +464,14 @@
     back.textContent = opts().undoLabel || 'Undo';
     back.addEventListener('click', e => { e.stopPropagation(); clearTimeout(undoTimer); bar.remove(); undo(); });
     bar.append(text);
-    if (more) {
+    (more || []).forEach(([word, act, says]) => {
       const other = document.createElement('button');
       other.type = 'button';
-      other.textContent = more[0];
-      other.addEventListener('click', e => { e.stopPropagation(); clearTimeout(undoTimer); bar.remove(); more[1](); });
+      other.textContent = word;
+      if (says) other.setAttribute('aria-label', says);
+      other.addEventListener('click', e => { e.stopPropagation(); clearTimeout(undoTimer); bar.remove(); act(); });
       bar.append(other);
-    }
+    });
     bar.append(back);
     document.body.appendChild(bar);
     clearTimeout(undoTimer);
@@ -606,7 +635,7 @@
       `#feed-swipe{position:fixed!important;z-index:9998;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;pointer-events:none;font:600 14px Roboto,system-ui,sans-serif}#feed-swipe svg{flex:0 0 auto}` +
       `#feed-undo{position:fixed!important;left:12px;right:12px;bottom:calc(16px + var(--feed-low,0px));z-index:9999;display:flex;align-items:center;justify-content:space-between;` +
       `padding:6px 8px 6px 16px;border-radius:12px;border:1px solid ${c.soft};background:${c.card};color:${c.ink};font:14px Roboto,system-ui,sans-serif}` +
-      `#feed-undo span{flex:1;min-width:0}#feed-undo button{flex:0 0 auto;min-height:40px;padding:0 14px;border:0;background:none;color:${c.accent};font:inherit;font-weight:600}`;
+      `#feed-undo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}#feed-undo button{flex:0 0 auto;min-height:40px;padding:0 11px;border:0;background:none;color:${c.accent};font:inherit;font-weight:600}`;
     if (el.textContent !== css) el.textContent = css;
   };
 
@@ -765,7 +794,7 @@
     };
     window.__feedToolsObserver = new MutationObserver(() => {
       // Unwanted stories go before they are ever drawn; the rest can wait a moment
-      if ((opts().hidden || []).length || opts().hideAds !== false || opts().small === false || opts().seen === 'hide' || gone.size) filter(news ? newsStories() : discoverStories());
+      if ((opts().hidden || []).length || (opts().breaks || []).length || opts().hideAds !== false || opts().small === false || opts().seen === 'hide' || gone.size) filter(news ? newsStories() : discoverStories());
       soon();
     });
     window.__feedToolsObserver.observe(document.body, { childList: true, subtree: true });

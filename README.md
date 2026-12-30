@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Coming from 4.2 or older?** Version 4.3 needs a one-time reinstall. Save a backup in the app first, then [follow these six steps](#coming-from-42-or-older). Your sites, saved stories, and settings come back.
+> **Coming from 4.2 or older?** You need to reinstall the app once. Save a backup in the app first, then [follow these six steps](#coming-from-42-or-older). Your sites, saved stories, and settings come back.
 
 In December 2026, an update to the Google app broke the news feed in Nocebo Launcher, the one you get when you swipe right on the home screen. This app brings it back. It also gives you a second feed that you fill yourself, with the websites, YouTube channels, and podcasts you like.
 
@@ -47,6 +47,8 @@ Discover doesn't have to be all Google's picks, either. After every five stories
 
 Tired of one website? Open **Stories** in the settings and tap **Blocked sources**. You can switch off any source that's been in your feed lately, or type one in before it ever shows up. Its stories disappear from Discover, News, and *My feed*, and you can bring them back with one tap.
 
+If you only need a rest from it, tap **Break** next to its name and pick a day or a week. After that, it comes back by itself.
+
 The app also hides stories that Google marks as ads, unless you turn that off.
 
 If you scroll a long way down, there's a small button that takes you back to the top. It's off at first, and you can turn it on under **Tabs and swipes**.
@@ -76,6 +78,8 @@ Each of these has its own switch on the **Reading view** page in the settings.
 </p>
 
 YouTube videos play right in the feed. Podcasts do too, and they keep playing after you close it.
+
+To line up a few videos, tap **Play next** on each one. They play one after the other at the top of the feed, for as long as it's open.
 
 <br>
 
@@ -191,8 +195,8 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 
 - When it's snowing or raining in your town, it snows or rains in the feed too.
 - If you can't decide what to read, shake your phone and the app picks a story for you.
-- You can get a notification when a YouTube channel or podcast has something new. You turn it on for each one separately.
-- You can save your sites, notes, and settings to a backup file, or bring in your feeds from another feed reader as an OPML file.
+- You can get a notification when a website, topic, YouTube channel, or podcast has something new. You turn it on for each one separately.
+- You can save your sites, alerts, notes, Play next list, and settings to a backup file, or bring in your feeds from another feed reader as an OPML file.
 - There's also a secret in the app somewhere. If you're the impatient type, you might find it.
 
 <sub>The pictures on this page are drawings of the app, not screenshots, and the stories in them are made up.</sub>
@@ -217,7 +221,7 @@ Your settings stay. If swiping right stops working after an update, force stop N
 
 ### Coming from 4.2 or older
 
-Version 4.3 is signed with a new key, and Android won't install it over an older version. So you need to reinstall the app once. After that, updates work the way they always have.
+Since version 4.3, the app is signed with a new key, and Android won't install it over an older version. So you need to reinstall the app once. After that, updates work the way they always have.
 
 1. In the app's settings, open **Backup and help** and tap **Save to a file**. Pick a place like Downloads or Google Drive.
 2. **Check that the file is there.** Uninstalling deletes everything in the app.
@@ -259,7 +263,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next. Blocking a source, the smaller text sizes, and the button that takes you back to the top work there too.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

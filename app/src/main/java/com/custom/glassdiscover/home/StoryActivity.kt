@@ -24,7 +24,7 @@ import com.custom.glassdiscover.web.StorySharer
 import org.json.JSONObject
 
 /**
- * A tap on a story of the home screen widget. The story opens the way stories open in the feed: in the browser, or in
+ * A tap on a story of the home screen widget, or on the notice about a new one. The story opens the way stories open in the feed: in the browser, or in
  * the reading view, which has this screen to itself. An episode plays, and a video opens in the phone's own app for it.
  */
 class StoryActivity : Activity() {
@@ -139,6 +139,9 @@ class StoryActivity : Activity() {
 
     companion object {
         private const val STORY = "story"
+
+        /** A tap on the notice about a story. The address makes it one of its own, apart from that of the widget. */
+        fun open(context: Context, s: JSONObject): Intent = fill(s).setClass(context, StoryActivity::class.java).setData(Uri.parse(s.optString("u")))
 
         /** What a row of the widget adds to the tap. */
         fun fill(s: JSONObject): Intent = Intent().putExtra(STORY, JSONObject().apply { for (k in listOf("t", "u", "s", "i", "a", "d")) if (s.has(k)) put(k, s.get(k)) }.toString())
