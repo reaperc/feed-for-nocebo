@@ -140,7 +140,7 @@ object Backup {
             if (from.has("accent")) from.optString("accent").let { a ->
                 if (a == Looks.ACCENT_STYLE || a == Looks.ACCENT_PHONE) Looks.setAccent(context, a) else Tones.parse(a)?.let { Looks.setAccent(context, Tones.hex(it)) }
             }
-            val hidden = from.optJSONArray("hidden").let { a -> (0 until minOf(a?.length() ?: 0, 200)).map { words(a!!.optString(it), 80) } }
+            val hidden = from.optJSONArray("hidden").let { a -> (0 until minOf(a?.length() ?: 0, FeedOptions.MAX_HIDDEN)).map { words(a!!.optString(it), 80) } }
             FeedOptions.setHidden(context, (FeedOptions.hidden(context) + hidden).joinToString("\n"))
             MySites(context).merge(sites)
             from.optJSONObject("town")?.let { town ->

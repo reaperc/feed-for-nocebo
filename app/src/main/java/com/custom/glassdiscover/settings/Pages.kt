@@ -7,6 +7,8 @@ import com.custom.glassdiscover.theme.FeedOptions
 enum class Page(val title: Int, val icon: Int, val box: Int, val rows: Int) {
     LOOK(R.string.page_look, R.drawable.ic_set_look, R.id.page_look, R.id.rows_look),
     STORIES(R.string.page_stories, R.drawable.ic_set_stories, R.id.page_stories, R.id.rows_stories),
+    /** Has lines of its own: see [BlockedPage]. */
+    BLOCKED(R.string.page_blocked, R.drawable.ic_set_blocked, R.id.page_blocked, 0),
     READING(R.string.page_reading, R.drawable.ic_set_reading, R.id.page_reading, R.id.rows_reading),
     MINE(R.string.page_mine, R.drawable.ic_set_mine, R.id.page_mine, R.id.rows_mine),
     WIDGETS(R.string.page_widgets, R.drawable.ic_set_widgets, R.id.page_widgets, R.id.rows_widgets),
@@ -28,6 +30,7 @@ enum class Special(val title: Int, val id: Int) {
     VOICE_BETTER(R.string.voice_better, R.id.row_voice_better),
     VOICE_CHOOSE(R.string.voice_choose, R.id.row_voice_choose),
     HIDDEN_WORDS(R.string.option_hidden_words, R.id.row_hidden_words),
+    BLOCKED(R.string.page_blocked, R.id.row_blocked),
     TAB_ORDER(R.string.option_tab_order, R.id.row_tab_order),
     WIDGET_ORDER(R.string.option_widget_order, R.id.row_widget_order),
     PREVIEW(R.string.action_preview_feed, R.id.btn_preview_feed),
@@ -64,11 +67,11 @@ object Plan {
             Section(R.string.part_share, listOf(to(Special.STYLE_SHARE, R.string.find_code), to(Special.STYLE_USE, R.string.find_code), to(Special.STYLE_BACK, R.string.find_code))),
             Section(R.string.part_text, listOf(on(FeedOptions.TEXT_SIZE, R.string.find_text_size), on(FeedOptions.FONT, R.string.find_font))),
             Section(R.string.part_pictures, listOf(on(FeedOptions.PICTURES, R.string.find_pictures), on(FeedOptions.WEATHER, R.string.find_weather), on(FeedOptions.FALL, R.string.find_weather), on(FeedOptions.ANIMATIONS, R.string.find_animations))),
-            Section(R.string.part_more, listOf(on(FeedOptions.BAR_THROUGH, R.string.find_bar), on(FeedOptions.GLASS, R.string.find_shape), on(FeedOptions.CORNERS), on(FeedOptions.TEXT_STRENGTH, R.string.find_font), on(FeedOptions.TAB_MARK), on(FeedOptions.PICTURE_TONE)), more = true)
+            Section(R.string.part_more, listOf(on(FeedOptions.BAR_THROUGH, R.string.find_bar), on(FeedOptions.GLASS, R.string.find_shape), on(FeedOptions.TEXT_STRENGTH, R.string.find_font), on(FeedOptions.TAB_MARK), on(FeedOptions.PICTURE_TONE)), more = true)
         ),
         Page.STORIES to listOf(
             Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), on(FeedOptions.MIX, R.string.find_mix), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
-            Section(R.string.part_left_out, listOf(to(Special.HIDDEN_WORDS, R.string.find_hidden), on(FeedOptions.ADS, R.string.find_hidden))),
+            Section(R.string.part_left_out, listOf(to(Special.BLOCKED, R.string.find_blocked), to(Special.HIDDEN_WORDS, R.string.find_hidden), on(FeedOptions.ADS, R.string.find_hidden))),
             Section(R.string.part_buttons, listOf(on(FeedOptions.SAVE, R.string.find_save), on(FeedOptions.SHARE), on(FeedOptions.HIDE_BUTTON, R.string.find_hidden))),
             Section(
                 R.string.part_more,
@@ -107,6 +110,7 @@ object Plan {
         ),
         Page.TABS to listOf(
             Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.MY_TAB), on(FeedOptions.LATER_TAB, R.string.find_save))),
+            Section(R.string.part_scrolling, listOf(on(FeedOptions.TOP_BUTTON, R.string.find_top_button))),
             Section(R.string.part_swipes, listOf(on(FeedOptions.SWIPE, R.string.find_swipe), on(FeedOptions.STORY_SWIPE, R.string.find_story_swipe), on(FeedOptions.SURPRISE, R.string.find_surprise)))
         ),
         Page.MODES to listOf(
@@ -127,7 +131,7 @@ object Plan {
     val MODES = SECTIONS.getValue(Page.MODES).flatMap { it.items }.mapNotNull { it.option }.toSet()
 
     /** Options that are chosen from pictures on their page, and so have no line of their own. */
-    val PICTURED = mapOf(FeedOptions.SHAPE to Page.LOOK, FeedOptions.BAR to Page.LOOK)
+    val PICTURED = mapOf(FeedOptions.SHAPE to Page.LOOK, FeedOptions.CORNERS to Page.LOOK, FeedOptions.BAR to Page.LOOK)
 
     val PLACES = listOf(
         Place(Page.SETUP, R.id.card_overlay, R.string.step_overlay_title, R.string.find_setup),
@@ -135,8 +139,10 @@ object Plan {
         Place(Page.SETUP, R.id.card_google, R.string.step_google_title, R.string.find_google),
         Place(Page.LOOK, R.id.card_style, R.string.quick_look, R.string.find_style),
         Place(Page.LOOK, R.id.shapes_title, R.string.option_shape, R.string.find_shape),
+        Place(Page.LOOK, R.id.corners_title, R.string.option_corners, R.string.find_corners),
         Place(Page.LOOK, R.id.bars_title, R.string.option_bar, R.string.find_bar),
         Place(Page.LOOK, R.id.row_accent, R.string.option_accent, R.string.find_style),
+        Place(Page.BLOCKED, R.id.edit_block, R.string.block_title, R.string.find_blocked),
         Place(Page.MINE, R.id.text_sites, R.string.place_sites, R.string.find_sites),
         Place(Page.OFFLINE, R.id.card_offline, R.string.offline_clear, R.string.find_offline),
         Place(Page.TABS, R.id.card_source, R.string.step_feed_source_title, R.string.find_source),

@@ -135,10 +135,27 @@
   };
   window.__feedShared.scrollerOf = scrollerOf;
 
+  // Return to top, for the button that the app draws. A long way is cut short, so that it never takes long
+  let lastBox = null;
+  window.__feedGoTop = smooth => {
+    [document.scrollingElement || document.documentElement, lastBox].forEach(box => {
+      if (!box || !box.isConnected || box.scrollTop <= 0) return;
+      const near = window.innerHeight * 2;
+      if (!smooth || !box.scrollTo) { box.scrollTop = 0; return; }
+      if (box.scrollTop > near) box.scrollTop = near;
+      box.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  };
+
   let told = '';
   document.addEventListener('scroll', e => {
     const el = e.target;
     if (!el || el === document || !el.clientHeight || el.clientHeight < window.innerHeight * 0.5) return;
+    if (el.querySelector('article') || window.__feedList && el.contains(window.__feedList)) {
+      lastBox = el;
+      // feed_bar.js tells the app itself, where it runs
+      if (!window.__feedBar && window.GlassBridge && window.GlassBridge.boxScrolledTo) window.GlassBridge.boxScrolledTo(Math.round(el.scrollTop * (window.devicePixelRatio || 1)));
+    }
     const above = el.scrollTop > 0, below = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
     if (told === `${above}${below}`) return;
     told = `${above}${below}`;

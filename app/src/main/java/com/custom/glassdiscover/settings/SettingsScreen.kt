@@ -22,6 +22,7 @@ import com.custom.glassdiscover.BuildConfig
 import com.custom.glassdiscover.R
 import com.custom.glassdiscover.mine.MySites
 import com.custom.glassdiscover.mine.Offline
+import com.custom.glassdiscover.mine.Sources
 import com.custom.glassdiscover.mine.Widgets
 import com.custom.glassdiscover.theme.Backup
 import com.custom.glassdiscover.theme.FeedOptions
@@ -92,6 +93,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
 
     var page: Page? = null
         private set
+    private val blocked: BlockedPage
     private var homeAt = 0
     private var stepsLeft = 0
     private var tip = false
@@ -107,6 +109,10 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Page.values().forEach { p -> lines[p] = row(card, screen.getString(p.title), p.icon, { summary(p) }, null) { open(p) } }
         cards += results
         cards += searchBox
+        blocked = BlockedPage(screen, screen.requireViewById(R.id.page_blocked), { into, name, says, isOn, press ->
+            // Not one of the lines that stay, so it isn't kept with them
+            row(into, name, 0, says, isOn, press = press).also { rows -= it; it.plain = false }::refresh
+        }) { refresh() }
         screen.requireViewById<View>(R.id.page_back).setOnClickListener { back() }
         clear.setOnClickListener { search.setText("") }
         search.addTextChangedListener(object : TextWatcher {
@@ -169,7 +175,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
                 if (option != null) onOption(option) else onSpecial(item.special!!)
             }.also {
                 item.special?.let { s -> it.view.id = s.id }
-                it.plain = option != null || item.special == Special.HIDDEN_WORDS || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special!! in TIMED
+                it.plain = option != null || item.special == Special.HIDDEN_WORDS || item.special == Special.BLOCKED || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special!! in TIMED
             }
         }
     }
@@ -230,6 +236,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
 
     private fun valueOf(item: Item): String = item.option?.let { screen.getString(it.labels[FeedOptions.get(screen, it)]) } ?: when (item.special!!) {
         Special.HIDDEN_WORDS -> FeedOptions.hidden(screen).size.let { if (it == 0) screen.getString(R.string.hidden_none) else it.toString() }
+        Special.BLOCKED -> Sources.blocked(screen).size.let { if (it == 0) screen.getString(R.string.blocked_none) else it.toString() }
         Special.TAB_ORDER -> FeedOptions.tabOrder(screen).joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
         Special.WIDGET_ORDER -> shown()
         Special.HOME_ADD -> screen.getString(if (com.custom.glassdiscover.home.HomeWidget.ids(screen).isEmpty()) R.string.home_add_says else R.string.home_add_there)
@@ -270,6 +277,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         val look = Looks.current(screen)
         cards.forEach { SetupColors.card(it, look) }
         titles.forEach { it.setTextColor(look.soft) }
+        blocked.paint(look)
         depends.forEach { (view, option) -> view.visibility = if (FeedOptions.isOn(screen, option)) View.VISIBLE else View.GONE }
         rows.forEach { it.refresh(look) }
         // Only once there is something to go back to
@@ -311,6 +319,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             Page.LOOK -> screen.getString(R.string.sum_look, screen.getString(Looks.chosen(screen, ThemePreferences.isDarkResolved(screen)).name), now(FeedOptions.TEXT_SIZE).lowercase()) +
                 if (ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM) screen.getString(R.string.sum_look_follow) else ""
             Page.STORIES -> FeedOptions.hidden(screen).size.let { screen.getString(if (FeedOptions.get(screen, FeedOptions.OPEN) == 0) R.string.sum_stories_web else R.string.sum_stories_reader) + if (it == 0) "" else ", " + screen.resources.getQuantityString(R.plurals.sum_hidden, it, it) }
+            Page.BLOCKED -> Sources.blocked(screen).size.let { if (it == 0) screen.getString(R.string.sum_blocked_none) else count(R.plurals.sum_blocked, it) }
             Page.READING -> Plan.SECTIONS.getValue(Page.READING).flatMap { it.items }.filter { it.option !== FeedOptions.MARK_COLOR }.count { if (it.option === FeedOptions.READ_FOLLOW) com.custom.glassdiscover.read.Follow.isOn(screen) else FeedOptions.isOn(screen, it.option!!) }.let { if (it == 0) screen.getString(R.string.sum_reading_plain) else screen.resources.getQuantityString(R.plurals.sum_reading, it, it) }
             Page.MINE -> MySites(screen).list().size.let { if (it == 0) screen.getString(R.string.sum_mine_none) else screen.resources.getQuantityString(R.plurals.backup_sites, it, it) }
             Page.WIDGETS -> Widgets.order(screen).filter { Widgets.isOn(screen, it) }.map { screen.getString(it.title) }.let { if (it.size < 4) shown() else screen.getString(R.string.sum_widgets, it[0], it[1], it.size - 2) }
@@ -375,6 +384,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         val setupOnList = to == Page.SETUP && stepsLeft > 0
         page = if (setupOnList) null else to
         if (setupOnList) search.setText("")
+        if (page == Page.BLOCKED) blocked.load()
         show()
         scroll.scrollTo(0, 0)
         if (at == null) slide(24) else scroll.post { point(at) }
@@ -447,6 +457,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
     /** After the screen was made anew, as it is when a style changes from dark to light. */
     fun restore(from: Bundle) {
         page = Page.values().firstOrNull { it.name == from.getString("page") }
+        if (page == Page.BLOCKED) blocked.load()
         homeAt = from.getInt("home_at")
         val open = from.getIntArray("unfolded") ?: IntArray(0)
         folded.values.distinct().forEachIndexed { i, it -> if (i in open) { it.inside.visibility = View.VISIBLE; it.sign.rotation = -90f } }
@@ -475,7 +486,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Plan.SECTIONS.forEach { (page, sections) ->
             sections.filter { s -> s.needs?.let { FeedOptions.isOn(screen, it) } ?: true }.flatMap { it.items }.filter { it.special != Special.STYLE_BACK || com.custom.glassdiscover.theme.StyleCode.hasBefore(screen) }.forEach { item ->
                 val choices = item.option?.labels?.joinToString(" ") { screen.getString(it) }.orEmpty()
-                val plain = item.option != null || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special == Special.HIDDEN_WORDS || item.special in TIMED
+                val plain = item.option != null || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special == Special.HIDDEN_WORDS || item.special == Special.BLOCKED || item.special in TIMED
                 look(page, nameOf(item), item.find, choices, if (plain) valueOf(item) else "") { byItem[item]?.view }
             }
         }

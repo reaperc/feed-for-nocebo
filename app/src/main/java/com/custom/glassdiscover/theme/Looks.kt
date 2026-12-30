@@ -178,7 +178,8 @@ object Looks {
     private val CORNERS = intArrayOf(-1, 0, 8, 24)
 
     /** In dp, or -1 to leave corners as each page has them. */
-    fun corners(context: Context): Int = CORNERS[FeedOptions.get(context, FeedOptions.CORNERS)]
+    fun corners(context: Context): Int = cornersOf(FeedOptions.get(context, FeedOptions.CORNERS))
+    fun cornersOf(value: Int): Int = CORNERS[value]
 
     /** For the page scripts. */
     fun forPage(context: Context): String {

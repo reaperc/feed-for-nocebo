@@ -37,12 +37,15 @@ class LookChooser(
             into.findViewById<HorizontalScrollView>(id)?.let { if (it.width > 0) places[dark] = it.scrollX }
         }
         into.findViewById<HorizontalScrollView>(R.id.shapes)?.let { if (it.width > 0) shapesAt = it.scrollX }
+        into.findViewById<HorizontalScrollView>(R.id.corners)?.let { if (it.width > 0) cornersAt = it.scrollX }
         into.findViewById<HorizontalScrollView>(R.id.bars)?.let { if (it.width > 0) barsAt = it.scrollX }
         into.removeAllViews()
         val look = Looks.current(screen)
         val follow = ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM
         into.addView(heading(screen.getString(R.string.option_shape), look).apply { id = R.id.shapes_title })
         into.addView(shapes(look))
+        into.addView(heading(screen.getString(R.string.option_corners), look).apply { id = R.id.corners_title })
+        into.addView(corners(look))
         into.addView(heading(screen.getString(R.string.option_bar), look).apply { id = R.id.bars_title })
         into.addView(bars(look))
         listOf(look.dark, !look.dark).forEach { dark ->
@@ -77,6 +80,21 @@ class LookChooser(
         return sliding(R.id.shapes, row, if (shapesAt >= 0) shapesAt else (look.shape * px(98) - px(60)).coerceAtLeast(0))
     }
 
+    private var cornersAt = -1
+
+    /** Square to round, on the feed style in use now. */
+    private fun corners(look: Palette): View {
+        val row = LinearLayout(screen)
+        val now = FeedOptions.get(screen, FeedOptions.CORNERS)
+        FeedOptions.CORNERS.labels.forEachIndexed { value, label ->
+            row.addView(item(screen.getString(label), value == now, look, "corners_$value", look, corners = Looks.cornersOf(value)) {
+                FeedOptions.set(screen, FeedOptions.CORNERS, value)
+                onChange()
+            }, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = px(10) })
+        }
+        return sliding(R.id.corners, row, if (cornersAt >= 0) cornersAt else (now * px(98) - px(60)).coerceAtLeast(0))
+    }
+
     private var barsAt = -1
 
     /** What the feed does below the status bar, in the style in use now. */
@@ -93,7 +111,7 @@ class LookChooser(
         return sliding(R.id.bars, row, if (barsAt >= 0) barsAt else (now * px(98) - px(60)).coerceAtLeast(0))
     }
 
-    private fun item(name: String, chosen: Boolean, look: Palette, mark: String, shown: Palette, top: Boolean = false, press: () -> Unit) = LinearLayout(screen).apply {
+    private fun item(name: String, chosen: Boolean, look: Palette, mark: String, shown: Palette, top: Boolean = false, corners: Int? = null, press: () -> Unit) = LinearLayout(screen).apply {
         orientation = LinearLayout.VERTICAL
         isClickable = true
         isFocusable = true
@@ -101,7 +119,7 @@ class LookChooser(
         contentDescription = if (chosen) screen.getString(R.string.style_chosen, name) else name
         setOnClickListener { press() }
         Motion.touch(this, look, 12f)
-        addView(StylePreview(screen).apply { show(shown, small = true, chosen = chosen, top = top) }, LinearLayout.LayoutParams(px(88), px(124)))
+        addView(StylePreview(screen).apply { show(shown, small = true, chosen = chosen, top = top, corners = corners) }, LinearLayout.LayoutParams(px(88), px(124)))
         addView(TextView(screen).apply {
             text = name
             textSize = 11.5f

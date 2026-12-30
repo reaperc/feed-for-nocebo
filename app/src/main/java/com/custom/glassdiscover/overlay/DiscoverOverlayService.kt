@@ -89,6 +89,7 @@ open class DiscoverOverlayService : Service() {
     private var loadingSpinner: ProgressBar? = null
     private var tabBar: View? = null
     private var tabBarHider: TabBarHider? = null
+    private var topButton: TopButton? = null
 
     /** True once the page has made room at its top for the bar, which then lies over it. */
     private var pageHasRoom = false
@@ -810,6 +811,7 @@ open class DiscoverOverlayService : Service() {
                 }
                 override fun onScrolled(place: Int) {
                     tabBarHider?.scrolledTo(place)
+                    topButton?.scrolledTo(place)
                     fall?.scrolled((place - pagePlace).takeIf { kotlin.math.abs(it) < 3_000 } ?: 0)
                     pagePlace = place
                 }
@@ -896,6 +898,7 @@ open class DiscoverOverlayService : Service() {
         fall = FallView(themedContext) { game != null || controller.isReading || ThemePreferences.getFeedSource(this).opensOtherApp }.also {
             root.addView(it, 1, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         }
+        topButton = TopButton(root, { !controller.inGoogleSettings && !ThemePreferences.getFeedSource(this).opensOtherApp }) { controller.goToTop() }
         showFall()
         shake = if (FeedOptions.isOn(this, FeedOptions.SURPRISE)) Shake(this) { if (quick == null && game == null && currentProgress > 0.99f) surprise() } else null
         podcastRoom = 0
@@ -1191,6 +1194,7 @@ open class DiscoverOverlayService : Service() {
         val bottom = if (podcastRoom > 0) barInsets.bottom + podcastRoom else if (underBars) 0 else barInsets.bottom
         refresh.setPadding(barInsets.left, top, barInsets.right, bottom)
         podcast?.place()
+        topButton?.put(barInsets.right, barInsets.bottom + podcastRoom)
         refresh.coveredTop = (if (over) tabHeight() + tabGap() else 0) + if (underBars) barInsets.top else 0
         styleEdges()
         tabBarHider?.height = tabHeight()
@@ -1275,6 +1279,7 @@ open class DiscoverOverlayService : Service() {
         btnQuick?.imageTintList = ColorStateList.valueOf(look.soft)
         btnQuick?.let { Motion.touch(it, look, round = true) }
         tabWeather?.let { Motion.touch(it, look, 12f) }
+        topButton?.style()
         showWeather()
         listOf(tabDiscover to FeedSource.DISCOVER, tabNews to FeedSource.NEWS, tabMine to FeedSource.MINE, tabLater to FeedSource.LATER).forEach { (tab, of) ->
             val chosen = source == of
@@ -1389,6 +1394,7 @@ open class DiscoverOverlayService : Service() {
         refreshWhenShown = false
         webViewController?.loadReason = reason
         tabBarHider?.reset()
+        topButton?.reset()
         placeTabs()
         lastAppliedWebChanges = ThemePreferences.getWebChanges(this)
         lastFeedLoadMs = SystemClock.elapsedRealtime()
@@ -1656,6 +1662,7 @@ open class DiscoverOverlayService : Service() {
             navScrim = null
             tabBar = null
             tabBarHider = null
+            topButton = null
             tabDiscover = null
             tabNews = null
             tabMine = null

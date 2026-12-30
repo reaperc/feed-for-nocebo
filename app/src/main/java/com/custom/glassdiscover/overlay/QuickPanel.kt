@@ -109,6 +109,8 @@ class QuickPanel(
         textRow(look)
         title(R.string.option_shape, look, R.id.quick_style_more, R.string.quick_more_look, "look")
         shapeRow(look)
+        title(R.string.option_corners, look)
+        cornerRow(look)
         title(R.string.option_bar, look)
         barRow(look)
         title(R.string.quick_colors, look)
@@ -194,7 +196,8 @@ class QuickPanel(
     }
 
     private fun textRow(look: Palette) {
-        val now = FeedOptions.get(context, FeedOptions.TEXT_SIZE)
+        val sizes = FeedOptions.TEXT_SIZE.order
+        val now = sizes.indexOf(FeedOptions.get(context, FeedOptions.TEXT_SIZE))
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         row.addView(TextView(context).apply {
             setText(R.string.option_text_size)
@@ -202,13 +205,15 @@ class QuickPanel(
             setTextColor(look.soft)
         }, LinearLayout.LayoutParams(0, wrap, 1f))
         fun step(viewId: Int, by: Int, size: Float, says: Int) = pill("A", false, look) {
-            FeedOptions.set(context, FeedOptions.TEXT_SIZE, now + by)
-            change(What.TEXT)
+            sizes.getOrNull(now + by)?.let {
+                FeedOptions.set(context, FeedOptions.TEXT_SIZE, it)
+                change(What.TEXT)
+            }
         }.apply {
             id = viewId
             textSize = size
             contentDescription = context.getString(says)
-            isEnabled = now + by in FeedOptions.TEXT_SIZE.labels.indices
+            isEnabled = now + by in sizes.indices
             alpha = if (isEnabled) 1f else 0.35f
         }
         row.addView(step(R.id.quick_smaller, -1, 13f, R.string.quick_smaller), LinearLayout.LayoutParams(px(56), px(44)))
@@ -281,6 +286,7 @@ class QuickPanel(
     private val sliders = HashMap<Int, HorizontalScrollView>()
 
     private fun shapeRow(look: Palette) = slider(R.id.shapes, FeedOptions.SHAPE, look)
+    private fun cornerRow(look: Palette) = slider(R.id.corners, FeedOptions.CORNERS, look)
     private fun barRow(look: Palette) = slider(R.id.bars, FeedOptions.BAR, look)
 
     /** A row of buttons that slides, for an option of the look with more of them than fit side by side. */

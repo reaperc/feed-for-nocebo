@@ -557,6 +557,8 @@ class DiscoverWebViewController(
     fun placeNow(): Int? = if (drawnHere()) webView.scrollY else null
     fun startAt(y: Int) { place = y }
 
+    fun goToTop() = webView.evaluateJavascript("window.__feedGoTop ? window.__feedGoTop(${FeedOptions.animate(context)}) : window.scrollTo(0, 0)", null)
+
     private fun placeForPage() = "window.__feedPlace = $place;".also { place = 0 }
 
     // ---- never an empty feed ----------------------------------------------------------------
@@ -940,6 +942,12 @@ class DiscoverWebViewController(
                 if (what == "clear") readLater.removeOpened()
                 showLater()
             }
+        }
+
+        /** For Blocked sources: who published what is on the page. */
+        @JavascriptInterface
+        fun sourcesSeen(json: String?) {
+            webView.post { if (isStoryPage(webView.url)) com.custom.glassdiscover.mine.Sources.note(context, json.orEmpty().take(30_000)) }
         }
 
         @JavascriptInterface

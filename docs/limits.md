@@ -7,6 +7,8 @@
 - Google's three-dot menu is missing on stories that were added later.
 - On Discover, **Big pictures** and **Compact list** change the height of Google's own pictures, and only where the stories below can move along. On News they change little.
 - The ad filter only knows cards that Google labels as ads in English or Japanese, or that link through Google's ad servers.
+- Google News gives the app a source's name, but not its address. If a site you blocked still shows up there, block it again by its name, the way you see it on the story.
+- Blocking a source leaves what you already saved in Read later. You can hide up to 500 sources and words in all.
 - Some websites have no feed of their own (RSS or Atom), and then they can't be added. Reddit can't be added either.
 - Some videos only play on YouTube itself, because their owner chose that. YouTube's ads stay in its player.
 - Stories only share a card when their headlines clearly match, so you may still see some news twice. Videos, podcast episodes, and comics always keep their own cards. Discover and News stay the way Google sends them.

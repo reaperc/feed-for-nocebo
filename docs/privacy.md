@@ -57,6 +57,8 @@ The home screen widget shows your stories to anyone who can see your home screen
 
 Your highlights stay on your phone, with the title and address of their story, until you remove them. They only leave it when you share or copy them, or in a backup file. Search only looks through what's already on your phone, so what you type isn't sent anywhere.
 
+To help you pick a source to block, the app keeps the names and websites of up to 150 sources that were in your feed in the last 30 days. That list stays on your phone, and it isn't in the backup. The sources you block are, along with your hidden words.
+
 The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
 
 A backup file holds your settings, lists, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.

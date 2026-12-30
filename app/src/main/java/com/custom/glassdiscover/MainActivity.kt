@@ -787,6 +787,7 @@ class MainActivity : Activity() {
     private fun openSpecial(what: Special) {
         when (what) {
             Special.HIDDEN_WORDS -> editHidden()
+            Special.BLOCKED -> settings.open(Page.BLOCKED)
             Special.TAB_ORDER -> arrangeTabs()
             Special.WIDGET_ORDER -> arrangeWidgets()
             Special.HOME_ADD -> addHomeWidget()
@@ -977,8 +978,8 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this, dialogTheme())
             .setTitle(option.title)
-            .setSingleChoiceItems(option.labels.map { getString(it) }.toTypedArray(), now) { dialog, which ->
-                FeedOptions.set(this, option, which)
+            .setSingleChoiceItems(option.order.map { getString(option.labels[it]) }.toTypedArray(), option.order.indexOf(now)) { dialog, which ->
+                FeedOptions.set(this, option, option.order[which])
                 optionChanged(option)
                 dialog.dismiss()
             }

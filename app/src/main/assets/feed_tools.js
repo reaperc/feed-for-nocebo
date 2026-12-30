@@ -73,6 +73,10 @@
   const noSpaces = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/; // Japanese, Chinese, Korean
   let ads = 0;
   let rulesFor = null, rules = [];
+  // Google News gives no address, so there a site has to be known by its name: "Fox News" for foxnews.com. The same as in Hidden.kt
+  const squash = t => plain(t).replace(/[^\p{L}\p{N}]/gu, '');
+  const mainOf = site => { const p = site.split('.'); return p.length === 2 || p.length === 3 && /^(co|com|org|net|ne|or|ac|gov|go)$/.test(p[1]) ? squash(p[0]) : null; };
+  const noAddress = s => !s.host || s.host === 'news.google.com';
   const readRules = () => {
     const key = JSON.stringify(opts().hidden || []);
     if (key === rulesFor) return;
@@ -83,9 +87,15 @@
         const name = text.slice(5).trim();
         return s => !!name && !!s.box && plain(sourceOf(s)) === name;
       }
-      const site = text.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+      const site = text.replace(/^https?:\/\//, '').replace(/[/?:].*$/, '').replace(/^(www|m|amp)\.(?=.+\.)/, '');
       if (!/\s/.test(text) && /^[^.]+(\.[^.]+)*\.[a-z]{2,}$/.test(site)) {
-        return s => !!s.host && (s.host === site || s.host.endsWith('.' + site));
+        const full = squash(site), main = mainOf(site);
+        return s => {
+          if (!noAddress(s)) return s.host === site || s.host.endsWith('.' + site);
+          if (!s.box) return false;
+          const name = squash(sourceOf(s) || '');
+          return !!name && (name === full || name === main);
+        };
       }
       if (noSpaces.test(text)) return s => s.text.includes(text);
       // Whole words only, so that "cat" doesn't hide "education"
@@ -138,6 +148,7 @@
     readRules();
     let u;
     try { u = new URL(x.u); } catch (_) { return false; }
+    tell(x.s || '', u.hostname);
     const s = { box: {}, url: u.href, host: u.hostname, title: x.t, source: x.s || '', text: plain(x.t + ' ' + (x.s || '')) };
     return matches(s) || isGone(s);
   };
@@ -211,6 +222,31 @@
     }
     return count;
   };
+
+  // ---- who is in the feed ----------------------------------------------------------------
+
+  // For the list on the settings' page Blocked sources. Each is told once per page, and it never leaves the phone
+  const known = window.__feedSources = window.__feedSources || new Set();
+  let untold = [], telling = 0;
+  const tell = (name, host) => {
+    if (later || known.size > 400 || !(window.GlassBridge && window.GlassBridge.sourcesSeen)) return;
+    host = (host || '').replace(/^(www|m|amp)\./, '');
+    if (/(^|\.)google\.[a-z.]+$/.test(host)) host = '';
+    if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) host = 'youtube.com';
+    const key = name + '\n' + host;
+    if ((!name && !host) || known.has(key)) return;
+    known.add(key);
+    untold.push([name, host]);
+    if (!telling) telling = setTimeout(() => { telling = 0; bridge('sourcesSeen', JSON.stringify(untold)); untold = []; }, 800);
+  };
+  // On My feed, the other sites on a card with several come by way of __feedHides
+  const tellAll = stories => stories.forEach(s => {
+    if (s.box.__feedTold || !(s.host || s.title)) return;
+    const name = sourceOf(s) || '';
+    if (!name && !s.host) return;
+    s.box.__feedTold = true;
+    tell(name, s.host);
+  });
 
   // ---- buttons on each story --------------------------------------------------------------
 
@@ -635,6 +671,7 @@
     if (window.__mine && window.__mine.restack) window.__mine.restack();
     const stories = news ? newsStories() : discoverStories();
     const hidden = filter(stories);
+    tellAll(stories);
     shown = stories.filter(s => !s.box.closest('[data-feed-hidden]'));
     decorate(shown);
     const shared = shown.filter(s => s.box.__feedButtons && s.box.__feedButtons.share).length;

@@ -147,6 +147,8 @@
     <string name="option_usual">Default</string>
     <string name="option_text_size">Text size</string>
     <string name="text_small">Small</string>
+    <string name="text_smaller">Smaller</string>
+    <string name="text_smallest">Smallest</string>
     <string name="text_large">Large</string>
     <string name="text_larger">Larger</string>
     <string name="text_largest">Largest</string>
@@ -850,4 +852,23 @@
     <string name="voice_choose_now">Now: %1$s. Your articles, My radio, and the briefing all use it. Tap to change it in your phone\'s settings.</string>
     <string name="voice_choose_not">Couldn\'t open them from here. Look for Text-to-speech in your phone\'s settings.</string>
     <string name="find_voice">tts text to speech engine marmalade voice robotic listen read aloud f-droid better</string>
+    <!-- Version 4.3: blocked sources, return to top, corners -->
+    <string name="page_blocked">Blocked sources</string>
+    <string name="blocked_note">Block a source, and its stories disappear from Discover, News, and My feed. You can block it before it ever shows up. Turn it back on, and its stories come back. What you saved in Read later stays there.</string>
+    <string name="block_title">Block a source</string>
+    <string name="block_hint">example.com or a name</string>
+    <string name="block_do">Block</string>
+    <string name="blocked_now">%1$s is blocked</string>
+    <string name="part_blocked">Blocked</string>
+    <string name="part_seen">Lately in your feed</string>
+    <string name="seen_none">Sources from your feed show up here after you\'ve opened it.</string>
+    <string name="blocked_news">Google News gives this app a source\'s name, but not its address. If a site you blocked still shows up there, type its name the way you see it on the story.</string>
+    <string name="blocked_none">None</string>
+    <plurals name="sum_blocked"><item quantity="one">%d source blocked</item><item quantity="other">%d sources blocked</item></plurals>
+    <string name="sum_blocked_none">Nothing blocked</string>
+    <string name="find_blocked">block mute hide filter not interested site publisher news source unblock left out</string>
+    <string name="part_scrolling">Scrolling</string>
+    <string name="option_top_button">Return to top button</string>
+    <string name="find_top_button">scroll back to top up arrow floating button jump</string>
+    <string name="find_corners">round rounded square soft shape edges squarish</string>
 </resources>

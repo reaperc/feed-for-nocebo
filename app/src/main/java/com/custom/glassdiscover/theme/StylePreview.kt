@@ -26,10 +26,13 @@ class StylePreview @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val clip = Path()
 
     private var top = false
+    /** Corners that are only looked at. Without them, the ones in use. */
+    private var corners: Int? = null
 
     /** [top]: a closer look at the upper end of the feed while it is scrolled, for the choice of the status bar. */
-    fun show(look: Palette, small: Boolean = false, chosen: Boolean = false, top: Boolean = false) {
+    fun show(look: Palette, small: Boolean = false, chosen: Boolean = false, top: Boolean = false, corners: Int? = null) {
         this.top = top
+        this.corners = corners
         this.look = look
         this.small = small
         this.chosen = chosen
@@ -154,7 +157,7 @@ class StylePreview @JvmOverloads constructor(context: Context, attrs: AttributeS
         bar(canvas, look.soft, side + 50 * dp, y, w - side - 3 * dp, 4 * dp)
     }
 
-    private fun corner(dp: Float, usual: Float): Float = Looks.corners(context).let { if (it < 0) usual else it.toFloat() } * dp * if (small) 0.4f else 1f
+    private fun corner(dp: Float, usual: Float): Float = (corners ?: Looks.corners(context)).let { if (it < 0) usual else it.toFloat() } * dp * if (small) 0.4f else 1f
 
     /** Evening hills with a moon, in tones of the look. */
     private fun picture(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, corner: Float) {

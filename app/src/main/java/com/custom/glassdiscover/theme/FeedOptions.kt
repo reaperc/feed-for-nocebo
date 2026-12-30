@@ -10,16 +10,20 @@ import org.json.JSONObject
 /** Everything the settings let a person change about the feed, apart from theme and source. */
 object FeedOptions {
     /** One setting with a short list of values. [usual] is the value it starts with. */
-    class Option(val key: String, val title: Int, val labels: IntArray, val usual: Int)
+    class Option(val key: String, val title: Int, val labels: IntArray, val usual: Int, order: IntArray? = null) {
+        /** The values in the order they are shown. The number is what is kept, so later ones go at the end of [labels]. */
+        val order: IntArray = order ?: labels.indices.toList().toIntArray()
+    }
 
     private val ON_OFF = intArrayOf(R.string.option_on, R.string.option_off)
     private val SHOWN_HIDDEN = intArrayOf(R.string.option_shown, R.string.option_hidden)
 
     val TEXT_SIZE = Option(
         "opt_text_size", R.string.option_text_size,
-        intArrayOf(R.string.text_small, R.string.option_usual, R.string.text_large, R.string.text_larger, R.string.text_largest), 1
+        intArrayOf(R.string.text_small, R.string.option_usual, R.string.text_large, R.string.text_larger, R.string.text_largest, R.string.text_smaller, R.string.text_smallest), 1,
+        order = intArrayOf(6, 5, 0, 1, 2, 3, 4)
     )
-    private val TEXT_ZOOM = intArrayOf(85, 100, 115, 130, 150)
+    private val TEXT_ZOOM = intArrayOf(85, 100, 115, 130, 150, 70, 60)
     val PICTURES = Option("opt_pictures", R.string.option_pictures, SHOWN_HIDDEN, 0)
     val SPACING = Option("opt_spacing", R.string.option_spacing, intArrayOf(R.string.option_usual, R.string.spacing_wide), 0)
     val FULL_WIDTH = Option("opt_full_width", R.string.option_full_width, ON_OFF, 0)
@@ -66,6 +70,8 @@ object FeedOptions {
     val OFF_STORIES = Option("opt_offline", R.string.option_off_stories, intArrayOf(R.string.off_stories_30, R.string.off_stories_100, R.string.off_only_later, R.string.option_off), 0)
     val OFF_EPISODES = Option("opt_offline_sound", R.string.option_off_episodes, intArrayOf(R.string.off_episodes_1, R.string.off_episodes_3, R.string.off_only_later, R.string.option_off), 0)
     val OFF_SPACE = Option("opt_offline_space", R.string.option_off_space, intArrayOf(R.string.off_space_250, R.string.off_space_500, R.string.off_space_1000, R.string.off_space_3000), 1)
+    /** A round button over the feed: see [com.custom.glassdiscover.overlay.TopButton]. */
+    val TOP_BUTTON = Option("opt_top_button", R.string.option_top_button, ON_OFF, 1)
     val WEATHER = Option("opt_weather", R.string.option_weather, SHOWN_HIDDEN, 0)
     /** What a swipe to the right on a story does. To the left closes the feed. */
     val STORY_SWIPE = Option("opt_story_swipe", R.string.option_story_swipe, intArrayOf(R.string.story_swipe_both, R.string.story_swipe_save, R.string.option_off), 0)
@@ -191,12 +197,12 @@ object FeedOptions {
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
         OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
-        TABS, FIRST_TAB, MY_TAB, LATER_TAB, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
+        TABS, FIRST_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
         READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
     )
 
     private const val KEY_HIDDEN = "hidden_words"
-    private const val MAX_HIDDEN = 200
+    const val MAX_HIDDEN = 500
 
     /** What counts now. The feed style can be another one in the morning and at night. */
     fun get(context: Context, option: Option): Int = (if (option === SHAPE) Modes.shape(context) else null) ?: chosen(context, option)
@@ -284,7 +290,8 @@ object FeedOptions {
         ThemePreferences.prefs(context).getString(KEY_HIDDEN, "").orEmpty().split('\n').filter { it.isNotBlank() }
 
     fun setHidden(context: Context, text: String) {
-        val lines = text.split('\n', ',', '\u3001').map { it.trim().take(80) }
+        // The name of a source can have a comma in it
+        val lines = text.split('\n').flatMap { if (it.trim().startsWith("site:", ignoreCase = true)) listOf(it) else it.split(',', '\u3001') }.map { it.trim().take(80) }
             .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(MAX_HIDDEN)
         ThemePreferences.prefs(context).edit().putString(KEY_HIDDEN, lines.joinToString("\n")).apply()
         ThemePreferences.noteWebChange(context)

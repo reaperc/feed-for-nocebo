@@ -13,6 +13,9 @@
   <a href="../../releases/latest"><b>Download</b></a> &nbsp;&nbsp; <a href="#install">Install</a> &nbsp;&nbsp; <a href="#before-you-sign-in-to-google">Before you sign in</a>
 </p>
 
+> [!IMPORTANT]
+> **Coming from 4.2 or older?** Version 4.3 needs a one-time reinstall. Save a backup in the app first, then [follow these six steps](#coming-from-42-or-older). Your sites, saved stories, and settings come back.
+
 In December 2026, an update to the Google app broke the news feed in Nocebo Launcher, the one you get when you swipe right on the home screen. This app brings it back. It also gives you a second feed that you fill yourself, with the websites, YouTube channels, and podcasts you like.
 
 It's based on [Nova Rediscovery Companion](https://github.com/FrontLines/nova-rediscovery-companion) by FrontLines and contributors, who did the original work. It isn't made or approved by Nocebo, Nova, or Google.
@@ -42,7 +45,11 @@ Looking for something you saw earlier? **Search**, on *My feed* and in Read late
 
 Discover doesn't have to be all Google's picks, either. After every five stories, it has one from *My feed*. You can make that more or fewer, or turn it off, on the **Stories** page in the settings.
 
+Tired of one website? Open **Stories** in the settings and tap **Blocked sources**. You can switch off any source that's been in your feed lately, or type one in before it ever shows up. Its stories disappear from Discover, News, and *My feed*, and you can bring them back with one tap.
+
 The app also hides stories that Google marks as ads, unless you turn that off.
+
+If you scroll a long way down, there's a small button that takes you back to the top. It's off at first, and you can turn it on under **Tabs and swipes**.
 
 <br>
 
@@ -146,7 +153,7 @@ The app starts out in AMOLED black, but there are 26 color styles to choose from
   <img src="docs/pictures/shapes.svg" width="100%" alt="One sample feed that changes through seven feed styles: Cards, Outlined, Bubbles, Glass, Big pictures, Compact list, and Divider lines.">
 </p>
 
-You can also change how the stories themselves look. There are seven feed styles, and they all work with every color. To switch, open the quick settings with the button at the top right of the feed.
+You can also change how the stories themselves look. There are seven feed styles, and they all work with every color. Right next to them, you can make the corners square, soft, or round. To switch, open the quick settings with the button at the top right of the feed. The text size is there too, from 60% to 150%.
 
 The status bar has a few looks of its own. With **Fully clear**, your stories fill the whole screen, right up behind the clock. A bright picture can make the clock hard to read that way, so there are also **Frosted** and **Shaded**, which keep it readable.
 
@@ -206,7 +213,27 @@ You'll see Google News first. To start your own feed, tap ***My feed*** and then
 
 The app checks GitHub once a day and tells you when there's a new version. Tap **Update**, and it downloads the new version and opens Android's installer. Nothing gets installed until you say so.
 
-If your version doesn't have the **Update** button yet, download the newest APK and install it over the one you have. Either way, your settings stay. If swiping right stops working after an update, force stop Nocebo Launcher once.
+Your settings stay. If swiping right stops working after an update, force stop Nocebo Launcher once.
+
+### Coming from 4.2 or older
+
+Version 4.3 is signed with a new key, and Android won't install it over an older version. So you need to reinstall the app once. After that, updates work the way they always have.
+
+1. In the app's settings, open **Backup and help** and tap **Save to a file**. Pick a place like Downloads or Google Drive.
+2. **Check that the file is there.** Uninstalling deletes everything in the app.
+3. Uninstall the old Feed for Nocebo.
+4. Download the new version from [Releases](../../releases/latest) and install it.
+5. Open it, tap **Allow** next to "Display over other apps", and force stop **Nocebo Launcher** once. If that gives you trouble, steps 3 to 5 of [Install](#install) say more.
+6. In the app's settings, open **Backup and help**, tap **Restore from a file**, and pick your backup.
+
+Your sites, saved stories, highlights, notes, widgets, colors, and settings all come back. A few things don't, so you'll need to:
+
+- sign in to Google again, if you did before
+- turn on alerts for your channels and podcasts again
+- allow the calendar again, if you use it
+- add the home screen widget again, and fill your Play next list
+
+Then save a new backup, so the app can keep it up to date.
 
 ## Before you sign in to Google
 
@@ -230,7 +257,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 ## What's been tested
 
-So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next.
+So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next. Blocking a source, the smaller text sizes, and the button that takes you back to the top work there too.
 
 The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 

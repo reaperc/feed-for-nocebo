@@ -108,4 +108,11 @@
     <item name="radio_list" type="id" />
     <item name="row_voice_better" type="id" />
     <item name="row_voice_choose" type="id" />
+    <item name="corners" type="id" />
+    <item name="corners_title" type="id" />
+    <item name="row_blocked" type="id" />
+    <item name="edit_block" type="id" />
+    <item name="btn_block" type="id" />
+    <item name="blocked_lists" type="id" />
+    <item name="btn_top" type="id" />
 </resources>

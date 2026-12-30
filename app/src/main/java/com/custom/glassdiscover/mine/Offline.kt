@@ -119,7 +119,7 @@ class Offline(context: Context) {
     private fun saveStories(sites: MySites, later: ReadLater, many: Int, keep: MutableSet<String>, stop: () -> Boolean): Boolean {
         val tried = tried()
         val now = JSONObject()
-        val hidden = FeedOptions.hidden(app).map { it.lowercase() }
+        val hidden = Hidden(app)
         val sounds = episodes().keys
         val pictures = LinkedHashSet<String>()
         var all = true
@@ -146,7 +146,7 @@ class Offline(context: Context) {
             picturesOf(article(item.url, later.text(item.url)) { later.keepText(item.url, it) })
         }
         val fresh = if (many == 0) emptyList() else sites.stories().let { s -> (0 until s.length()).map { s.getJSONObject(it) } }
-            .filter { s -> !s.has("a") && (s.optBoolean("w") || canRead(s.optString("u"))) && hidden.none { h -> h in s.optString("t").lowercase() || h in s.optString("s").lowercase() || h in s.optString("u").lowercase() } }.take(many)
+            .filter { s -> !s.has("a") && (s.optBoolean("w") || canRead(s.optString("u"))) && !hidden.has(s) }.take(many)
         fresh.forEach { s ->
             val link = s.optString("u")
             if (s.optString("i").isNotEmpty()) pictures.add(s.optString("i"))
