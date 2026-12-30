@@ -645,7 +645,7 @@ class MainActivity : Activity() {
     private fun showLicenses() {
         fun text(name: String) = runCatching { assets.open(name).bufferedReader().use { it.readText() } }.getOrDefault("").trim()
         AlertDialog.Builder(this, dialogTheme()).setTitle(R.string.about_licenses)
-            .setMessage(getString(R.string.licenses_words) + "\n\n" + getString(R.string.licenses_data) + "\n\n" + text("LICENSE.txt") + "\n\n" + getString(R.string.licenses_kotlin) + "\n\n" + text("APACHE-2.0.txt"))
+            .setMessage(getString(R.string.licenses_words) + "\n\n" + getString(R.string.licenses_data) + "\n\n" + text("LICENSE.txt") + "\n\n" + getString(R.string.licenses_kotlin) + "\n\n" + text("APACHE-2.0.txt") + "\n\n" + getString(R.string.licenses_translator) + "\n\n" + text("MPL-2.0.txt"))
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
@@ -796,6 +796,7 @@ class MainActivity : Activity() {
     private fun openSpecial(what: Special) {
         when (what) {
             Special.HIDDEN_WORDS -> editHidden()
+            Special.WAYS -> settings.open(Page.WAYS)
             Special.BLOCKED -> settings.open(Page.BLOCKED)
             Special.TAB_ORDER -> arrangeTabs()
             Special.WIDGET_ORDER -> arrangeWidgets()
@@ -814,6 +815,10 @@ class MainActivity : Activity() {
             Special.NIGHT_FROM -> pickTime(Modes.Mode.NIGHT, true)
             Special.NIGHT_TO -> pickTime(Modes.Mode.NIGHT, false)
             Special.NIGHT_LOOK -> lookChooser.chooseFor(Modes.Mode.NIGHT)
+            Special.QUIET_FROM -> pickQuiet(true)
+            Special.QUIET_TO -> pickQuiet(false)
+            Special.TRANSLATE_TO -> pickLanguage()
+            Special.TRANSLATE_KEPT -> keptLanguages()
             Special.NOTES -> visit(Updates.known(this)?.page ?: (Updates.home(this) + "/releases"))
             Special.GITHUB -> visit(Updates.home(this))
             Special.PROBLEM -> reportProblem()
@@ -944,6 +949,40 @@ class MainActivity : Activity() {
             Modes.again(this)
             lookChanged()
         }, now / 60, now % 60, android.text.format.DateFormat.is24HourFormat(this)).show()
+    }
+
+    private fun pickQuiet(start: Boolean) {
+        val quiet = com.custom.glassdiscover.mine.Quiet
+        val now = if (start) quiet.from(this) else quiet.to(this)
+        android.app.TimePickerDialog(this, dialogTheme(), { _, hour, minute ->
+            quiet.setTime(this, start, hour * 60 + minute)
+            updateOptions()
+        }, now / 60, now % 60, android.text.format.DateFormat.is24HourFormat(this)).show()
+    }
+
+    private fun pickLanguage() {
+        val languages = com.custom.glassdiscover.read.Languages
+        val all = listOf("") + languages.targets(this)
+        AlertDialog.Builder(this, dialogTheme()).setTitle(R.string.option_translate_to)
+            .setSingleChoiceItems(all.map { if (it.isEmpty()) getString(R.string.tr_phone, languages.name(languages.phone(this))) else languages.name(it) }.toTypedArray(), all.indexOf(languages.chosen(this))) { box, which ->
+                languages.choose(this, all[which])
+                box.dismiss()
+                updateOptions()
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** What was downloaded for the translator, and the way to be rid of it. */
+    private fun keptLanguages() {
+        val languages = com.custom.glassdiscover.read.Languages
+        val kept = languages.kept(this)
+        val box = AlertDialog.Builder(this, dialogTheme()).setTitle(R.string.option_translate_kept).setNegativeButton(R.string.tr_close, null)
+        if (kept.isEmpty()) box.setMessage(R.string.tr_none_says)
+        else box.setItems(kept.map { (pair, size) -> getString(R.string.tr_kept, languages.title(pair), Math.ceil(size / 1_000_000.0).toInt()) }.toTypedArray()) { _, which ->
+            AlertDialog.Builder(this, dialogTheme()).setMessage(getString(R.string.tr_delete_says, languages.title(kept[which].first)))
+                .setPositiveButton(R.string.tr_delete) { _, _ -> languages.delete(this, kept[which].first); updateOptions() }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
+        box.show()
     }
 
     /** The accent, which shows its color. All other lines are made by [SettingsScreen]. */
@@ -1150,7 +1189,7 @@ class MainActivity : Activity() {
     }
 
     private fun optionChanged(option: FeedOptions.Option) {
-        if (option === FeedOptions.ALERTS) Alerts.schedule(this)
+        if (option === FeedOptions.ALERTS || option === FeedOptions.QUIET) Alerts.schedule(this)
         if ((option === FeedOptions.W_CALENDAR && FeedOptions.isOn(this, option) || option === FeedOptions.BRIEF_CALENDAR) && !com.custom.glassdiscover.mine.Agenda.allowed(this)) askForCalendar()
         if (option in Plan.MODES) {
             Modes.again(this)

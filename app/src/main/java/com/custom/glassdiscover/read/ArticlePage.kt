@@ -34,7 +34,11 @@ object ArticlePage {
         /** A finger that rests picks words, and marked lines have this color behind them. Null leaves both out. */
         val marked: Int? = null,
         /** The strip behind the clock slides away with the clock. */
-        val leaves: Boolean = false
+        val leaves: Boolean = false,
+        /** A line for the translator stands under the author. Its words come later: see [offer]. Each block has its number then. */
+        val offers: Boolean = false,
+        /** What stands on that line from the start. */
+        val offer: String = ""
     )
 
     private const val RULES = "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
@@ -52,6 +56,53 @@ object ArticlePage {
             }
         }
         return out.toString()
+    }
+
+    /** The line for the translator: some words, and links that only mean something to the app. */
+    fun offer(words: String, links: List<Pair<String, String>>): String =
+        (if (words.isEmpty()) "" else "<span>${safe(words)}</span>") + links.joinToString("") { (what, says) -> "<a class=\"tr\" role=\"button\" href=\"https://${MyFeed.HOST}/translate/$what\">${safe(says)}</a>" }
+
+    /** What a link on that line asks for. */
+    fun offerOf(host: String?, path: String?): String? = if (host == MyFeed.HOST) path?.removePrefix("/translate/")?.takeIf { it != path && it.isNotEmpty() } else null
+
+    /** Puts translated blocks in their places on the page. Its own rules stay as they are, and the text is as escaped as before. */
+    fun swap(blocks: List<Pair<Int, JSONArray>>, lang: String, rtl: Boolean): String {
+        val all = JSONObject().apply { blocks.forEach { (n, words) -> put(n.toString(), if (n >= CAPTION || n == -1) safe(plain(words)) else runs(words)) } }
+        return "(() => { const all = $all, page = document.documentElement; page.lang = ${JSONObject.quote(lang.replace("zh_hant", "zh-Hant"))}; page.dir = ${if (rtl) "'rtl'" else "'ltr'"}; for (const n in all) { const e = document.querySelector((n < $CAPTION ? '[data-b=\"' : '[data-c=\"') + n + '\"]'); if (e) e.innerHTML = all[n]; } })()"
+    }
+
+    /** The words under a picture are numbered from here on. */
+    const val CAPTION = 100_000
+
+    fun plain(words: JSONArray): String = (0 until words.length()).joinToString("") { words.optJSONArray(it)?.optString(0).orEmpty() }
+
+    /** Everything of [article] that can be translated, with its number. */
+    fun parts(article: JSONObject): List<Pair<Int, JSONArray>> {
+        fun one(text: String) = JSONArray().put(JSONArray().put(text).put(0).put(""))
+        val out = ArrayList<Pair<Int, JSONArray>>()
+        article.optString("title").takeIf { it.isNotBlank() }?.let { out += -1 to one(it) }
+        val blocks = article.optJSONArray("blocks") ?: return out
+        for (i in 0 until blocks.length()) {
+            val b = blocks.optJSONObject(i) ?: continue
+            when (b.optString("k")) {
+                "img" -> b.optString("c").takeIf { it.isNotBlank() }?.let { out += CAPTION + i to one(it) }
+                "pre" -> {}
+                else -> b.optJSONArray("r")?.takeIf { plain(it).isNotBlank() }?.let { out += i to it }
+            }
+        }
+        return out
+    }
+
+    /** The same article with these blocks instead of its own. */
+    fun with(article: JSONObject, blocks: List<Pair<Int, JSONArray>>) {
+        val all = article.optJSONArray("blocks")
+        blocks.forEach { (n, words) ->
+            when {
+                n == -1 -> article.put("title", plain(words))
+                n >= CAPTION -> all?.optJSONObject(n - CAPTION)?.put("c", plain(words))
+                else -> all?.optJSONObject(n)?.put("r", words)
+            }
+        }
     }
 
     private fun web(url: String): String? = url.takeIf { it.matches(Regex("https?://\\S+")) }
@@ -132,7 +183,7 @@ object ArticlePage {
             "figcaption{color:${hex(c.soft)};font-size:.78em;line-height:1.45;padding:8px 20px 0}blockquote{margin:0 0 1em;padding-inline-start:16px;border-inline-start:3px solid ${hex(c.accent)}}" +
             "ul{margin:0 0 1em;padding-inline-start:1.2em}li{margin:0 0 .4em}pre{white-space:pre-wrap;background:${hex(c.card)};padding:12px 14px;border-radius:${round}px;font:.85em/1.5 monospace}code{font-family:monospace}" +
             ".box{background:${hex(c.card)};border-radius:${round}px;padding:16px 18px}.wait{color:${hex(c.soft)};font-size:.8em}.wait i{display:block;height:.95em;margin:0 0 .8em;border-radius:7px;background:${hex(Tones.mix(c.page, c.ink, 0.11))}}.wait i:nth-child(3n){width:62%}" +
-            "${shaped(style)}$tone${style.edge}${moving(style)}${reading(style)}${picking(style)}${leaving(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
+            "${shaped(style)}$tone${style.edge}${moving(style)}${reading(style)}${picking(style)}${leaving(style)}${offering(style)}</style></head><body>${if (style.edge.isEmpty()) "" else "<div class=\"edge\"></div>"}$body</body></html>"
     }
 
     /** The part that is read aloud, and the word in it. An older web view only lights up the whole paragraph. */
@@ -149,6 +200,14 @@ object ArticlePage {
         val mark = "background-color:${Tones.hex(color)};color:${Tones.hex(c.ink)}"
         val pick = "background-color:${Tones.hex(c.accent)};color:${Tones.hex(c.onAccent)}"
         return "::highlight(mark){$mark}::highlight(pick){$pick}.marked{$mark}.picked{$pick}"
+    }
+
+    private fun offering(style: Style): String {
+        if (!style.offers) return ""
+        val c = style.look
+        val round = if (style.corners < 0) 999 else style.corners
+        return "#tr{color:${Tones.hex(c.soft)};font-size:.8em;line-height:1.5;margin:-.5em 0 1.5em}#tr:empty{display:none}#tr span{display:block;margin:0 0 .7em}" +
+            ".tr{display:inline-block;padding:9px 16px;margin:0 8px 6px 0;border:1px solid ${Tones.hex(c.soft)};border-radius:${round}px;color:${Tones.hex(c.accent)};font-weight:600;text-decoration:none;-webkit-tap-highlight-color:transparent}.tr:active{opacity:.6}"
     }
 
     private fun leaving(style: Style) = if (!style.leaves) "" else ".edge{${if (style.animate) "transition:transform .2s ease-out;" else ""}will-change:transform}.bare .edge{transform:translateY(-110%)}"
@@ -185,9 +244,9 @@ object ArticlePage {
         val day = from.optLong("when").takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)) }
         val by = listOfNotNull(from.optString("site").ifEmpty { host }.ifEmpty { null }, from.optString("by").ifEmpty { null }, day, style.time?.invoke(minutes(from))).joinToString(" · ")
         val blocks = from.optJSONArray("blocks") ?: JSONArray()
-        fun no(i: Int) = if (style.follows || style.marked != null) " data-b=\"$i\"" else ""
+        fun no(i: Int) = if (style.follows || style.marked != null || style.offers) " data-b=\"$i\"" else ""
         val title = "<h1${no(-1)}>${safe(from.optString("title"))}</h1>"
-        val under = "<p class=\"by\">${safe(by)}</p>"
+        val under = "<p class=\"by\">${safe(by)}</p>" + if (style.offers) "<div id=\"tr\" aria-live=\"polite\">${style.offer}</div>" else ""
         var pictures = 0
         val early = Math.ceil(style.place * blocks.length()).toInt() + if (style.place > 0) 2 else 0
 
@@ -207,7 +266,7 @@ object ArticlePage {
         if (poster != null) {
             from1 = 1
             out.append("<header class=\"poster in\">").append(poster).append(title).append("</header>").append(under)
-            first!!.optString("c").takeIf { it.isNotEmpty() }?.let { out.append("<p class=\"by\">").append(safe(it)).append("</p>") }
+            first!!.optString("c").takeIf { it.isNotEmpty() }?.let { out.append("<p class=\"by\"${if (style.offers) " data-c=\"$CAPTION\"" else ""}>").append(safe(it)).append("</p>") }
         }
         val sheets = style.shape in setOf(Shape.CARDS, Shape.OUTLINED, Shape.BUBBLES, Shape.GLASS)
         out.append(if (sheets) "<main><section class=\"sheet t0 in\">" else "<main class=\"in\">")
@@ -230,7 +289,7 @@ object ArticlePage {
             when (kind) {
                 "img" -> image(b, i)?.let {
                     out.append("<figure>").append(it)
-                    if (b.optString("c").isNotEmpty()) out.append("<figcaption>").append(safe(b.optString("c"))).append("</figcaption>")
+                    if (b.optString("c").isNotEmpty()) out.append("<figcaption${if (style.offers) " data-c=\"${CAPTION + i}\"" else ""}>").append(safe(b.optString("c"))).append("</figcaption>")
                     out.append("</figure>")
                 }
                 "h" -> out.append("<h2${no(i)}>").append(runs(words)).append("</h2>")

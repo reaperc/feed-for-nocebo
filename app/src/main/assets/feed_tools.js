@@ -90,26 +90,41 @@
     if (key === rulesFor) return;
     rulesFor = key;
     rules = all.map(entry => {
-      const text = plain(entry);
-      if (text.startsWith('site:')) {
-        const name = text.slice(5).trim();
-        return s => !!name && !!s.box && plain(sourceOf(s)) === name;
-      }
-      const site = text.replace(/^https?:\/\//, '').replace(/[/?:].*$/, '').replace(/^(www|m|amp)\.(?=.+\.)/, '');
-      if (!/\s/.test(text) && /^[^.]+(\.[^.]+)*\.[a-z]{2,}$/.test(site)) {
-        const full = squash(site), main = mainOf(site);
-        return s => {
-          if (!noAddress(s)) return s.host === site || s.host.endsWith('.' + site);
-          if (!s.box) return false;
-          const name = squash(sourceOf(s) || '');
-          return !!name && (name === full || name === main);
-        };
-      }
+      const text = plain(entry), of = sourceRule(text);
+      if (of) return of;
       if (noSpaces.test(text)) return s => s.text.includes(text);
       // Whole words only, so that "cat" doesn't hide "education"
       const word = new RegExp('(^|[^\\p{L}\\p{N}])' + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}\\p{N}])', 'u');
       return s => word.test(s.text);
     });
+  };
+  // An address, or "site:" and a name. Null for a word
+  const sourceRule = text => {
+    if (text.startsWith('site:')) {
+      const name = text.slice(5).trim();
+      return s => !!name && !!s.box && plain(sourceOf(s)) === name;
+    }
+    const site = text.replace(/^https?:\/\//, '').replace(/[/?:].*$/, '').replace(/^(www|m|amp)\.(?=.+\.)/, '');
+    if (!/\s/.test(text) && /^[^.]+(\.[^.]+)*\.[a-z]{2,}$/.test(site)) {
+      const full = squash(site), main = mainOf(site);
+      return s => {
+        if (!noAddress(s)) return s.host === site || s.host.endsWith('.' + site);
+        if (!s.box) return false;
+        const name = squash(sourceOf(s) || '');
+        return !!name && (name === full || name === main);
+      };
+    }
+    return null;
+  };
+  // How the stories of one website open, when it has a choice of its own: 0 a small browser window, 1 the reading view, 2 the full browser
+  let waysFor = null, ways = [];
+  const wayOf = s => {
+    if (waysFor !== opts().ways) {
+      waysFor = opts().ways;
+      ways = (waysFor || []).map(x => ({ r: sourceRule(plain(x.e)), w: x.w, n: /^site:/i.test(x.e) ? 0 : x.e.length })).filter(x => x.r).sort((a, b) => b.n - a.n);
+    }
+    const one = ways.find(x => x.r(s));
+    return one ? one.w : null;
   };
   const setHidden = (el, hide) => {
     if (hide === el.hasAttribute('data-feed-hidden')) return;
@@ -262,6 +277,11 @@
   const ICONS = {
     save: BOOKMARK,
     queue: 'M4 7h15M4 12h7M4 17h7M15 12.2v7.6l5.6-3.8z',
+    folder: 'M3.5 6.5h6l2 2.5h9v10h-17z',
+    dots: 'M12 5.6v.01M12 12v.01M12 18.4v.01',
+    full: 'M14 4h6v6M20 4l-8.5 8.5M18 14v6H4V6h6',
+    page: 'M6 3.5h12v17H6zM9 8h6M9 12h6M9 16h4',
+    pause: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
     share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9h13v-9H17',
     hide: 'M4 4l16 16M9.5 6.2A9.6 9.6 0 0 1 12 5.9c4.6 0 7.9 3.4 9.2 6.1a13 13 0 0 1-2.6 3.5M6.2 7.8A13.6 13.6 0 0 0 2.8 12c1.3 2.7 4.6 6.1 9.2 6.1 1.4 0 2.7-.3 3.8-.8M10 10a2.9 2.9 0 0 0 4 4'
   };
@@ -365,24 +385,34 @@
     btn.style.top = y + 'px';
   };
 
+  // Google's three-dot menu only works on its own stories, and some of them come without one. Those get ours, in the
+  // same place
+  const discover = !news && !later && !ownPage;
+  const needsDots = (s, area) => discover && !!s.url && (s.box.__feedAdded || !!s.box.__feedKey || s.box.__feedLooked > 0) && !s.box.__feedPin && !menuRect(s.box, area);
+
   const addButtons = (s) => {
     const area = s.box.getBoundingClientRect();
     if (area.height < 40) return null;
     // Rows that aren't stories, such as Google's own line at the end, get no buttons
     if (!s.url && !(s.title && s.box.__feedPin)) return null;
     const wanted = [];
+    if (needsDots(s, area)) wanted.push('dots');
     if (opts().share !== false && s.url) wanted.push('share');
     if (opts().hideButton !== false && (s.host || sourceOf(s))) wanted.push('hide');
     if (opts().save && s.url) wanted.push('save');
     if (canPlay(s) && (opts().queue === 'all' || ownPage)) wanted.push('queue');
+    if (later && opts().folders && s.url && window.__later && window.__later.pick) wanted.push('folder');
     const have = s.box.__feedButtons = s.box.__feedButtons || {};
-    Object.keys(ICONS).forEach(kind => {
+    ['dots', 'share', 'hide', 'save', 'queue', 'folder'].forEach(kind => {
       if (!wanted.includes(kind)) { if (have[kind]) { have[kind].remove(); delete have[kind]; } return; }
       if (!have[kind] || !have[kind].isConnected) {
-        have[kind] = kind === 'share'
+        have[kind] = kind === 'dots'
+          ? button(kind, 'More', moreMenu)
+          : kind === 'share'
           ? button(kind, opts().shareLabel || 'Share story', x => bridge('share', x.title, x.url))
           : kind === 'save' ? button(kind, opts().saveLabel || 'Save to Read later', toggleSaved)
           : kind === 'queue' ? button(kind, 'Play next on My radio', toggleQueued)
+          : kind === 'folder' ? button(kind, 'Move to a folder', x => window.__later.pick(x.url))
           : button(kind, opts().hideLabel || 'Hide this site', hideSite);
         if (window.getComputedStyle(s.box).position === 'static') s.box.style.setProperty('position', 'relative', 'important');
         s.box.appendChild(have[kind]);
@@ -396,6 +426,7 @@
           have.save.querySelector('path').setAttribute('fill', on ? 'currentColor' : 'none');
         }
       }
+      if (kind === 'folder') have.folder.setAttribute('aria-pressed', !!window.__later.folderOf(s.url));
       if (kind === 'queue') {
         have.queue.setAttribute('aria-pressed', isQueued(s));
         const says = isTube(s) ? 'Play this video next' : 'Play next on My radio';
@@ -408,12 +439,22 @@
   const measure = ({ s, wanted, have }) => {
     const area = s.box.getBoundingClientRect();
     const menu = menuRect(s.box, area);
-    const right = (menu ? menu.left : area.right - 8) - area.left;
     const L = window.__feedLearned;
     const usual = L && (L[isSmall(s) ? 'small' : 'big'] || L.big || L.small); // added stories have no menu to line up with
+    // One line down the whole feed: every menu has its middle there, Google's and ours, and the buttons stand beside it
+    const right = discover ? area.width - (L && L.center || 24) - SIZE / 2 : menu ? menu.left - area.left : area.width - 8;
     const same = s.box.querySelector('.same'), under = same ? same.offsetHeight : 0; // the list in a card of several sites
     const y = menu ? menu.top + menu.height / 2 - SIZE / 2 - area.top : (news ? 0 : area.height - under - SIZE / 2 - (usual ? usual.middle : 26));
-    return () => wanted.forEach((kind, i) => place(have[kind], right - SIZE * (i + 1), y));
+    // Each has a place of its own, which stays free when a story can't have that button
+    const rows = [opts().share !== false && 'share', opts().hideButton !== false && 'hide', opts().save && 'save', (opts().queue === 'all' || opts().queue && ownPage) && 'queue', 'folder'].filter(Boolean);
+    return () => wanted.forEach(kind => place(have[kind], right - SIZE * (rows.indexOf(kind) + 1), y));
+  };
+
+  const setGone = (story, on) => {
+    // A card with several sites is one story, so it goes as a whole
+    const all = story.box.__stack ? story.box.__stack.map(x => numberOf({ box: {}, url: new URL(x.u).href })) : [numberOf(story)];
+    all.forEach(n => { if (on) gone.add(n); else gone.delete(n); bridge('hideStory', n, on); });
+    window.__feedToolsRun();
   };
 
   // Not for good, only for some days: takes back the hiding that was just done
@@ -430,14 +471,17 @@
     showUndo(`${sourceOf(s) || entries[0]}: back in ${daysWords(days)}`, () => back(0), true);
   };
 
-  // Adds the publisher to the hidden list: its address, and its name for Google News
-  const hideSite = (s) => {
-    const list = opts().hidden = opts().hidden || [];
-    const name = sourceOf(s);
-    const entries = [];
+  // The publisher as the hidden list has it: its address, and its name for Google News
+  const entriesOf = (s) => {
+    const name = sourceOf(s), entries = [];
     // YouTube is one address for every channel, so there only the channel's name counts
     if (s.host && !(name && /(^|\.)(youtube\.com|youtu\.be)$/.test(s.host))) entries.push(s.host.replace(/^(www|m|amp)\./, ''));
     if (name) entries.push('site:' + name);
+    return entries;
+  };
+  const hideSite = (s) => {
+    const list = opts().hidden = opts().hidden || [];
+    const name = sourceOf(s), entries = entriesOf(s);
     const added = entries.filter(e => !list.some(x => plain(x) === plain(e)));
     if (!added.length) return;
     list.push(...added);
@@ -476,6 +520,54 @@
     document.body.appendChild(bar);
     clearTimeout(undoTimer);
     undoTimer = setTimeout(() => bar.remove(), 8000);
+  };
+
+  // ---- our own three-dot menu ---------------------------------------------------------------
+
+  const markOpened = (s) => {
+    if (!opts().seen || seen.has(numberOf(s))) return;
+    seen.add(numberOf(s));
+    bridge('opened', numberOf(s));
+    setTimeout(() => dim(s), 500);
+  };
+  const closeMenu = () => ['feed-dim', 'feed-menu'].forEach(id => { const el = document.getElementById(id); if (el) el.remove(); });
+  const moreMenu = (s) => {
+    closeMenu();
+    const has = name => !!(window.GlassBridge && window.GlassBridge[name]);
+    const name = sourceOf(s) || (s.host || '').replace(/^(www|m|amp)\./, ''), entries = entriesOf(s), c = window.__feedShared.colors(dark());
+    const open = what => { markOpened(s); bridge('counted', isTube(s) ? 'video' : 'story', sourceOf(s) || ''); bridge(what, s.title, s.url, sourceOf(s) || '', pictureOf(s)); };
+    const rows = [
+      has('openFull') && ['full', 'Open in the full browser', () => open('openFull')],
+      has('read') && !isVideo(s) && ['page', 'Open in the reading view', () => open('read')],
+      has('saveLater') && ['save', isSaved(s) ? 'Remove from Read later' : 'Save to Read later', () => toggleSaved(s)],
+      canPlay(s) && ['queue', isQueued(s) ? 'Take it off the play list' : 'Play next', () => toggleQueued(s)],
+      has('share') && ['share', 'Share', () => bridge('share', s.title, s.url)],
+      has('hideStory') && ['hide', 'Hide this story', () => { setGone(s, true); showUndo(opts().goneLabel || 'Story hidden', () => setGone(s, false), true); }],
+      entries.length && has('takeBreak') && ['pause', `Hide ${name} for a day`, () => takeBreak(s, entries, [], 1)],
+      entries.length && has('takeBreak') && ['pause', `Hide ${name} for a week`, () => takeBreak(s, entries, [], 7)],
+      entries.length && has('setHidden') && ['hide', `Always hide ${name}`, () => hideSite(s)]
+    ].filter(Boolean);
+    const dimmed = document.createElement('div'), menu = document.createElement('div'), title = document.createElement('p');
+    dimmed.id = 'feed-dim'; menu.id = 'feed-menu';
+    dimmed.className = menu.className = 'feed-tool';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'More for this story');
+    menu.style.setProperty('border-radius', (c.corners < 0 ? 20 : Math.min(c.corners, 24)) + 'px');
+    title.textContent = s.title || name;
+    menu.append(title);
+    rows.forEach(([kind, words, act]) => {
+      const row = document.createElement('button'), text = document.createElement('span');
+      row.type = 'button';
+      text.textContent = words;
+      row.append(icon(kind), text);
+      row.addEventListener('click', e => { e.stopPropagation(); closeMenu(); act(); });
+      menu.append(row);
+    });
+    dimmed.addEventListener('click', e => { e.stopPropagation(); closeMenu(); });
+    menu.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); if (s.box.__feedButtons && s.box.__feedButtons.dots) s.box.__feedButtons.dots.focus(); } });
+    document.body.append(dimmed, menu);
+    menu.tabIndex = -1;
+    menu.focus({ preventScroll: true });
   };
 
   // ---- a swipe to the right on a story -----------------------------------------------------
@@ -542,12 +634,6 @@
         const by = top - b.getBoundingClientRect().top;
         if (Math.abs(by) > 1 && b.animate) b.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
       });
-    };
-    const setGone = (story, on) => {
-      // A card with several sites is one story, so it goes as a whole
-      const all = story.box.__stack ? story.box.__stack.map(x => numberOf({ box: {}, url: new URL(x.u).href })) : [numberOf(story)];
-      all.forEach(n => { if (on) gone.add(n); else gone.delete(n); bridge('hideStory', n, on); });
-      window.__feedToolsRun();
     };
     const said = what => bridge('swiped', what);
     return {
@@ -629,10 +715,13 @@
       document.head.appendChild(el);
     }
     const c = window.__feedShared.colors(dark()), back = c.box === 'filled' || c.shape === 'big' && !!(window.__mine || window.__later) ? c.card : /^(bubbles|glass)$/.test(c.shape) ? 'transparent' : c.page;
-    const css = `[data-feed-read]{opacity:.45!important}` + `.feed-share,.feed-hide,.feed-save,.feed-queue{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
+    const css = `[data-feed-read]{opacity:.45!important}` + `.feed-dots,.feed-share,.feed-hide,.feed-save,.feed-queue,.feed-folder{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
       `border-radius:50%;background:${back};color:${c.soft};box-sizing:border-box;line-height:0;cursor:pointer}` +
-      `.feed-share:active,.feed-hide:active,.feed-save:active,.feed-queue:active,.feed-save[aria-pressed="true"],.feed-queue[aria-pressed="true"]{color:${c.accent}}` +
+      `.feed-dots path{stroke-width:3.6}.feed-dots:active,.feed-share:active,.feed-hide:active,.feed-save:active,.feed-queue:active,.feed-folder:active,.feed-save[aria-pressed="true"],.feed-queue[aria-pressed="true"],.feed-folder[aria-pressed="true"]{color:${c.accent}}` +
       `#feed-swipe{position:fixed!important;z-index:9998;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;pointer-events:none;font:600 14px Roboto,system-ui,sans-serif}#feed-swipe svg{flex:0 0 auto}` +
+      `#feed-dim{position:fixed!important;inset:0;z-index:9990;background:rgba(0,0,0,.6)}#feed-menu{position:fixed!important;outline:none;z-index:9991;left:12px;right:12px;bottom:calc(16px + var(--feed-low,0px));max-width:480px;max-height:80vh;margin:0 auto;overflow:auto;box-sizing:border-box;padding:10px 0;` +
+      `border:1px solid ${c.line || c.soft};background:${c.card};color:${c.ink};font:15px/1.35 Roboto,system-ui,sans-serif}#feed-menu p{margin:0;padding:6px 20px 10px;color:${c.soft};font-size:13px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}` +
+      `#feed-menu button{display:flex;align-items:center;gap:16px;width:100%;min-height:48px;padding:6px 20px;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}#feed-menu button:active{color:${c.accent}}#feed-menu svg{flex:0 0 auto;color:${c.soft}}#feed-menu span{min-width:0;overflow-wrap:anywhere}` +
       `#feed-undo{position:fixed!important;left:12px;right:12px;bottom:calc(16px + var(--feed-low,0px));z-index:9999;display:flex;align-items:center;justify-content:space-between;` +
       `padding:6px 8px 6px 16px;border-radius:12px;border:1px solid ${c.soft};background:${c.card};color:${c.ink};font:14px Roboto,system-ui,sans-serif}` +
       `#feed-undo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}#feed-undo button{flex:0 0 auto;min-height:40px;padding:0 11px;border:0;background:none;color:${c.accent};font:inherit;font-weight:600}`;
@@ -650,23 +739,20 @@
   window.__feedRead = (e) => {
     const a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.target.closest('.feed-tool, button, [role="button"]') ) return;
-    const s = a.hasAttribute('data-same') ? { box: a, url: a.href, title: a.__story.t, source: a.__story.s } : (news ? newsStories() : discoverStories()).find(x => x.box.contains(a) && x.url);
+    const s = a.hasAttribute('data-same') ? { box: a, url: a.href, host: a.hostname, title: a.__story.t, source: a.__story.s } : (news ? newsStories() : discoverStories()).find(x => x.box.contains(a) && x.url);
     if (!s) return;
     if (a.hasAttribute('data-mark')) { e.preventDefault(); e.stopImmediatePropagation(); bridge('openMark', a.getAttribute('data-mark')); return; }
     if (news ? !a.matches(READ) : !(window.__feedShared.articleUrl(a.getAttribute('href')))) return;
     bridge('counted', a.hasAttribute('data-sound') ? 'episode' : /^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) ? 'video' : 'story', sourceOf(s) || '');
-    if (opts().seen && !seen.has(numberOf(s))) {
-      seen.add(numberOf(s));
-      bridge('opened', numberOf(s));
-      setTimeout(() => dim(s), 500);
-    }
+    markOpened(s);
     if (a.hasAttribute('data-sound')) {
       e.preventDefault();
       e.stopImmediatePropagation();
       bridge('episode', s.url);
       return;
     }
-    if (!(later || opts().read) || !(window.GlassBridge && window.GlassBridge.read)) return;
+    const way = wayOf(s);
+    if (!(way === null ? later || opts().read : way === 1) || !(window.GlassBridge && window.GlassBridge.read)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     bridge('read', s.title, news ? new URL(a.getAttribute('href'), location.href).href : s.url, sourceOf(s) || '', pictureOf(s));

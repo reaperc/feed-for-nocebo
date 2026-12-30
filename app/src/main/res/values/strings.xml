@@ -296,7 +296,8 @@
     <string name="video_close">Close</string>
     <string name="video_close_says">Close the video</string>
     <string name="option_open">Tapping a story opens</string>
-    <string name="open_browser">The web page</string>
+    <string name="open_browser">Small browser window</string>
+    <string name="open_full">Full browser</string>
     <string name="open_reader">Reading view</string>
     <string name="save_later">Save to Read later</string>
     <string name="saved_later">Saved to Read later</string>
@@ -396,7 +397,8 @@
     <string name="sum_setup_ok">Everything works</string>
     <string name="sum_look">%1$s, %2$s text size</string>
     <string name="sum_look_follow">, follows your phone</string>
-    <string name="sum_stories_web">Open as web pages</string>
+    <string name="sum_stories_web">Open in a small browser window</string>
+    <string name="sum_stories_full">Open in the full browser</string>
     <string name="sum_stories_reader">Open in the reading view</string>
     <plurals name="sum_hidden"><item quantity="one">%d word or site hidden</item><item quantity="other">%d words and sites hidden</item></plurals>
     <string name="sum_mine_none">No sites yet</string>
@@ -427,7 +429,7 @@
     <string name="reset_says">Go back to the defaults. You keep your style, sites, and hidden words.</string>
     <string name="sites_none">You haven\'t added any sites yet. Open My feed and tap “Add” to add websites, channels, podcasts, and topics.</string>
     <plurals name="sites_some"><item quantity="one">You follow %d site or topic. To add, group, or remove sites, open My feed.</item><item quantity="other">You follow %d sites and topics. To add, group, or remove sites, open My feed.</item></plurals>
-    <string name="media_note">To get a notification when there\'s something new, open your list of sites on My feed and tap “Alerts off” next to a website, topic, channel, or podcast. Each one tells you at most once every time the app checks. You won\'t hear about sources you blocked or gave a break.</string>
+    <string name="media_note">To get a notification when there\'s something new, open your list of sites on My feed and tap “Alerts off” next to a website, topic, channel, or podcast. Each one tells you at most once every time the app checks. You won\'t hear about sources you blocked or gave a break.\n\nWith quiet hours on, nothing buzzes until they\'re over. Then you get one notification with everything new inside. Android picks the exact moment, so it can come a little later, or when you pick up your phone.</string>
     <string name="about">Version %1$s</string>
     <string name="place_sites">Sites, channels, and topics</string>
     <string name="quick_more">More</string>
@@ -440,7 +442,7 @@
     <string name="find_pictures">images photos thumbnails</string>
     <string name="find_weather">forecast temperature town snow rain effect</string>
     <string name="find_animations">motion bounce effects smooth</string>
-    <string name="find_open">browser link article reader mode</string>
+    <string name="find_open">browser link article reader mode web page external default brave chrome firefox custom tab window</string>
     <string name="find_seen">read visited dim</string>
     <string name="find_refresh">reload update refresh automatic new stories themselves</string>
     <string name="find_hidden">block mute filter spoiler advertising sponsored left out</string>
@@ -727,7 +729,7 @@
     <string name="option_read_place">Keep your place</string>
     <string name="option_read_pictures">Tap a picture to see it full screen</string>
     <string name="option_read_swipe">Swipe sideways to the next story</string>
-    <string name="reading_note">To look up a word, hold it. The app sends that word to en.wiktionary.org, but nothing about the story. To highlight a line, hold a word, drag to pick more if you like, and tap Highlight. Your highlights stay on your phone and in your backup. You\'ll find them all in Read later, or when you open the search on My feed.\n\nSome launchers and phones keep the status bar on the screen. In that case it stays as it is.\n\nIn a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nWhile an article is read aloud, the page follows the voice. Scroll by hand and it waits a few seconds before it moves again. If the voice sounds robotic, look for A better voice under Videos and podcasts.\n\nYour place is only kept on your phone, without the address of the story.</string>
+    <string name="reading_note">To look up a word, hold it. The app sends that word to en.wiktionary.org, but nothing about the story. To highlight a line, hold a word, drag to pick more if you like, and tap Highlight. Your highlights stay on your phone and in your backup. You\'ll find them all in Read later, or when you open the search on My feed.\n\nSome launchers and phones keep the status bar on the screen. In that case it stays as it is.\n\nIn a full screen picture, pinch or double tap to zoom, and pull it up or down to close it.\n\nWith sideways swipes on, a swipe to the left in an article opens the next story, and a swipe to the right goes back to the one before. Then the Back button takes you back to the feed.\n\nWhile an article is read aloud, the page follows the voice. Scroll by hand and it waits a few seconds before it moves again. If the voice sounds robotic, look for A better voice under Videos and podcasts.\n\nYour place is only kept on your phone, without the address of the story.\n\nThe Translate button shows when a story is in another language than the one you pick here. Your phone does the translating itself, with the translator that Firefox uses, so the story never leaves your phone. Only the languages come from the internet: the app downloads each one once from Mozilla\'s storage at Google Cloud, about 15 to 40 MB, and always asks first. Mozilla and Google can then see your IP address and which languages you download, but not what you read. You can delete a language here whenever you like.</string>
     <string name="sum_reading_plain">Plain articles</string>
     <plurals name="sum_reading"><item quantity="one">%d extra on</item><item quantity="other">%d extras on</item></plurals>
     <string name="find_read">reading view article reader progress time minutes place position bookmark picture photo zoom pinch full screen next story swipe buttons bar hide glass style effects</string>
@@ -893,4 +895,55 @@
     <string name="next_videos_note">These play one after the other at the top of the feed, while it\'s open. My radio skips them, because YouTube videos can\'t play in the background here.</string>
     <string name="next_video">Video</string>
     <string name="next_watch">Watch</string>
+
+    <!-- Version 4.5: the full browser, a choice for each website, quiet hours, folders in Read later, translating -->
+    <string name="page_ways">Choose for each website</string>
+    <string name="ways_note">Pick how the stories of one website open. Your choice counts everywhere: in Discover, News, My feed, and Read later, and in alerts and the home screen widget. Every other website follows “Tapping a story opens”.\n\nThe small browser window lies over the feed, so Back takes you straight back to it. The full browser is your phone\'s own browser, with all its tabs. The reading view shows only the article.</string>
+    <string name="way_title">Add a website</string>
+    <string name="way_do">Choose</string>
+    <string name="way_for">Stories from %1$s open in</string>
+    <string name="way_usual">Same as the rest: %1$s</string>
+    <string name="part_ways">Your choices</string>
+    <string name="ways_none">All open the same way</string>
+    <plurals name="sum_ways"><item quantity="one">%d website opens its own way</item><item quantity="other">%d websites open their own way</item></plurals>
+    <string name="find_ways">browser reading view reader each site website source external default window per site open</string>
+    <string name="option_quiet">Quiet hours</string>
+    <string name="option_quiet_from">Quiet from</string>
+    <string name="option_quiet_to">Until</string>
+    <string name="quiet_channel">Summary after quiet hours</string>
+    <plurals name="quiet_title"><item quantity="one">%d new while it was quiet</item><item quantity="other">%d new while it was quiet</item></plurals>
+    <string name="find_quiet">quiet hours night silent sleep do not disturb alerts notifications morning summary bundle mute</string>
+    <string name="option_folders">Folders in Read later</string>
+    <string name="find_folders">folder list collection sort organize saved stories read later category tag</string>
+    <string name="part_translate">Translating</string>
+    <string name="part_translate_more">Languages</string>
+    <string name="option_translate">Translate button</string>
+    <string name="option_translate_to">Translate into</string>
+    <string name="option_translate_kept">Languages on this phone</string>
+    <string name="find_translate">translate translation translator language foreign japanese spanish german french english bergamot firefox offline download delete storage</string>
+    <string name="tr_do">Translate to %1$s</string>
+    <string name="tr_ask">Your phone can translate this story from %1$s to %2$s by itself. It first needs to download the language from Mozilla, the makers of Firefox: %3$d MB, just this once. The story stays on your phone.</string>
+    <string name="tr_metered">You\'re on mobile data right now.</string>
+    <string name="tr_load">Download and translate</string>
+    <string name="tr_no">Not now</string>
+    <string name="tr_loading">Downloading the language: %1$d of %2$d MB</string>
+    <string name="tr_starting">Getting ready to translate…</string>
+    <string name="tr_working">Translating on your phone: %1$d%%</string>
+    <string name="tr_stop">Stop</string>
+    <string name="tr_done">Translated from %1$s on your phone. A machine did it, so some of it can be wrong.</string>
+    <string name="tr_back">Show original</string>
+    <string name="tr_again">Try again</string>
+    <string name="tr_no_download">The language couldn\'t be downloaded. Check your connection and try again.</string>
+    <string name="tr_no_room">Your phone doesn\'t have enough free space for this language.</string>
+    <string name="tr_no_memory">Your phone doesn\'t have enough free memory for this right now. Close a few other apps and try again.</string>
+    <string name="tr_fault">This story couldn\'t be translated. If that keeps happening, update “Android System WebView” in the Play Store.</string>
+    <string name="tr_phone">The phone\'s language (%1$s)</string>
+    <string name="tr_none">None yet</string>
+    <string name="tr_none_says">Nothing is downloaded yet. The first time you translate a story from a language, the app asks before it downloads it.</string>
+    <string name="tr_size">%1$d MB</string>
+    <string name="tr_kept">%1$s, %2$d MB</string>
+    <string name="tr_delete">Delete</string>
+    <string name="tr_delete_says">Delete %1$s from this phone? You can download it again whenever you need it.</string>
+    <string name="tr_close">Close</string>
+    <string name="licenses_translator">The translator in the reading view is Bergamot (browsermt/bergamot-translator 0.4.9, unchanged), by the Bergamot project and Mozilla. The languages it downloads are Mozilla\'s, too. Both are under the Mozilla Public License 2.0. Source code: github.com/browsermt/bergamot-translator and github.com/mozilla/translations</string>
 </resources>

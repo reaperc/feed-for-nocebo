@@ -158,24 +158,59 @@
     return small.find(el => !small.includes(el.parentElement)) || null;
   };
 
-  // Keep the menu as far from the story's right and bottom edges as it was
+  // The same in a story that has been widened or drawn anew already. Its menu is then left where the narrow story had
+  // its corner, which can be anywhere on the right half, and even below a story that has become shorter
+  const findLeftMenu = (card) => {
+    const c = box(card), PRESS = 'button, [role="button"], [aria-haspopup]';
+    const small = Array.from(card.querySelectorAll('*')).filter(el => {
+      if (el.tagName === 'IMG' || el.closest('.feed-tool, h1, h2, h3, h4, [role="heading"]') || el.querySelector('img') || window.__feedShared.clean(el.textContent)) return false;
+      const r = box(el), x = r.left + r.width / 2;
+      return r.width >= 8 && r.width <= 64 && r.height >= 8 && r.height <= 64 && x > c.left + c.width * 0.55 && x < c.right;
+    });
+    const says = el => { const all = [el, ...el.querySelectorAll('*')]; return all.some(e => e.matches('[aria-haspopup]')) ? 2 : all.some(e => e.matches(PRESS)) ? 1 : 0; };
+    const low = el => { const r = box(el); return r.top + r.height / 2 > c.bottom - 90; };
+    return small.filter(el => !small.includes(el.parentElement)).map(el => ({ el, sure: says(el), r: box(el) })).filter(m => m.sure || low(m.el))
+      .sort((a, b) => b.sure - a.sure || (Math.abs(b.r.right - a.r.right) > 4 ? b.r.right - a.r.right : b.r.bottom - a.r.bottom)).map(m => m.el)[0] || null;
+  };
+
+  // Every menu has its middle this far from the story's right edge, whatever Google calls it and wherever it put it.
+  // The buttons of feed_tools.js stand beside this line
+  const EDGE = 24;
+  const lineFor = (cards, screen, wide) => {
+    const key = `${wide} ${screen}`;
+    if (learned.lineFor === key) return;
+    if (wide) learned.center = EDGE;
+    else {
+      // Google's narrow column stays, so its own menus show where the line is
+      const all = cards.filter(c => !c.__feedAdded).map(c => { const el = findLeftMenu(c); return el && Math.round(box(c).right - box(el).left - box(el).width / 2); }).filter(Boolean).sort((x, y) => x - y);
+      learned.center = all.length ? all[all.length >> 1] : EDGE;
+      if (!all.length) return;
+    }
+    learned.lineFor = key;
+    document.documentElement.style.setProperty('--feed-line', learned.center - EDGE + 'px');
+  };
+
+  // Moves the menu onto that line, and keeps it as far from the story's bottom edge as it was
   const pinMenu = (card) => {
     const pin = card.__feedPin;
     if (!pin || !pin.el.isConnected) return true;
     const c = box(card), r = box(pin.el);
     if (c.height < 40 || r.width === 0) return true;
-    const dx = c.right - pin.right - r.right, dy = c.bottom - pin.bottom - r.bottom;
-    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return true;
-    pin.x = Math.round(pin.x + dx);
-    pin.y = Math.round(pin.y + dy);
-    set(pin.el, 'transform', `translate(${pin.x}px, ${pin.y}px)`);
-    // Nothing around it may cut it off in its new place
-    for (let el = pin.el.parentElement; el && el !== card; el = el.parentElement) {
-      if (window.getComputedStyle(el).overflow !== 'visible' && !el.querySelector('img, [role="heading"]')) set(el, 'overflow', 'visible');
+    const off = () => { const c = box(card), r = box(pin.el); return [c.right - learned.center - r.left - r.width / 2, c.bottom - pin.bottom - r.bottom]; };
+    const [dx, dy] = off();
+    if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) {
+      pin.x = Math.round(pin.x + dx);
+      pin.y = Math.round(pin.y + dy);
+      set(pin.el, 'transform', `translate(${pin.x}px, ${pin.y}px)`);
+      // Nothing around it may cut it off in its new place
+      for (let el = pin.el.parentElement; el && el !== card; el = el.parentElement) {
+        if (window.getComputedStyle(el).overflow !== 'visible' && !el.querySelector('img, [role="heading"]')) set(el, 'overflow', 'visible');
+      }
     }
-    const n = box(pin.el);
-    return Math.abs(c.right - pin.right - n.right) <= 3 && Math.abs(c.bottom - pin.bottom - n.bottom) <= 3;
+    const [x, y] = off();
+    return pin.there = Math.abs(x) <= 3 && Math.abs(y) <= 3;
   };
+  const clean = window.__feedShared.clean;
 
   // What worked for one story becomes a style rule for all, so that stories loaded later are
   // already right when they are first drawn and nothing jumps
@@ -259,8 +294,7 @@
     all.forEach((el, i) => { if (saved[i] === null) el.removeAttribute('style'); else el.setAttribute('style', saved[i]); });
   };
 
-  // [beside]: how far the column's right side was from the screen's before the story was set in
-  const widen = (card, screen, beside) => {
+  const widen = (card, screen) => {
     const pad = card.hasAttribute('data-feed-inset') ? 8 : 0;
     const edge = screen - pad, full = screen - 2 * pad;
     const all = [card, ...card.querySelectorAll('*')].filter(el => !el.closest('.feed-tool'));
@@ -275,7 +309,6 @@
     const big = pictures.find(p => p.r.width > screen * 0.5 && p.r.height > 80);
     const thumb = big ? null : pictures.find(p => p.r.width >= 56 && p.r.height >= 56);
     const menu = card.__feedPin;
-    if (menu) menu.right -= beside; // same distance from the new edge as from the old one
 
     const heights = big ? all.map(el => box(el).height) : [];
     const saved = all.map(el => el.getAttribute('style'));
@@ -283,7 +316,7 @@
       all.forEach((el, i) => {
         if (saved[i] === null) el.removeAttribute('style'); else el.setAttribute('style', saved[i]);
       });
-      if (menu) { menu.right += beside; menu.x = 0; menu.y = 0; }
+      if (menu) { menu.x = 0; menu.y = 0; }
     };
 
     // Column made by side padding on a full-width element
@@ -344,6 +377,23 @@
       Math.abs(r.left - (screen - r.right)) <= 6 && !el.closest('.feed-tool');
   });
 
+  // Which of the story's parts is its menu, and how far from the bottom it belongs
+  const findPin = (card, screen, wide) => {
+    const c = box(card), kind = isBig(card, screen) ? 'big' : 'small';
+    const inner = Array.from(card.querySelectorAll('*')).map(box).find(r =>
+      r.height > 0 && r.width > screen * 0.5 && r.width <= screen * 0.93 && Math.abs(r.left - (screen - r.right)) <= 6);
+    const usual = learned[kind] || learned.big || learned.small;
+    let el = findMenu(card, inner ? inner.right : screen);
+    if (el && !(wide && usual && learned.rules.size)) {
+      card.__feedPin = { el, bottom: c.bottom - box(el).bottom, x: 0, y: 0 };
+      return;
+    }
+    // The learned rules may have widened this story already, so its menu isn't in its corner any more. It belongs
+    // where the menus of the stories before it are
+    el = learned.menu && card.querySelector(learned.menu) || findLeftMenu(card) || el;
+    if (el && usual) card.__feedPin = { el, bottom: usual.middle - box(el).height / 2, x: 0, y: 0, final: true };
+  };
+
   let laterTimer = 0;
   // Returns how many stories on or near the first screen still wait for their picture or menu
   const useFullWidth = (feedList, wide) => {
@@ -354,6 +404,7 @@
     const cards = window.__feedShared.storiesIn(feedList);
     let waiting = 0;
     let waitingInView = 0;
+    lineFor(cards, screen, wide);
     cards.forEach(card => {
       // Look at a story again only when its content has changed
       const key = screen + ':' + (card.querySelectorAll('*').length - card.querySelectorAll('.feed-tool, .feed-tool *').length);
@@ -362,28 +413,7 @@
       if (card.__feedSeenKey !== key) { card.__feedSeenKey = key; card.__feedSeen = now; }
 
       if (card.__feedPin && !card.__feedPin.el.isConnected) card.__feedPin = null;
-      if (!card.__feedPin && !card.__feedAdded) {
-        const c = box(card);
-        const inner = Array.from(card.querySelectorAll('*')).map(box).find(r =>
-          r.height > 0 && r.width > screen * 0.5 && r.width <= screen * 0.93 && Math.abs(r.left - (screen - r.right)) <= 6);
-        let el = findMenu(card, inner ? inner.right : screen);
-        if (el) {
-          const m = box(el);
-          card.__feedPin = { el, right: c.right - m.right, bottom: c.bottom - m.bottom, x: 0, y: 0 };
-          // The learned rules may have widened this story already, and then its menu stands where the narrow one
-          // had its corner. It belongs where the menus of the stories before it are
-          if (wide && !inner && learned.menu && learned.rules.size && el.matches(learned.menu)) {
-            const like = learned[isBig(card, screen) ? 'big' : 'small'], pin = card.__feedPin;
-            if (like) Object.assign(pin, { right: like.right, bottom: like.bottom, final: true });
-            else if (learned.big) pin.right = learned.big.right;
-          }
-        } else if (learned.menu) {
-          // Not in its corner, but it looks like the menus of the other stories
-          el = card.querySelector(learned.menu);
-          const usual = learned[isBig(card, screen) ? 'big' : 'small'] || learned.big || learned.small;
-          if (el && usual) card.__feedPin = { el, right: usual.right, bottom: usual.bottom, x: 0, y: 0, final: true };
-        }
-      }
+      if (!card.__feedPin && !card.__feedAdded) findPin(card, screen, wide);
       const loading = Array.from(card.querySelectorAll('img')).some(i => !i.complete && box(i).height < 20);
       if ((loading || (!card.__feedPin && !card.__feedAdded)) && now - card.__feedSeen < 1200) {
         waiting++;
@@ -394,20 +424,24 @@
         card.__feedKey = key;
       }
       if (wide && hasColumn(card, screen)) {
-        const pin = card.__feedPin;
-        if (pin && pin.final) pin.right += screen - Math.max(...Array.from(card.querySelectorAll('*')).map(box).filter(r => r.width > screen * 0.5 && r.width <= screen * 0.93).map(r => r.right));
-        const beside = screen - box([card, ...card.querySelectorAll('*')].find(el => !el.closest('.feed-tool') && inColumn(box(el), screen))).right;
         inset(card, screen);
-        widen(card, screen, beside);
+        widen(card, screen);
       } else inset(card, screen);
       if (card.__feedKey === key) reshape(card, screen);
       const pin = card.__feedPin;
       if (pin && !pin.final) {
         learned.menu = learned.menu || selectorOf(pin.el);
-        learned[isBig(card, screen) ? 'big' : 'small'] = { right: pin.right, bottom: pin.bottom, middle: pin.bottom + box(pin.el).height / 2 };
+        learned[isBig(card, screen) ? 'big' : 'small'] = { bottom: pin.bottom, middle: pin.bottom + box(pin.el).height / 2 };
       }
     });
-    cards.forEach(pinMenu);
+    cards.forEach(card => {
+      // A menu that Google adds late, or under a new name, is looked for again near the screen
+      if (!card.__feedPin && !card.__feedAdded && (card.__feedLooked || 0) < 12 && Math.abs(box(card).top) < window.innerHeight * 2) {
+        card.__feedLooked = (card.__feedLooked || 0) + 1;
+        findPin(card, screen, wide);
+      }
+      pinMenu(card);
+    });
     // One shared timer: a timer per story would multiply with every round
     if (waiting && !laterTimer) {
       laterTimer = setTimeout(() => {

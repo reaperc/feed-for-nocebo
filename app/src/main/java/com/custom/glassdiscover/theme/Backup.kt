@@ -60,15 +60,16 @@ object Backup {
             .put("own_dark", Tones.hex(Looks.ownColor(context, true))).put("own_light", Tones.hex(Looks.ownColor(context, false)))
             .put("accent", Looks.accent(context)).put("sites", sites)
             .put("town", Weather(context).town() ?: JSONObject.NULL).put("fahrenheit", prefs.getBoolean(Weather.FAHRENHEIT, false))
-            .put("later", later).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
+            .put("later", later).put("folders", JSONArray(ReadLater(context).folders())).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
             .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save())
             .put("highlights", JSONArray(com.custom.glassdiscover.read.Highlights(context).list().map { it.json() }))
             .put("next", UpNext(context).save()).put("watch", WatchNext(context).save())
-            .put("alerts", Alerts.save(context)).put("breaks", Breaks.save(context)).put("numbers", sizes)
+            .put("alerts", Alerts.save(context)).put("breaks", Breaks.save(context)).put("ways", com.custom.glassdiscover.web.Ways.save(context)).put("translate", com.custom.glassdiscover.read.Languages.chosen(context)).put("numbers", sizes)
     }
 
-    /** Plain numbers that are set where they are used and not in the settings, with what each may be: the speeds of voices and episodes, the text of the reading view, and the best score of the little game. */
-    private val NUMBERS = mapOf("podcast_speed" to 50..300, "listen_speed" to 50..300, ReaderPanel.ZOOM to 60..220, PlayView.BEST to 0..100_000_000)
+    /** Plain numbers that are set where they are used and not in the settings, with what each may be: the speeds of voices and episodes, the text of the reading view, the best score of the little game, and the quiet hours in minutes. */
+    private val NUMBERS = mapOf("podcast_speed" to 50..300, "listen_speed" to 50..300, ReaderPanel.ZOOM to 60..220, PlayView.BEST to 0..100_000_000,
+        com.custom.glassdiscover.mine.Quiet.FROM to 0..1439, com.custom.glassdiscover.mine.Quiet.TO to 0..1439)
 
     /** Writes to the file that the person picked, and remembers it. Call it away from the screen's own thread. */
     fun save(context: Context, to: Uri): Boolean {
@@ -161,6 +162,7 @@ object Backup {
                 if (Weather(context).town() != null) ThemePreferences.prefs(context).edit().putBoolean(Weather.FAHRENHEIT, from.optBoolean("fahrenheit")).apply()
             }
             ReadLater(context).merge(later)
+            ReadLater(context).mergeFolders(from.optJSONArray("folders"))
             com.custom.glassdiscover.read.Highlights(context).merge(from.optJSONArray("highlights"))
             com.custom.glassdiscover.mine.Countdowns(context).merge(from.optJSONArray("countdowns"))
             from.optJSONArray("widgets")?.let { a -> Widgets.setOrder(context, Widgets.orderFrom((0 until minOf(a.length(), 40)).map { a.optString(it) })) }
@@ -170,6 +172,8 @@ object Backup {
             UpNext(context).merge(from.optJSONArray("next"))
             WatchNext(context).merge(from.optJSONArray("watch"))
             Breaks.merge(context, from.optJSONArray("breaks"))
+            com.custom.glassdiscover.web.Ways.merge(context, from.optJSONArray("ways"))
+            if (from.has("translate")) com.custom.glassdiscover.read.Languages.choose(context, from.optString("translate"))
             // After the sites, which they belong to
             Alerts.merge(context, from.optJSONArray("alerts"))
             from.optJSONObject("numbers")?.let { n ->

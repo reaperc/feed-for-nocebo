@@ -11,8 +11,9 @@ class ReadLater(context: Context) {
     private val folder = File((context.applicationContext ?: context).filesDir, "read_later").apply { mkdirs() }
     private val listFile = File(folder, "list.json")
 
-    class Item(val title: String, val url: String, val source: String, val image: String, val at: Long, val opened: Boolean, val from: String) {
-        fun json(): JSONObject = JSONObject().put("t", title).put("u", url).put("s", source).put("i", image).put("at", at).put("opened", opened).put("g", from)
+    class Item(val title: String, val url: String, val source: String, val image: String, val at: Long, val opened: Boolean, val from: String, val folder: String = "") {
+        fun json(): JSONObject = JSONObject().put("t", title).put("u", url).put("s", source).put("i", image).put("at", at).put("opened", opened).put("g", from).apply { if (folder.isNotEmpty()) put("f", folder) }
+        fun with(title: String = this.title, url: String = this.url, image: String = this.image, opened: Boolean = this.opened, from: String = this.from, folder: String = this.folder) = Item(title, url, source, image, at, opened, from, folder)
     }
 
     fun list(): List<Item> = synchronized(LOCK) {
@@ -25,7 +26,10 @@ class ReadLater(context: Context) {
     /** False when it isn't a story on the web. One that is saved again comes to the front. */
     fun add(title: String, url: String, source: String, image: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(LOCK) {
         val new = item(JSONObject().put("t", title).put("u", url).put("s", source).put("i", image).put("at", at)) ?: return false
-        write(listOf(new) + list().filter { it.url != new.url && it.from != new.url })
+        val now = list()
+        // Saved again, it stays in its folder
+        val folder = now.firstOrNull { it.url == new.url || it.from == new.url }?.folder.orEmpty()
+        write(listOf(new.with(folder = folder)) + now.filter { it.url != new.url && it.from != new.url })
         true
     }
 
@@ -39,12 +43,12 @@ class ReadLater(context: Context) {
     }
 
     /** Google News only gives its own address first. This is the article behind it. */
-    fun found(from: String, article: String) = change(from) { Item(it.title, article, it.source, it.image, it.at, it.opened, from) }
+    fun found(from: String, article: String) = change(from) { it.with(url = article, from = from) }
 
     /** For a story that came without a picture. */
-    fun picture(url: String, image: String) = change(url) { if (it.image.isEmpty() && image.startsWith("https:")) Item(it.title, it.url, it.source, image, it.at, it.opened, it.from) else it }
+    fun picture(url: String, image: String) = change(url) { if (it.image.isEmpty() && image.startsWith("https:")) it.with(image = image) else it }
 
-    fun opened(url: String) = change(url) { Item(it.title, it.url, it.source, it.image, it.at, true, it.from) }
+    fun opened(url: String) = change(url) { it.with(opened = true) }
 
     private fun change(url: String, to: (Item) -> Item?) = synchronized(LOCK) {
         val now = list()
@@ -52,13 +56,14 @@ class ReadLater(context: Context) {
     }
 
     fun remove(url: String) = change(url) { null }
-    fun removeOpened() = synchronized(LOCK) { write(list().filter { !it.opened }) }
+    /** All that were read, or only those in one [folder]. */
+    @JvmOverloads fun removeOpened(folder: String? = null) = synchronized(LOCK) { write(list().filter { !it.opened || folder != null && it.folder != folder }) }
 
     private fun item(from: JSONObject): Item? {
         val url = web(from.optString("u")) ?: return null
         val title = FeedParser.plain(from.optString("t").take(1000).replace("&", "&amp;").replace("<", "&lt;")).take(300)
         val at = from.optLong("at").takeIf { it in 1..System.currentTimeMillis() + 86_400_000L } ?: System.currentTimeMillis()
-        return Item(title.ifEmpty { url }, url, from.optString("s").replace(Regex("\\s+"), " ").trim().take(80), web(from.optString("i"))?.takeIf { it.startsWith("https:") }.orEmpty(), at, from.optBoolean("opened"), web(from.optString("g")).orEmpty())
+        return Item(title.ifEmpty { url }, url, from.optString("s").replace(Regex("\\s+"), " ").trim().take(80), web(from.optString("i"))?.takeIf { it.startsWith("https:") }.orEmpty(), at, from.optBoolean("opened"), web(from.optString("g")).orEmpty(), folderName(from.optString("f")).orEmpty())
     }
 
     private fun web(url: String): String? = url.trim().takeIf { it.length in 10..3000 && it.matches(Regex("https?://[^\\s/\"<>\\\\]+(/\\S*)?")) }
@@ -71,6 +76,64 @@ class ReadLater(context: Context) {
         val names = keep.mapTo(HashSet()) { textFile(it.url).name }
         folder.listFiles()?.filter { it.name.endsWith(".text") && it.name !in names }?.forEach { it.delete() }
     }
+
+    // ---- folders ------------------------------------------------------------------------------
+
+    /** The names that the person gave, in their order. A story is in one of them or in none. */
+    fun folders(): List<String> = synchronized(LOCK) {
+        val kept = runCatching { JSONArray(foldersFile.readText()) }.getOrNull()
+        val named = (0 until (kept?.length() ?: 0)).mapNotNull { folderName(kept!!.optString(it)) }
+        // One that only a story knows, as after a crash between two files, is still there
+        (named + list().map { it.folder }.filter { it.isNotEmpty() }).distinctBy { it.lowercase() }.take(MOST_FOLDERS)
+    }
+
+    private val foldersFile = File(folder, "folders.json")
+
+    private fun writeFolders(all: List<String>) {
+        val part = File(folder, "folders.new")
+        part.writeText(JSONArray(all.take(MOST_FOLDERS)).toString())
+        part.renameTo(foldersFile)
+    }
+
+    /** The name as it's kept, also when it was there before. Null when it can't be one, or when there are too many. */
+    fun addFolder(name: String): String? = synchronized(LOCK) {
+        val new = folderName(name) ?: return null
+        val now = folders()
+        now.firstOrNull { it.equals(new, ignoreCase = true) }?.let { return it }
+        if (now.size >= MOST_FOLDERS) return null
+        writeFolders(now + new)
+        new
+    }
+
+    /** Puts a story in a folder, which is made if it isn't there, or in none with an empty name. */
+    fun move(url: String, folder: String) = synchronized(LOCK) {
+        val to = if (folder.isBlank()) "" else addFolder(folder) ?: return@synchronized
+        change(url) { it.with(folder = to) }
+    }
+
+    /** False when there is another one with that name. */
+    fun renameFolder(from: String, name: String): Boolean = synchronized(LOCK) {
+        val new = folderName(name) ?: return false
+        val now = folders()
+        if (from !in now || now.any { it != from && it.equals(new, ignoreCase = true) }) return false
+        writeFolders(now.map { if (it == from) new else it })
+        write(list().map { if (it.folder == from) it.with(folder = new) else it })
+        true
+    }
+
+    /** The stories in it stay saved. */
+    fun removeFolder(name: String) = synchronized(LOCK) {
+        val rest = folders().filter { it != name }
+        write(list().map { if (it.folder == name) it.with(folder = "") else it })
+        writeFolders(rest)
+    }
+
+    /** From a backup. Those of its stories came with them. */
+    fun mergeFolders(more: JSONArray?) = synchronized(LOCK) {
+        (0 until minOf(more?.length() ?: 0, MOST_FOLDERS)).forEach { addFolder(more!!.optString(it)) }
+    }
+
+    private fun folderName(name: String): String? = name.replace(Regex("[\\s\\p{Cntrl}]+"), " ").trim().take(40).trim().takeIf { it.isNotEmpty() }
 
     // ---- the text, for reading without a connection ------------------------------------------
 
@@ -94,5 +157,6 @@ class ReadLater(context: Context) {
     private companion object {
         val LOCK = Any()
         const val MOST = 500
+        const val MOST_FOLDERS = 30
     }
 }

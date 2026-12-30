@@ -44,6 +44,9 @@ object Net {
     fun saveApp(url: String, to: File, most: Long, stop: (got: Long) -> Boolean): Saved =
         download(url, to, most, { it == "github.com" || it.endsWith(".githubusercontent.com") }, stop)
 
+    /** One file from [host], and from nowhere else. */
+    fun saveFrom(host: String, url: String, to: File, most: Long, stop: (got: Long) -> Boolean): Saved = download(url, to, most, { it == host }, stop)
+
     private fun download(address: String, to: File, most: Long, from: (host: String) -> Boolean, stop: (got: Long) -> Boolean): Saved {
         var next = address
         repeat(8) {

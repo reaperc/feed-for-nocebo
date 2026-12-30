@@ -160,6 +160,9 @@ object OverlayDiagnostics {
     fun recordStatusBar(context: Context, how: String) = prefs(context).edit().putString("status_bar", how.take(60)).apply()
     fun recordReading(context: Context, how: String) = prefs(context).edit().putString("reading", how).apply()
 
+    /** What came of the last translation, and for which languages. Never of which story. */
+    fun recordTranslating(context: Context, how: String) = prefs(context).edit().putString("translating", how.take(120)).apply()
+
     /** What came of the last swipe on a story. Never which story. */
     fun recordStorySwipe(context: Context, what: String) = prefs(context).edit().putString("story_swipe", what.take(40)).apply()
 
@@ -262,10 +265,10 @@ object OverlayDiagnostics {
             appendLine("My feed: ${prefs(context).getString("my_feed", null) ?: "not opened yet"} (now: sites=${com.custom.glassdiscover.mine.MySites(context).list().size} town=${if (com.custom.glassdiscover.mine.Weather(context).townName().isEmpty()) "no" else "yes"})")
             appendLine("Changes to the list: ${prefs(context).getString("sites_log", null) ?: "none yet"}")
             appendLine("Trouble in the app: ${prefs(context).getString("trouble", null) ?: "none"}")
-            appendLine("Read later: ${com.custom.glassdiscover.mine.ReadLater(context).list().size} saved; reading view: ${prefs(context).getString("reading", null) ?: "not used yet"}; status bar: ${prefs(context).getString("status_bar", null) ?: "not hidden yet"}; highlights: ${com.custom.glassdiscover.read.Highlights(context).list().size}; backup: ${com.custom.glassdiscover.theme.Backup.state(context)?.let { if (it.lost) "can't be reached" else if (it.stays) "kept up to date" else "saved once" } ?: "none"}")
+            appendLine("Read later: ${com.custom.glassdiscover.mine.ReadLater(context).list().size} saved; reading view: ${prefs(context).getString("reading", null) ?: "not used yet"}; translating: to ${com.custom.glassdiscover.read.Languages.target(context)}, ${com.custom.glassdiscover.read.Languages.kept(context).size} on the phone, last ${prefs(context).getString("translating", null) ?: "not used yet"}; status bar: ${prefs(context).getString("status_bar", null) ?: "not hidden yet"}; highlights: ${com.custom.glassdiscover.read.Highlights(context).list().size}; backup: ${com.custom.glassdiscover.theme.Backup.state(context)?.let { if (it.lost) "can't be reached" else if (it.stays) "kept up to date" else "saved once" } ?: "none"}")
             appendLine("Last video: ${prefs(context).getString("video", null) ?: "none"}")
             appendLine("Last podcast: ${prefs(context).getString("podcast", null) ?: "none"}, now ${com.custom.glassdiscover.listen.Podcast.state}")
-            appendLine("Alerts: on=${com.custom.glassdiscover.mine.Alerts.on(context).size} allowed=${com.custom.glassdiscover.mine.Alerts.allowed(context)} last=${prefs(context).getString("alerts_last", null) ?: "none"}")
+            appendLine("Alerts: on=${com.custom.glassdiscover.mine.Alerts.on(context).size} allowed=${com.custom.glassdiscover.mine.Alerts.allowed(context)}${if (com.custom.glassdiscover.mine.Quiet.isOn(context)) " quiet=${com.custom.glassdiscover.mine.Quiet.now(context)} waiting=${com.custom.glassdiscover.mine.Quiet.waiting(context)}" else ""} last=${prefs(context).getString("alerts_last", null) ?: "none"}")
             appendLine("My radio: ${prefs(context).getString("radio", null) ?: "not used yet"}, now ${com.custom.glassdiscover.listen.Radio.state}, in line: ${com.custom.glassdiscover.listen.UpNext(context).list().size}")
             appendLine("Home screen widget: ${com.custom.glassdiscover.home.HomeWidget.ids(context).size.let { if (it == 0) "none" else "$it, last ${prefs(context).getString("home_widget", null) ?: "not yet"}" }}")
             appendLine("Offline: ${prefs(context).getString("offline", null) ?: "nothing yet"}")

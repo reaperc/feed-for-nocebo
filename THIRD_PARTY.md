@@ -4,6 +4,7 @@
 
 - **Nova Rediscovery Companion** ([FrontLines/nova-rediscovery-companion](https://github.com/FrontLines/nova-rediscovery-companion), v1.0.3). This app is an adapted copy. MIT License, Copyright (c) 2026 Nova Rediscovery Companion Contributors. Full text: [LICENSE](LICENSE).
 - **Kotlin standard library** 1.9.24, by JetBrains s.r.o. and the Kotlin Programming Language contributors. It isn't in this source tree, but the APK files contain it. Apache License 2.0. Full text: [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
+- **Bergamot translator** 0.4.9 ([browsermt/bergamot-translator](https://github.com/browsermt/bergamot-translator)), by the Bergamot project, Mozilla, and the makers of Marian. It translates stories in the reading view. `app/src/main/assets/translate/engine.js` and `engine.wasm` are the unchanged files `bergamot-translator-worker.js` and `bergamot-translator-worker.wasm` from the npm package `@browsermt/bergamot-translator`. Mozilla Public License 2.0. Full text: [licenses/MPL-2.0.txt](licenses/MPL-2.0.txt).
 
 The files under `app/src/main/aidl` only declare the names and calls that Nocebo Launcher uses to talk to a feed app.
 
@@ -17,6 +18,7 @@ None of this is in the source code or the APK. The app loads it while you use it
 - **Air quality:** the [Copernicus Atmosphere Monitoring Service](https://atmosphere.copernicus.eu/), through Open-Meteo.
 - **Exchange rates:** [Frankfurter](https://frankfurter.dev/).
 - **Word of the day, and what a word means in the reading view:** [Wiktionary](https://en.wiktionary.org/), under CC BY-SA 4.0. The app shortens the meanings.
+- **Languages for the translator:** [Mozilla's translation models](https://github.com/mozilla/translations), under the Mozilla Public License 2.0. `app/src/main/assets/translate/languages.json` lists their addresses, sizes, and checksums.
 - **Earthquakes:** the [US Geological Survey](https://earthquake.usgs.gov/).
 - **On this day:** [Wikipedia](https://en.wikipedia.org/), under CC BY-SA 4.0.
 - **Picture of the day:** [NASA](https://science.nasa.gov/). Many of these pictures belong to their photographers. The card names the owner and links to NASA's page.

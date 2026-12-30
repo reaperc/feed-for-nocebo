@@ -35,9 +35,13 @@ There are four tabs at the top:
   <img src="docs/pictures/feed.svg" width="100%" alt="Two sample screens. Left: My feed with snow, a video, and a podcast. Right: an article in the reading view, read aloud.">
 </p>
 
-Tap a story and its web page opens, or have it open in the [reading view](#reading-view) instead.
+Tap a story and its web page opens in a small browser window over the feed. You can have stories open in your full browser instead, or in the [reading view](#reading-view).
 
-To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead.
+You can also pick for each website. If one site is nicer in the full browser and another in the reading view, open **Stories** in the settings and tap **Choose for each website**.
+
+To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead. In Read later, you can sort your stories into folders of your own.
+
+Every story in Discover has a three-dot menu. If Google didn't give it one, you get the app's own. It can open the story in your full browser or in the reading view, save it, share it, or hide it. It can also hide the whole website for a day, for a week, or for good.
 
 When several of your sites cover the same news, *My feed* shows it on one card. The other sites are listed under the headline, and you can open any of them from there.
 
@@ -68,6 +72,12 @@ When the app reads a story to you, the part it's reading lights up, and the page
 Tap a picture to see it full screen, and pinch to zoom in. If you stop halfway through a story, it opens in the same place next time. You can also swipe sideways to get to the next story, once you turn that on.
 
 Each of these has its own switch on the **Reading view** page in the settings.
+
+### Stories in other languages
+
+If a story is in another language, tap **Translate** under its title. Your phone does the translating itself, with the same open source translator that Firefox uses. The story never leaves your phone, and you don't need an account.
+
+The first time you translate from a language, the app downloads it from Mozilla, about 15 to 40 MB. It always asks before it does that. After that, it works without a connection. You choose your own language on the **Reading view** page in the settings, and you can delete downloaded languages there too.
 
 <br>
 
@@ -195,7 +205,7 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 
 - When it's snowing or raining in your town, it snows or rains in the feed too.
 - If you can't decide what to read, shake your phone and the app picks a story for you.
-- You can get a notification when a website, topic, YouTube channel, or podcast has something new. You turn it on for each one separately.
+- You can get a notification when a website, topic, YouTube channel, or podcast has something new. You turn it on for each one separately. With **Quiet hours** on, nothing buzzes at night, and you get one summary in the morning.
 - You can save your sites, alerts, notes, Play next list, and settings to a backup file, or bring in your feeds from another feed reader as an OPML file.
 - There's also a secret in the app somewhere. If you're the impatient type, you might find it.
 
@@ -263,7 +273,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next. Blocking a source, the smaller text sizes, and the button that takes you back to the top work there too.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes translating a story, the full browser, a choice for each website, quiet hours, folders in Read later, giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 
@@ -275,6 +285,6 @@ If you try it on another phone, please open an [issue](../../issues) and say how
 
 ## License
 
-The app is under the MIT license, and the original copyright notice is in [LICENSE](LICENSE). It also contains the Kotlin standard library, which has its own license. [THIRD_PARTY.md](THIRD_PARTY.md) has the details, along with the services the app gets its data from.
+The app is under the MIT license, and the original copyright notice is in [LICENSE](LICENSE). It also contains the Kotlin standard library and the Bergamot translator, which have their own licenses. [THIRD_PARTY.md](THIRD_PARTY.md) has the details, along with the services the app gets its data from.
 
-Nocebo, Nova, Google, Discover, Google News, YouTube, Chrome, Android, Bing, Apple Podcasts, NASA, Wikipedia, and the other names on this page belong to their owners. They're only here to say what the app works with.
+Nocebo, Nova, Google, Discover, Google News, YouTube, Chrome, Android, Mozilla, Firefox, Bing, Apple Podcasts, NASA, Wikipedia, and the other names on this page belong to their owners. They're only here to say what the app works with.

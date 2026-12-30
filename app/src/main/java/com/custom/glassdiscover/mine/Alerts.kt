@@ -88,6 +88,7 @@ object Alerts {
 
     /** My feed was on the screen with all of this, so none of it is news any more. */
     fun seen(context: Context, sites: MySites) = synchronized(LOCK) {
+        Quiet.seen(context, sites.list().flatMapTo(HashSet()) { links(sites, it.id) })
         val all = read(context)
         if (all.length() == 0) return@synchronized
         val here = sites.list().mapTo(HashSet()) { it.id }
@@ -107,6 +108,7 @@ object Alerts {
     fun schedule(context: Context) {
         val app = context.applicationContext ?: context
         val jobs = app.getSystemService(JobScheduler::class.java) ?: return
+        Quiet.plan(app)
         if (on(app).isEmpty() || !allowed(app)) return jobs.cancel(JOB)
         val every = HOURS[FeedOptions.get(app, FeedOptions.ALERTS)] * 3_600_000L
         if (jobs.getPendingJob(JOB)?.intervalMillis == every) return
@@ -118,7 +120,7 @@ object Alerts {
 
         override fun onStartJob(params: JobParameters): Boolean {
             Thread {
-                runCatching { look(applicationContext) { stopped } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
+                runCatching { if (params.jobId == Quiet.JOB) Quiet.tell(applicationContext) else look(applicationContext) { stopped } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
                 jobFinished(params, false)
             }.start()
             return true
@@ -138,6 +140,9 @@ object Alerts {
         val hidden = Hidden(context)
         var failed = 0
         var told = 0
+        // What waited goes first, so that the night and the morning don't get mixed up
+        val quiet = Quiet.now(context)
+        if (!quiet) Quiet.tell(context)
         sites.list().filter { it.id in on }.forEach { site ->
             if (stop()) return@forEach
             if (!sites.refresh(site, force = false)) { failed++; return@forEach }
@@ -150,15 +155,16 @@ object Alerts {
                 // Nothing about what the person hid, or what takes a break
                 if (known == listOf(UNREAD)) emptyList() else fresh.filter { it.optLong("d") > now - RECENT_MS && !hidden.has(named(it, site)) }
             }
-            if (new.isNotEmpty()) { tell(context, site, new); told += new.size }
+            if (new.isNotEmpty()) { if (quiet) Quiet.hold(context, site, new) else tell(context, site, new); told += new.size }
         }
-        OverlayDiagnostics.recordAlerts(context, "looked at ${on.size}, new=$told, no answer=$failed, ${java.time.Instant.ofEpochMilli(now)}")
+        OverlayDiagnostics.recordAlerts(context, "looked at ${on.size}, new=$told, no answer=$failed${if (quiet) ", quiet" else ""}, ${java.time.Instant.ofEpochMilli(now)}")
     }
 
     /** With the name of who wrote it, which the page has under the story. A topic has another one for each. */
-    private fun named(story: JSONObject, site: MySites.Site) = JSONObject(story.toString()).put("s", story.optString("by").ifEmpty { site.title })
+    internal fun named(story: JSONObject, site: MySites.Site) = JSONObject(story.toString()).put("s", story.optString("by").ifEmpty { site.title })
 
-    private fun tell(context: Context, site: MySites.Site, new: List<JSONObject>) {
+    /** [group]: the bundle that it belongs to, which makes the sound for all of them. */
+    internal fun tell(context: Context, site: MySites.Site, new: List<JSONObject>, group: String? = null) {
         if (!allowed(context)) return
         val manager = context.getSystemService(NotificationManager::class.java)!!
         val first = named(new.first(), site)
@@ -179,6 +185,7 @@ object Alerts {
         val words = first.optString("t") + (if (first.has("by")) " \u00b7 " + first.optString("by") else "") + more
         manager.notify(site.id, 1, Notification.Builder(context, channel).setSmallIcon(if (sound != null) R.drawable.ic_podcast else if (story) R.drawable.ic_set_stories else R.drawable.ic_play)
             .setContentTitle(site.title).setContentText(words).setStyle(Notification.BigTextStyle().bigText(words))
-            .setWhen(first.optLong("d")).setShowWhen(true).setAutoCancel(true).setContentIntent(press).build())
+            .setWhen(first.optLong("d")).setShowWhen(true).setAutoCancel(true).setContentIntent(press)
+            .apply { if (group != null) setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }.build())
     }
 }

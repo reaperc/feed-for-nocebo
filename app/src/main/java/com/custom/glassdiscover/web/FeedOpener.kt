@@ -26,6 +26,12 @@ object FeedOpener {
     fun languageHeaders(): Map<String, String> =
         if (Locale.getDefault().language == "en") mapOf("Accept-Language" to "en-US,en;q=0.9") else emptyMap()
 
+    /** The one that the person chose in Android's settings. Without such a choice, the same as [browserPackage]. */
+    fun defaultBrowser(context: Context): String? {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+        return context.packageManager.resolveActivity(probe, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.takeIf { it != "android" } ?: browserPackage(context)
+    }
+
     /** Brave if it is installed, or else the phone's default browser. */
     fun browserPackage(context: Context): String? {
         val pm = context.packageManager

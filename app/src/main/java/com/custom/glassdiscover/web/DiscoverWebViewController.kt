@@ -374,7 +374,7 @@ class DiscoverWebViewController(
     }
 
     private fun showLater() {
-        if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage(Offline(context).episodes())})", null)
+        if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage(Offline(context).episodes())}, ${org.json.JSONArray(readLater.folders())})", null)
     }
 
     /** The bookmarks on the open page follow what the reading view saved or removed. */
@@ -413,6 +413,9 @@ class DiscoverWebViewController(
     }
 
     private fun isVideo(uri: Uri) = PageOpener.isVideo(uri)
+
+    /** Who wrote the story that was tapped last, and when. The page says so just before it opens. */
+    @Volatile private var tapped: Pair<String, Long>? = null
 
     /** The address of the open article as the page of the feed has it, to find the stories beside it. */
     private var origin = ""
@@ -483,6 +486,13 @@ class DiscoverWebViewController(
     fun openStoryPage(link: Uri) {
         if (link.scheme != "https" && link.scheme != "http") return
         leaveTo { PageOpener.open(it, link) }
+    }
+
+    private fun openInFull(story: ReaderPanel.Story) {
+        val link = Uri.parse(story.url)
+        readLater.opened(story.url)
+        showLater()
+        leaveTo { PageOpener.inFullBrowser(it, link) || PageOpener.open(it, link) }
     }
 
     private fun leaveTo(go: (Context) -> Boolean) {
@@ -836,6 +846,12 @@ class DiscoverWebViewController(
             webView.post { storyOf(title, link, source, image)?.let { this@DiscoverWebViewController.read(it, link.orEmpty()) } }
         }
 
+        /** From our own three-dot menu: the full browser for this one story, whatever is chosen for its website. */
+        @JavascriptInterface
+        fun openFull(title: String?, link: String?, source: String?, image: String?) {
+            webView.post { storyOf(title, link, source, image)?.let { openInFull(it) } }
+        }
+
         /** A line that was marked, from a search. */
         @JavascriptInterface
         fun openMark(id: String?) {
@@ -935,6 +951,7 @@ class DiscoverWebViewController(
         /** For the monthly recap: that something was opened, and the name of its site. Never its address. */
         @JavascriptInterface
         fun counted(what: String?, source: String?) {
+            tapped = source.orEmpty().take(80) to android.os.SystemClock.elapsedRealtime()
             webView.post { if (isStoryPage(webView.url) && what != "saved") mine().recap.count(what.orEmpty(), source.orEmpty()) }
         }
 
@@ -955,7 +972,15 @@ class DiscoverWebViewController(
         fun readLater(what: String?, value: String?) {
             webView.post {
                 if (!isLater() || !MyFeed.isLater(webView.url)) return@post
-                if (what == "clear") readLater.removeOpened()
+                val told = runCatching { org.json.JSONObject(value.orEmpty().take(4_000)) }.getOrDefault(org.json.JSONObject())
+                val folder = told.optString("f")
+                when (what) {
+                    "clear" -> readLater.removeOpened(if (told.has("f")) folder else null)
+                    "move" -> readLater.move(told.optString("u"), folder)
+                    "addFolder" -> readLater.addFolder(folder)
+                    "renameFolder" -> readLater.renameFolder(folder, told.optString("n"))
+                    "removeFolder" -> readLater.removeFolder(folder)
+                }
                 showLater()
             }
         }
@@ -1155,9 +1180,16 @@ class DiscoverWebViewController(
                 val targetUri = unwrapGoogleRedirect(uri) ?: uri
                 if (isStoryPage(view.url) && watch(targetUri)) return true
                 if (isStoryPage(view.url) && readWithoutConnection(targetUri)) return true
-                // External news articles and third-party sites open in Chrome Custom Tabs
+                // External news articles and third-party sites open in the browser, in a small window or as a whole
                 val ownApp = MyFeed.isPage(view.url)
-                leaveTo { ownApp && PageOpener.inItsOwnApp(it, targetUri) || PageOpener.inBrowser(it, targetUri) }
+                val name = tapped?.takeIf { android.os.SystemClock.elapsedRealtime() - it.second < 3_000 }?.first.orEmpty()
+                // Someone who picked a way for this website, or the full browser for all, gets that and not the site's own app
+                val picked = !isVideo(targetUri) && (Ways.isChosen(context, targetUri, name) || Ways.isFull(context, targetUri, name))
+                if (isLater() && MyFeed.isLater(view.url) && readLater.has(targetUri.toString())) {
+                    readLater.opened(targetUri.toString())
+                    showLater()
+                }
+                leaveTo { ownApp && !picked && PageOpener.inItsOwnApp(it, targetUri) || PageOpener.byWay(it, targetUri, name) }
                 return true
             }
 

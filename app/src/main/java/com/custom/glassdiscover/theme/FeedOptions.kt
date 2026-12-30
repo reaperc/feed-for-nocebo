@@ -58,8 +58,13 @@ object FeedOptions {
     private const val TABS_NONE = 1
     val MY_TAB = Option("opt_my_tab", R.string.option_my_tab, SHOWN_HIDDEN, 0)
     val LATER_TAB = Option("opt_later_tab", R.string.option_later_tab, SHOWN_HIDDEN, 0)
+    /** The button of the translator: see [com.custom.glassdiscover.read.Translator]. */
+    val TRANSLATE = Option("opt_translate", R.string.option_translate, SHOWN_HIDDEN, 0)
+    /** Lists of the person's own on the Read later tab: see [com.custom.glassdiscover.mine.ReadLater.folders]. */
+    val FOLDERS = Option("opt_folders", R.string.option_folders, SHOWN_HIDDEN, 0)
     val SAVE = Option("opt_save", R.string.option_save_button, SHOWN_HIDDEN, 0)
-    val OPEN = Option("opt_open", R.string.option_open, intArrayOf(R.string.open_browser, R.string.open_reader), 0)
+    /** For every website without a choice of its own: see [com.custom.glassdiscover.web.Ways]. */
+    val OPEN = Option("opt_open", R.string.option_open, intArrayOf(R.string.open_browser, R.string.open_reader, R.string.open_full), 0, order = intArrayOf(0, 2, 1))
     val VIDEOS = Option("opt_videos", R.string.option_videos, intArrayOf(R.string.videos_here, R.string.videos_youtube), 0)
     val AUTOPLAY = Option("opt_autoplay", R.string.option_autoplay, intArrayOf(R.string.autoplay_wifi, R.string.autoplay_always, R.string.autoplay_tap), 0)
     val SEEN = Option("opt_seen", R.string.option_seen, intArrayOf(R.string.seen_dim, R.string.seen_same, R.string.seen_hide), 0)
@@ -68,6 +73,8 @@ object FeedOptions {
     val ORDER = Option("opt_order", R.string.option_order, intArrayOf(R.string.order_mixed, R.string.order_newest), 0)
     /** How often the phone looks for new videos and episodes, once an alert is on. */
     val ALERTS = Option("opt_alerts", R.string.option_alerts, intArrayOf(R.string.alerts_1, R.string.alerts_3, R.string.alerts_6, R.string.alerts_12), 1)
+    /** No notices in these hours, and one for all of them afterwards: see [com.custom.glassdiscover.mine.Quiet]. */
+    val QUIET = Option("opt_quiet", R.string.option_quiet, ON_OFF, 1)
     /** What is saved on Wi-Fi, to read and hear without a connection. */
     val OFF_STORIES = Option("opt_offline", R.string.option_off_stories, intArrayOf(R.string.off_stories_30, R.string.off_stories_100, R.string.off_only_later, R.string.option_off), 0)
     val OFF_EPISODES = Option("opt_offline_sound", R.string.option_off_episodes, intArrayOf(R.string.off_episodes_1, R.string.off_episodes_3, R.string.off_only_later, R.string.option_off), 0)
@@ -199,7 +206,7 @@ object FeedOptions {
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, FOLDERS, TRANSLATE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, QUIET, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
         TABS, FIRST_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
         READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
@@ -341,8 +348,10 @@ object FeedOptions {
         .put("hideButton", isOn(context, HIDE_BUTTON))
         .put("hideLabel", context.getString(R.string.hide_site))
         .put("hiddenLabel", context.getString(R.string.site_hidden))
-        .put("read", !isOn(context, OPEN))
+        .put("read", get(context, OPEN) == com.custom.glassdiscover.web.Ways.READER)
+        .put("ways", com.custom.glassdiscover.web.Ways.forPage(context))
         .put("save", isOn(context, SAVE))
+        .put("folders", isOn(context, FOLDERS))
         .put("saveLabel", context.getString(R.string.save_later))
         .put("savedLabel", context.getString(R.string.saved_later))
         .put("removedLabel", context.getString(R.string.removed_later))

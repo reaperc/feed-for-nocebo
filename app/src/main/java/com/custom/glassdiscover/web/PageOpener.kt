@@ -8,9 +8,12 @@ import android.os.Bundle
 import com.custom.glassdiscover.theme.Looks
 import com.custom.glassdiscover.theme.ThemePreferences
 
-/** Opens a link outside the feed: in the app that it belongs to, or in the person's browser. */
+/** Opens a link outside the feed: in the app that it belongs to, or in the person's browser, in the way chosen for it: see [Ways]. */
 object PageOpener {
-    fun open(from: Context, link: Uri): Boolean = (link.scheme == "https" || link.scheme == "http") && (isVideo(link) && inItsOwnApp(from, link) || inBrowser(from, link))
+    fun open(from: Context, link: Uri): Boolean = (link.scheme == "https" || link.scheme == "http") && (isVideo(link) && inItsOwnApp(from, link) || byWay(from, link))
+
+    /** [name]: who wrote it, for a link of Google News, which doesn't tell its website. */
+    fun byWay(from: Context, link: Uri, name: String = ""): Boolean = !isVideo(link) && Ways.isFull(from, link, name) && inFullBrowser(from, link) || inBrowser(from, link)
 
     fun isVideo(uri: Uri) = uri.host.orEmpty().lowercase().let { it == "youtu.be" || it == "youtube.com" || it.endsWith(".youtube.com") }
 
@@ -20,6 +23,11 @@ object PageOpener {
             Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT)
         )
+    }.isSuccess
+
+    /** The browser itself, with all its tabs and buttons, and not an app that claims the site's links. */
+    fun inFullBrowser(from: Context, uri: Uri): Boolean = runCatching {
+        from.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setPackage(FeedOpener.defaultBrowser(from)))
     }.isSuccess
 
     fun inBrowser(from: Context, uri: Uri): Boolean {

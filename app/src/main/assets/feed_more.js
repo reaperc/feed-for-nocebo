@@ -18,6 +18,9 @@
 
   let C = S.colors(!!window.__feedBlack);
 
+  // How much room the buttons at the end of a story's last line take
+  const tools = 12 + 40 * (1 + [opts().share !== false, opts().hideButton !== false, opts().save, opts().queue === 'all'].filter(Boolean).length);
+
   // Everything moves by transform and opacity only, so no motion can shift the page
   const style = document.createElement('style');
   style.id = 'feed-motion-style';
@@ -44,7 +47,7 @@
     .feed-fill .feed-fill-pic { height: ${tall}vw; background: ${C.card}; overflow: hidden }
     .feed-fill .feed-fill-pic img { display: block; width: 100%; height: 100%; object-fit: cover }
     .feed-fill h3 { margin: 0; padding: 12px 16px 0; font-size: 18px; line-height: 1.35; font-weight: 500 }
-    .feed-fill .feed-fill-by { display: flex; gap: 6px; align-items: center; height: 34px; padding: 6px 108px 0 16px; font-size: 13px; color: ${C.soft}; white-space: nowrap; overflow: hidden }
+    .feed-fill .feed-fill-by { display: flex; gap: 6px; align-items: center; height: 34px; padding: 6px calc(${tools}px + var(--feed-line, 0px)) 0 16px; font-size: 13px; color: ${C.soft}; white-space: nowrap; overflow: hidden }
     .feed-from { color: ${C.accent}; font-weight: 600 }
     #feed-kept-note { display: flex; align-items: center; gap: 12px; margin: 12px 16px 16px; padding: 12px 8px 12px 16px; border-radius: 14px; background: ${C.card}; color: ${C.ink}; font: 14px/1.4 ${C.font || 'Roboto, system-ui, sans-serif'} }
     #feed-kept-note span { flex: 1 }

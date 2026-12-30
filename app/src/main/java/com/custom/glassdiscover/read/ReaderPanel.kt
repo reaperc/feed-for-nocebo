@@ -86,7 +86,7 @@ class ReaderPanel(
     // ---- the lines that were marked --------------------------------------------------------------
 
     private val marks = Highlights(context)
-    private val marker = Marker(context, { web }, { view }, insets, { if (reads) story else null }, { article?.optString("lang").orEmpty() }, openPage, share) { openMarks() }
+    private val marker = Marker(context, { web }, { view }, insets, { if (reads && !changed) story else null }, { article?.optString("lang").orEmpty() }, openPage, share) { openMarks() }
     /** The list of all marked lines is on the page, instead of an article. */
     private var listing = false
     /** The article was opened from that list, so Back goes there. */
@@ -94,6 +94,190 @@ class ReaderPanel(
     /** The marked line that the page should go to once it's there. */
     private var goal: String? = null
     private var removed: Highlights.Mark? = null
+
+    // ---- another language --------------------------------------------------------------------------
+
+    private val translator = Translator(context)
+    /** The article as its site wrote it, while [article] may be the translated one. */
+    private var original: JSONObject? = null
+    /** Another language stands on the page, or some of it does already. */
+    private var changed = false
+    private var spoken = ""
+    /** What the line under the author is about right now. */
+    private enum class Asked { NOTHING, DOWNLOAD, WORKING, DONE, FAULT }
+    private var asked = Asked.NOTHING
+    private var fault = ""
+    private var part = 0
+    /** The last few, so that going back and forth takes no time. */
+    private val translated = object : LinkedHashMap<String, JSONObject>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>) = size > 6
+    }
+
+    private fun offers() = FeedOptions.isOn(context, FeedOptions.TRANSLATE)
+    private fun way() = Languages.way(context, spoken, Languages.target(context))
+    private fun megabytes(bytes: Long) = (bytes / 1_000_000.0).let { Math.ceil(it).toInt() }
+
+    /** What stands on the line. Empty where nothing is to translate. */
+    private fun offer(): String {
+        val way = if (offers() && reads) way() else null
+        if (way == null) return ""
+        val from = Languages.name(spoken)
+        val to = Languages.name(Languages.target(context))
+        fun says(id: Int, vararg with: Any) = context.getString(id, *with)
+        val again = "go" to says(R.string.tr_do, to)
+        return when {
+            asked == Asked.WORKING -> ArticlePage.offer(if (part > 0) says(R.string.tr_working, part) else says(R.string.tr_starting), listOf("stop" to says(R.string.tr_stop)))
+            asked == Asked.DONE -> ArticlePage.offer(says(R.string.tr_done, from), listOf("back" to says(R.string.tr_back)))
+            Languages.isLoading(way) -> ArticlePage.offer(says(R.string.tr_loading, megabytes(Languages.got), megabytes(Languages.all)), listOf("stop" to says(R.string.tr_stop)))
+            asked == Asked.DOWNLOAD -> {
+                val size = megabytes(Languages.size(context, Languages.missing(context, way)))
+                ArticlePage.offer(says(R.string.tr_ask, from, to, size) + if (FeedOptions.isMetered(context)) " " + says(R.string.tr_metered) else "", listOf("load" to says(R.string.tr_load), "no" to says(R.string.tr_no)))
+            }
+            asked == Asked.FAULT -> ArticlePage.offer(fault, listOf("go" to says(R.string.tr_again)))
+            else -> ArticlePage.offer("", listOf(again))
+        }
+    }
+
+    private fun showOffer() {
+        if (reads) web?.evaluateJavascript("(() => { const e = document.getElementById('tr'); if (e) e.innerHTML = ${JSONObject.quote(offer())}; })()", null)
+    }
+
+    /** Another article comes, or none. */
+    private fun freshLanguage() {
+        translator.stop()
+        original = null
+        changed = false
+        spoken = ""
+        asked = Asked.NOTHING
+        Languages.onChange = null
+    }
+
+    /** What language it is in, first from its letters and its own word for it, and then from Android. */
+    private fun findLanguage(what: JSONObject) {
+        original = what
+        if (!offers()) return
+        val now = turn
+        spoken = Languages.guess(what)
+        Languages.onChange = { if (now == turn) loaded() }
+        Languages.tell(context, what) { found ->
+            if (now != turn || found == spoken || changed || asked != Asked.NOTHING) return@tell
+            spoken = found
+            showOffer()
+        }
+    }
+
+    private fun key(url: String) = url + " " + spoken + " " + Languages.target(context)
+
+    private fun inOffer(what: String) {
+        val from = original ?: return
+        val url = story?.url ?: return
+        if (!reads) return
+        when (what) {
+            "go" -> {
+                val way = way() ?: return
+                Languages.forget()
+                val there = translated[key(url)]
+                if (there != null) { asked = Asked.DONE; again(there, true) }
+                else if (Languages.missing(context, way).isEmpty()) translate(from, way)
+                else { asked = Asked.DOWNLOAD; showOffer() }
+            }
+            "load" -> {
+                val way = way() ?: return
+                asked = Asked.DOWNLOAD
+                Languages.load(context, way)
+                showOffer()
+            }
+            "no" -> { asked = Asked.NOTHING; showOffer() }
+            "stop" -> {
+                if (way()?.let(Languages::isLoading) == true) { Languages.stop(); asked = Asked.NOTHING; return showOffer() }
+                translator.stop()
+                asked = Asked.NOTHING
+                if (changed) again(from, false) else { given(from); showOffer() }
+            }
+            "back" -> { asked = Asked.NOTHING; again(from, false) }
+        }
+    }
+
+    /** The same story once more, in the other language, at the same place. */
+    private fun again(what: JSONObject, other: Boolean) {
+        val url = story?.url ?: return
+        val at = web?.takeIf { it.most() > 0 }?.place() ?: 0.0
+        silence()
+        web?.animate()?.cancel()
+        web?.alpha = 1f
+        follow.fresh()
+        marker.fresh()
+        goal = null
+        starts = null
+        changed = other
+        turn++
+        val now = turn
+        Languages.onChange = { if (now == turn) loaded() }
+        given(what)
+        lookBeside()
+        showArticle(what, url, at)
+    }
+
+    private fun loaded() {
+        val way = way() ?: return
+        if (asked == Asked.DOWNLOAD) when (Languages.state) {
+            Languages.State.NONE -> if (Languages.missing(context, way).isEmpty()) original?.let { return translate(it, way) }
+            Languages.State.FAILED -> failed(R.string.tr_no_download)
+            Languages.State.NO_ROOM -> failed(R.string.tr_no_room)
+            Languages.State.LOADING -> {}
+        }
+        showOffer()
+    }
+
+    private fun failed(why: Int) {
+        asked = Asked.FAULT
+        fault = context.getString(why)
+        OverlayDiagnostics.recordTranslating(context, context.resources.getResourceEntryName(why))
+        showOffer()
+    }
+
+    private fun translate(from: JSONObject, way: List<String>) {
+        val url = story?.url ?: return
+        val to = Languages.target(context)
+        val rtl = to in setOf("ar", "fa", "he", "ug", "ur")
+        val out = JSONObject(from.toString()).put("lang", to.replace("zh_hant", "zh-Hant")).put("rtl", rtl)
+        val began = android.os.SystemClock.uptimeMillis()
+        silence()
+        asked = Asked.WORKING
+        part = 0
+        showOffer()
+        val now = turn
+        translator.start(way, spoken, to, ArticlePage.parts(from), Translator.Ears(
+            part = { blocks, done, all ->
+                if (now == turn && asked == Asked.WORKING) {
+                    // Lines that were marked belong to the words of the site
+                    if (!changed) { changed = true; marker.fresh() }
+                    ArticlePage.with(out, blocks)
+                    web?.evaluateJavascript(ArticlePage.swap(blocks, to, rtl), null)
+                    part = (100 * done / all.coerceAtLeast(1)).coerceIn(1, 99)
+                    showOffer()
+                }
+            },
+            done = {
+                if (now == turn && asked == Asked.WORKING) {
+                    OverlayDiagnostics.recordTranslating(context, "ok ${way.joinToString("+")} ${(android.os.SystemClock.uptimeMillis() - began) / 1000}s")
+                    translated[key(url)] = out
+                    asked = Asked.DONE
+                    changed = true
+                    given(out)
+                    showOffer()
+                }
+            },
+            fault = { why ->
+                if (now == turn && asked == Asked.WORKING) {
+                    val was = changed
+                    failed(if (why == Translator.MEMORY || "memory" in why.lowercase() || "abort" in why.lowercase()) R.string.tr_no_memory else R.string.tr_fault)
+                    OverlayDiagnostics.recordTranslating(context, why)
+                    if (was) again(from, false) else given(from)
+                }
+            }
+        ))
+    }
 
     fun openMarks() {
         silence()
@@ -208,6 +392,7 @@ class ReaderPanel(
 
     /** Another page is about to come: nothing of the last one goes on. */
     private fun fresh() {
+        freshLanguage()
         reads = false
         going = 0.0
         starts = null
@@ -224,9 +409,11 @@ class ReaderPanel(
         picture?.leave()
     }
 
-    private fun showArticle(what: JSONObject, url: String) {
+    /** [at]: where to go on, from 0 to 1, instead of where the person was the last time. */
+    private fun showArticle(what: JSONObject, url: String, at: Double? = null) {
         reads = true
-        going = if (goal == null && FeedOptions.isOn(context, FeedOptions.READ_PLACE)) places.of(url) else 0.0
+        if (at == null) findLanguage(what)
+        going = at ?: if (goal == null && FeedOptions.isOn(context, FeedOptions.READ_PLACE)) places.of(url) else 0.0
         show(ArticlePage.article(what, style(going)))
         if (going > 0) {
             // Out of sight for the moment that the page needs to get there
@@ -248,6 +435,8 @@ class ReaderPanel(
         if (!reads) return
         val voice = speaker.takeIf { it.state == Speaker.State.PLAYING || it.state == Speaker.State.PAUSED } ?: story?.let { com.custom.glassdiscover.listen.Radio.voice(it.url) }
         voice?.let { if (it !== speaker) it.onWord = radio }
+        // My radio reads what the site wrote
+        if (changed && voice !== speaker) return follow.off()
         val part = voice?.part ?: return follow.off()
         // Its own place comes first while the page still goes there
         if (going == 0.0) follow.show(part, voice.word)
@@ -531,7 +720,9 @@ class ReaderPanel(
             place = place,
             follows = Follow.isOn(context),
             marked = if (picks()) Highlights.color(look, FeedOptions.get(context, FeedOptions.MARK_COLOR)) else null,
-            leaves = barLeaves()
+            leaves = barLeaves(),
+            offers = offers(),
+            offer = offer()
         )
     }
 
@@ -549,7 +740,7 @@ class ReaderPanel(
         bar?.jumpedTo(0)
         top.jumpedTo(0)
         // Only for what the app itself does there. The page's own rules still let nothing on it run by itself
-        web?.settings?.javaScriptEnabled = listing || picks() || barLeaves() || Follow.isOn(context)
+        web?.settings?.javaScriptEnabled = listing || picks() || offers() || barLeaves() || Follow.isOn(context)
         web?.loadDataWithBaseURL("https://${MyFeed.HOST}/article", html, "text/html", "utf-8", null)
     }
 
@@ -573,7 +764,7 @@ class ReaderPanel(
             // Android's own stretch at both ends
             overScrollMode = if (FeedOptions.animate(context)) View.OVER_SCROLL_IF_CONTENT_SCROLLS else View.OVER_SCROLL_NEVER
             onTouch = { going = 0.0; goal = null; follow.touch() }
-            onHold = { x, y -> reads && picture == null && marker.hold(x, y) }
+            onHold = { x, y -> reads && !changed && picture == null && marker.hold(x, y) }
             onDrag = marker::drag
             onLift = marker::lift
             onTap = { x, y -> if (reads) marker.tap(x, y) }
@@ -591,7 +782,8 @@ class ReaderPanel(
                     val to = request.url ?: return true
                     val number = ArticlePage.pictureOf(to.host, to.path)
                     val mark = ArticlePage.markOf(to.host, to.path)
-                    if (mark != null) host.post { inList(mark.first, mark.second) } else if (number != null) showPicture(number) else if ((to.scheme == "https" || to.scheme == "http") && to.host != MyFeed.HOST) openPage(to)
+                    val offer = ArticlePage.offerOf(to.host, to.path)
+                    if (mark != null) host.post { inList(mark.first, mark.second) } else if (offer != null) host.post { inOffer(offer) } else if (number != null) showPicture(number) else if ((to.scheme == "https" || to.scheme == "http") && to.host != MyFeed.HOST) openPage(to)
                     return true
                 }
 
@@ -729,6 +921,9 @@ class ReaderPanel(
     }
 
     fun close() {
+        freshLanguage()
+        translated.clear()
+        main.postDelayed({ if (view == null) translator.destroy() }, 5_000L)
         com.custom.glassdiscover.listen.Podcast.forget(radio)
         story?.let { com.custom.glassdiscover.listen.Radio.voice(it.url) }?.onWord = null
         silence()
@@ -768,6 +963,7 @@ class ReaderPanel(
 
     fun stop() {
         close()
+        translator.destroy()
         main.removeCallbacksAndMessages(null)
         speaker.destroy()
         reader.stop()

@@ -24,7 +24,7 @@ import com.custom.glassdiscover.web.StorySharer
 import org.json.JSONObject
 
 /**
- * A tap on a story of the home screen widget, or on the notice about a new one. The story opens the way stories open in the feed: in the browser, or in
+ * A tap on a story of the home screen widget, or on the notice about a new one. The story opens the way stories open in the feed: in a browser, or in
  * the reading view, which has this screen to itself. An episode plays, and a video opens in the phone's own app for it.
  */
 class StoryActivity : Activity() {
@@ -52,8 +52,8 @@ class StoryActivity : Activity() {
             MySites.episode(s, s.optString("s"))?.let { Podcast.play(this, it) }
             return finish()
         }
-        if (YouTube.isVideo(s.optString("u")) || FeedOptions.isOn(this, FeedOptions.OPEN)) {
-            PageOpener.open(this, link)
+        if (YouTube.isVideo(s.optString("u")) || com.custom.glassdiscover.web.Ways.forStory(this, link, s.optString("s")) != com.custom.glassdiscover.web.Ways.READER) {
+            if (YouTube.isVideo(s.optString("u"))) PageOpener.open(this, link) else PageOpener.byWay(this, link, s.optString("s"))
             return finish()
         }
         read(ReaderPanel.Story(s.optString("t"), s.optString("u"), s.optString("s"), s.optString("i")), link)

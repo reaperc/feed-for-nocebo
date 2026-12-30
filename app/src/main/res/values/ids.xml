@@ -118,4 +118,12 @@
     <item name="video_next" type="id" />
     <item name="next_videos" type="id" />
     <item name="next_watch" type="id" />
+    <item name="row_ways" type="id" />
+    <item name="edit_way" type="id" />
+    <item name="btn_way" type="id" />
+    <item name="ways_lists" type="id" />
+    <item name="row_quiet_from" type="id" />
+    <item name="row_quiet_to" type="id" />
+    <item type="id" name="row_translate_to" />
+    <item type="id" name="row_translate_kept" />
 </resources>

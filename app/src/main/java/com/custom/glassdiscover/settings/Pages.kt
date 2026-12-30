@@ -4,11 +4,17 @@ import com.custom.glassdiscover.R
 import com.custom.glassdiscover.theme.FeedOptions
 
 /** The pages behind the lines of the settings list, in their order there. */
-enum class Page(val title: Int, val icon: Int, val box: Int, val rows: Int) {
+enum class Page(
+    val title: Int, val icon: Int, val box: Int, val rows: Int,
+    /** The page whose line leads here, for one that has no line on the list itself. */
+    val under: Page? = null
+) {
     LOOK(R.string.page_look, R.drawable.ic_set_look, R.id.page_look, R.id.rows_look),
     STORIES(R.string.page_stories, R.drawable.ic_set_stories, R.id.page_stories, R.id.rows_stories),
     /** Has lines of its own: see [BlockedPage]. */
     BLOCKED(R.string.page_blocked, R.drawable.ic_set_blocked, R.id.page_blocked, 0),
+    /** How each website opens. It has lines of its own, too: see [WaysPage]. */
+    WAYS(R.string.page_ways, R.drawable.ic_set_stories, R.id.page_ways, 0, STORIES),
     READING(R.string.page_reading, R.drawable.ic_set_reading, R.id.page_reading, R.id.rows_reading),
     MINE(R.string.page_mine, R.drawable.ic_set_mine, R.id.page_mine, R.id.rows_mine),
     WIDGETS(R.string.page_widgets, R.drawable.ic_set_widgets, R.id.page_widgets, R.id.rows_widgets),
@@ -30,6 +36,7 @@ enum class Special(val title: Int, val id: Int) {
     VOICE_BETTER(R.string.voice_better, R.id.row_voice_better),
     VOICE_CHOOSE(R.string.voice_choose, R.id.row_voice_choose),
     HIDDEN_WORDS(R.string.option_hidden_words, R.id.row_hidden_words),
+    WAYS(R.string.page_ways, R.id.row_ways),
     BLOCKED(R.string.page_blocked, R.id.row_blocked),
     TAB_ORDER(R.string.option_tab_order, R.id.row_tab_order),
     WIDGET_ORDER(R.string.option_widget_order, R.id.row_widget_order),
@@ -42,6 +49,10 @@ enum class Special(val title: Int, val id: Int) {
     NIGHT_FROM(R.string.option_night_from, R.id.row_night_from),
     NIGHT_TO(R.string.option_night_to, R.id.row_night_to),
     NIGHT_LOOK(R.string.option_night_look, R.id.row_night_look),
+    QUIET_FROM(R.string.option_quiet_from, R.id.row_quiet_from),
+    QUIET_TO(R.string.option_quiet_to, R.id.row_quiet_to),
+    TRANSLATE_TO(R.string.option_translate_to, R.id.row_translate_to),
+    TRANSLATE_KEPT(R.string.option_translate_kept, R.id.row_translate_kept),
     NOTES(R.string.about_notes, R.id.row_notes),
     GITHUB(R.string.about_github, R.id.row_github),
     PROBLEM(R.string.about_problem, R.id.row_problem),
@@ -70,7 +81,7 @@ object Plan {
             Section(R.string.part_more, listOf(on(FeedOptions.BAR_THROUGH, R.string.find_bar), on(FeedOptions.GLASS, R.string.find_shape), on(FeedOptions.TEXT_STRENGTH, R.string.find_font), on(FeedOptions.TAB_MARK), on(FeedOptions.PICTURE_TONE)), more = true)
         ),
         Page.STORIES to listOf(
-            Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), on(FeedOptions.MIX, R.string.find_mix), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
+            Section(R.string.part_reading, listOf(on(FeedOptions.OPEN, R.string.find_open), to(Special.WAYS, R.string.find_ways), on(FeedOptions.MIX, R.string.find_mix), on(FeedOptions.SEEN, R.string.find_seen), on(FeedOptions.REFRESH, R.string.find_refresh))),
             Section(R.string.part_left_out, listOf(to(Special.BLOCKED, R.string.find_blocked), to(Special.HIDDEN_WORDS, R.string.find_hidden), on(FeedOptions.ADS, R.string.find_hidden))),
             Section(R.string.part_buttons, listOf(on(FeedOptions.SAVE, R.string.find_save), on(FeedOptions.SHARE), on(FeedOptions.HIDE_BUTTON, R.string.find_hidden), on(FeedOptions.BREAKS, R.string.find_break))),
             Section(
@@ -82,6 +93,8 @@ object Plan {
             Section(R.string.part_article, listOf(on(FeedOptions.READ_STYLE, R.string.find_read), on(FeedOptions.READ_HIDE, R.string.find_read), on(FeedOptions.READ_BAR, R.string.find_read_bar), on(FeedOptions.READ_LINE, R.string.find_read), on(FeedOptions.READ_PLACE, R.string.find_read), on(FeedOptions.READ_PICTURES, R.string.find_read), on(FeedOptions.READ_SWIPE, R.string.find_read))),
             Section(R.string.part_words, listOf(on(FeedOptions.READ_WORDS, R.string.find_words), on(FeedOptions.READ_MARKS, R.string.find_marks))),
             Section(R.string.part_marks, listOf(on(FeedOptions.MARK_COLOR, R.string.find_marks)), needs = FeedOptions.READ_MARKS),
+            Section(R.string.part_translate, listOf(on(FeedOptions.TRANSLATE, R.string.find_translate))),
+            Section(R.string.part_translate_more, listOf(to(Special.TRANSLATE_TO, R.string.find_translate), to(Special.TRANSLATE_KEPT, R.string.find_translate)), needs = FeedOptions.TRANSLATE),
             Section(R.string.part_aloud, listOf(on(FeedOptions.READ_FOLLOW, R.string.find_follow)))
         ),
         Page.MINE to listOf(
@@ -103,13 +116,14 @@ object Plan {
             Section(R.string.radio, listOf(on(FeedOptions.RADIO, R.string.find_radio), on(FeedOptions.PLAY_NEXT, R.string.find_play_next), on(FeedOptions.RADIO_PLAYS, R.string.find_radio), on(FeedOptions.RADIO_DATA, R.string.find_radio), on(FeedOptions.RADIO_SLEEP, R.string.find_radio))),
             Section(R.string.part_brief, listOf(on(FeedOptions.BRIEF, R.string.find_brief), on(FeedOptions.BRIEF_WEATHER, R.string.find_brief), on(FeedOptions.BRIEF_CALENDAR, R.string.find_brief), on(FeedOptions.BRIEF_NEWS, R.string.find_brief))),
             Section(R.string.part_voice, listOf(to(Special.VOICE_BETTER, R.string.find_voice), to(Special.VOICE_CHOOSE, R.string.find_voice))),
-            Section(R.string.part_alerts, listOf(on(FeedOptions.ALERTS, R.string.find_alerts)))
+            Section(R.string.part_alerts, listOf(on(FeedOptions.ALERTS, R.string.find_alerts), on(FeedOptions.QUIET, R.string.find_quiet))),
+            Section(R.string.option_quiet, listOf(to(Special.QUIET_FROM, R.string.find_quiet), to(Special.QUIET_TO, R.string.find_quiet)), needs = FeedOptions.QUIET)
         ),
         Page.OFFLINE to listOf(
             Section(R.string.part_offline, listOf(on(FeedOptions.OFF_STORIES, R.string.find_offline), on(FeedOptions.OFF_EPISODES, R.string.find_offline), on(FeedOptions.OFF_SPACE, R.string.find_offline)))
         ),
         Page.TABS to listOf(
-            Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.MY_TAB), on(FeedOptions.LATER_TAB, R.string.find_save))),
+            Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.MY_TAB), on(FeedOptions.LATER_TAB, R.string.find_save), on(FeedOptions.FOLDERS, R.string.find_folders))),
             Section(R.string.part_scrolling, listOf(on(FeedOptions.TOP_BUTTON, R.string.find_top_button))),
             Section(R.string.part_swipes, listOf(on(FeedOptions.SWIPE, R.string.find_swipe), on(FeedOptions.STORY_SWIPE, R.string.find_story_swipe), on(FeedOptions.SURPRISE, R.string.find_surprise)))
         ),
@@ -144,6 +158,7 @@ object Plan {
         Place(Page.LOOK, R.id.row_accent, R.string.option_accent, R.string.find_style),
         Place(Page.BLOCKED, R.id.edit_block, R.string.block_title, R.string.find_blocked),
         Place(Page.BLOCKED, R.id.blocked_lists, R.string.break_title, R.string.find_break),
+        Place(Page.WAYS, R.id.edit_way, R.string.way_title, R.string.find_ways),
         Place(Page.MINE, R.id.text_sites, R.string.place_sites, R.string.find_sites),
         Place(Page.OFFLINE, R.id.card_offline, R.string.offline_clear, R.string.find_offline),
         Place(Page.TABS, R.id.card_source, R.string.step_feed_source_title, R.string.find_source),
