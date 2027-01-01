@@ -17,11 +17,12 @@ from zoneinfo import ZoneInfo
 
 AGENT = "FeedScores/1.0 (https://github.com/reaperc/feed-for-nocebo; reads results a few times a day)"
 EAST = ZoneInfo("America/New_York")
+ZONES = {"central": "America/Chicago", "mountain": "America/Denver", "pacific": "America/Los_Angeles", "hawaii": "Pacific/Honolulu", "arizona": "America/Phoenix"}
 WIKI = "https://en.wikipedia.org/w/api.php?"
 NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"
 F1 = "https://api.jolpi.ca/ergast/f1/"
 BACK, AHEAD, TEAM_BACK = 9, 12, 45  # days
-WAY = 2  # one more when this file reads better than before, and then every league is read again at once
+WAY = 3  # one more when this file reads better than before, and then every league is read again at once
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 NFL = dict(zip("ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LA LAC LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS".split(),
@@ -226,7 +227,7 @@ def opponent(text):
     name = re.sub(r"^\s*(@|at\b|vs?\b\.?)\s*", "", text.strip(), flags=re.I)
     if re.search(r"\bTB[AD]\b", name):
         return "", away  # nobody knows yet who it is
-    name = re.sub(r"\((FBS|FCS)\)\s*", "", name)
+    name = re.sub(r"\((FBS|FCS)\)\s*|^\(\d+\)\s*", "", name)
     name = re.sub(r"^(\((CFP|AP)?\s*No\.?\s*\d+\)|(CFP |AP )?No\.?\s*\d+)\s*(\((CFP|AP)?\s*No\.?\s*\d+\)\s*)?", "", name, flags=re.I)
     return re.sub(r"[\s*\u2020\u2021#^%~]+$|\s*\((?!OH\))[^)]*\)\s*$", "", name).strip(), away
 
@@ -305,8 +306,15 @@ def two_teams(text, year, month, name, own=None):
         yield {**found, "sure": True} if sure else found
 
 
+def zone(text):
+    """College teams write the times of their own zone, and say so under the table."""
+    found = re.search(r"All times are in\s+(\w+)", re.sub(r"<[^>]*>", "", text))
+    return ZoneInfo(ZONES[found[1].lower()]) if found and found[1].lower() in ZONES else EAST
+
+
 def own_page(text, own, year, month, name):
     """Pages that only name the opponent, and write their own points first."""
+    there = zone(text)
     for row in games(text):
         if "other" not in row:
             continue
@@ -315,6 +323,7 @@ def own_page(text, own, year, month, name):
         if not at or not other or other == own:
             continue
         when, s = clock(row.get("time", ("",))[0], at), score(row["score"][0])
+        when = when and when.replace(tzinfo=there).astimezone(EAST)
         mine = s and s[1:3]
         # A few pages write the winner's points first, and the letter says who that was
         if mine and (s[0] == "W" and mine[0] < mine[1] or s[0] == "L" and mine[0] > mine[1]):
@@ -366,15 +375,17 @@ def college(now):
             more = (answer or {}).get("continue")
             if not more:
                 break
-    texts = {t: page(t) for t in sorted(titles)[:300]}
+    # Some pages link a team by another way of writing its title
+    titles = {plain(t): t for t in sorted(titles)}
+    texts = {t: page(titles[t]) for t in sorted(titles)[:300]}
     # A team is called what the other pages call it
     calls = {}
     for text in filter(None, texts.values()):
         for row in games(text):
-            if "other" in row and row["other"][1] in titles and opponent(row["other"][0])[0]:
-                calls.setdefault(row["other"][1], Counter())[opponent(row["other"][0])[0]] += 1
-    short = {t: calls[t].most_common(1)[0][0] if t in calls else re.sub(r"^\d+ | football team$", "", t) for t in titles}
-    pages = [(short[t], list(own_page(text, short[t], year, 7, lambda c: short.get(c[1]) or c[0]))) for t, text in texts.items() if text]
+            if "other" in row and plain(row["other"][1]) in titles and opponent(row["other"][0])[0]:
+                calls.setdefault(plain(row["other"][1]), Counter())[opponent(row["other"][0])[0]] += 1
+    short = {t: calls[t].most_common(1)[0][0] if t in calls else re.sub(r"^\d+ | football team$", "", titles[t]) for t in titles}
+    pages = [(short[t], list(own_page(text, short[t], year, 7, lambda c: c[0] and (short.get(plain(c[1])) or c[0])))) for t, text in texts.items() if text]
     found = merge(pages)
     # The apps take 250 names, so the ones with the fewest games here go first
     most = Counter(t for g in found for t in (g["a"], g["b"]))

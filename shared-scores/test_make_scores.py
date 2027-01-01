@@ -60,7 +60,7 @@ class Reading(unittest.TestCase):
         self.assertEqual((by["Minnesota Wild"]["x"], by["Minnesota Wild"]["y"]), (3, 2))
 
     def test_names_of_opponents(self):
-        for text, name in {"vs. (FBS) Alabama": "Alabama", "at No. 9 (FCS) Tennessee Tech*": "Tennessee Tech", "vs. (3)/11 No. 3/11 TBD": "", "Miami (OH)": "Miami (OH)", "at Miami (FL)": "Miami", "No. 4 Texas (rivalry)": "Texas"}.items():
+        for text, name in {"vs. (FBS) Alabama": "Alabama", "at No. 9 (FCS) Tennessee Tech*": "Tennessee Tech", "vs. (3)/11 No. 3/11 TBD": "", "Miami (OH)": "Miami (OH)", "at Miami (FL)": "Miami", "No. 4 Texas (rivalry)": "Texas", "vs. (3) No. 3 South Dakota State*": "South Dakota State"}.items():
             self.assertEqual(m.opponent(text)[0], name)
         self.assertEqual(m.tables('<table><tr><td>W 35–33<sup>2OT</sup><sup class="reference">[3]</sup></td></tr></table>'), [[[("W 35–33 2OT", "")]]])
 
@@ -81,7 +81,7 @@ class Reading(unittest.TestCase):
         osu, tex = "2026 Ohio State Buckeyes football team", "2026 Texas Longhorns football team"
         m.wiki = lambda **w: {"query": {"pages": [{"links": [{"title": osu}, {"title": tex}, {"title": "2025 Texas Longhorns football team"}]}]}}
         self.pages[osu] = "<table>" + h + line("September 12", "7:30 p.m.", "at No.&#160;4 @@Texas", tex, "L 23–24") + line("January 1", "5:00 p.m.", "vs. (CFP No. 5) No. 6 @@Texas", tex, "W 31–28 2OT") + "</table>"
-        self.pages[tex] = "<table>" + h + line("September 12", "7:30 p.m.", "No.&#160;1 @@Ohio State", osu, "W 24–23") + "</table>"
+        self.pages[tex] = "<table>" + h + line("September 12", "7:30 p.m.", "No.&#160;1 @@Ohio State", osu, "W 24–23").replace("7:30", "6:30") + "</table><small>All times are in <a>Central time</a></small>"
         found, teams = m.college(NOW)
         self.assertEqual(teams, ["Ohio State", "Texas"])
         one, two = sorted(found, key=lambda g: g["d"])
