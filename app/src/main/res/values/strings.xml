@@ -44,6 +44,7 @@
 
     <string name="no_cards_title">No Discover stories right now</string>
     <string name="no_cards_body">Google didn\'t send any. The app will try again later when you open the feed. If it stays empty, open Google settings and turn on “Show Discover on home page”. You can also open the Feed for Nocebo app, go to Tabs and swipes, and choose Google app or Browser.</string>
+    <string name="no_cards_body_signed_in">Google didn\'t send any. The app will try again later when you open the feed. If it stays empty, open Google settings and turn on “Show Discover on home page”. You can also open the Feed for Nocebo app, go to Tabs and swipes, and choose Google app or Browser.</string>
     <string name="action_switch_to_news">Google News</string>
     <string name="action_google_settings">Google settings</string>
 

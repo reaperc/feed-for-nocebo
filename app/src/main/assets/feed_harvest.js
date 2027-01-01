@@ -18,18 +18,39 @@
     return null;
   }
   // The address is enough: the visible page loads the picture itself, long before it is reached
-  const real = i => /^https:/.test(i.currentSrc || i.src) || /^data:/.test(i.src) && i.src.length > 300 || i.complete && i.naturalWidth > 1;
-  const empty = stories.some(s => Array.from(s.box.querySelectorAll('img')).some(i => !real(i) && i.getBoundingClientRect().width > 50));
-  if (empty && now - h.found < 2500) return null;
+  const big = i => i.getBoundingClientRect().width > 50, lacks = i => !S.hasPicture(i) && !S.laterAddress(i);
+  const pictures = s => Array.from(s.box.querySelectorAll('img')), blank = s => pictures(s).some(i => big(i) && lacks(i));
+  // Counted from the end of the scrolling, which is when Google starts on the last ones. The app gives up after 12 seconds
+  h.there = h.there || now;
+  if (now - h.there < 3000 && performance.now() < 10000 && stories.some(s => pictures(s).some(i => lacks(i) && (big(i) || i.getAttribute('src'))))) return null;
+  // A story still without its picture would stay so for good. It waits for another time, unless hardly any would be left
+  const whole = stories.filter(s => !blank(s)), ready = whole.length >= 3 ? whole : stories;
 
-  const out = stories.map(({ box, link }) => {
+  // Google's three-dot menu, in the lower right corner of its column, can't work on a copy
+  const menuOf = (box) => {
+    const c = box.getBoundingClientRect(), screen = document.documentElement.clientWidth, all = Array.from(box.querySelectorAll('*'));
+    const column = all.map(el => el.getBoundingClientRect()).find(r => r.height > 0 && r.width > screen * 0.5 && r.width <= screen * 0.93 && Math.abs(r.left - (screen - r.right)) <= 6);
+    const right = column ? column.right : c.right;
+    const small = all.filter(el => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return r.width >= 8 && r.width <= 64 && r.height >= 8 && r.height <= 64 && x > right - 70 && x < right && y > c.bottom - 90 && y < c.bottom &&
+        el.tagName !== 'IMG' && !el.querySelector('img') && !S.clean(el.textContent);
+    });
+    return small.filter(el => !small.includes(el.parentElement));
+  };
+
+  const out = ready.map(({ box, link }) => {
     const copy = box.cloneNode(true);
     const from = Array.from(box.querySelectorAll('img')), to = Array.from(copy.querySelectorAll('img'));
     from.forEach((img, i) => {
-      const src = img.currentSrc || img.src;
+      const src = S.hasPicture(img) ? img.currentSrc || img.src : S.laterAddress(img) || img.src;
       if (src) to[i].setAttribute('src', src);
-      ['srcset', 'loading', 'data-src', 'onload', 'onerror'].forEach(n => to[i].removeAttribute(n));
+      // An empty picture can have a white background, which looks like a dot
+      if (lacks(img) && img.getAttribute('src')) to[i].style.visibility = 'hidden';
+      Array.from(to[i].attributes).map(a => a.name).filter(n => /^(srcset|loading|onload|onerror|data-(.*[-_])?src(set)?)$/.test(n)).forEach(n => to[i].removeAttribute(n));
     });
+    const each = Array.from(box.querySelectorAll('*')), copies = Array.from(copy.querySelectorAll('*'));
+    menuOf(box).forEach(el => copies[each.indexOf(el)].remove());
     // Whole addresses, so that a link still works on a page that isn't Google's
     const links = [box, ...box.querySelectorAll('a[href]')].filter(a => a.matches('a[href]')), same = [copy, ...copy.querySelectorAll('a[href]')].filter(a => a.matches('a[href]'));
     links.forEach((a, i) => same[i].setAttribute('href', a.href));

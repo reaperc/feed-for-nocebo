@@ -158,7 +158,7 @@
     else if (turn) label('More coming soon');
     else if (nothing || (wait && !failed)) label('No new stories right now');
     else label(tap ? 'Couldn’t load more. Tap to try again' : 'Load more stories');
-    console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : turn ? 'its turn comes' : wait ? 'resting' : gained ? 'ok' : 'nothing new'} reserve=${Math.max(0, left()).toFixed(1)} rate=${(total / Math.max(1, spent / 1000)).toFixed(1)} speed=${speed.toFixed(1)} kept=${kept} filled=${filled} mixed=${mixed} caught=${caught}`);
+    console.log(`[FeedMore] tries=${tries} new=${gained} result=${failed ? 'failed' : turn ? 'its turn comes' : wait ? 'resting' : gained ? 'ok' : 'nothing new'} reserve=${Math.max(0, left()).toFixed(1)} rate=${(total / Math.max(1, spent / 1000)).toFixed(1)} speed=${speed.toFixed(1)} kept=${kept} filled=${filled} mixed=${mixed} caught=${caught} blank=${blanks.size}`);
     later(gained > 0 ? 60 : Math.max(60, restUntil - Date.now(), turnAt - Date.now()));
     places();
     if (restUntil) fillUp();
@@ -503,10 +503,40 @@
     if (now.length) { now.forEach(k => told.add(k)); window.GlassBridge.seenStories(JSON.stringify(now)); }
   };
 
+  // ---- pictures that didn't come ------------------------------------------------------------
+
+  // Near the screen, a picture that failed is asked for again, and one that Google forgot gets the address that stands
+  // beside it. Three times at most, and only after it has had its time
+  const PATIENCE = [1500, 5000, 20000], blanks = new Set();
+  const mend = () => {
+    if (opts().pictures === false || document.visibilityState === 'hidden') return;
+    const now = Date.now(), h = window.innerHeight;
+    let again = false;
+    stories().forEach(s => {
+      const r = s.getBoundingClientRect();
+      if (r.height < 40 || r.bottom < -h / 2 || r.top > h * 1.5) return;
+      s.querySelectorAll('img').forEach(i => {
+        const at = i.currentSrc || i.src, failed = /^https:/.test(at) && i.complete && !i.naturalWidth;
+        const to = failed ? i.src : S.laterAddress(i);
+        if (i.closest('.feed-tool') || !failed && (S.hasPicture(i) || !at && !to)) { i.__feedBlank = null; blanks.delete(i); return; }
+        const b = i.__feedBlank = i.__feedBlank || { since: now, tries: 0 };
+        if (b.tries >= PATIENCE.length) return;
+        if (now - b.since >= PATIENCE[b.tries]) {
+          if (i.getBoundingClientRect().width > 50) blanks.add(i);
+          if (!/^https:/.test(to)) { b.tries = PATIENCE.length; return; }
+          if (navigator.onLine !== false) { b.tries++; b.since = now; i.src = to; }
+        }
+        again = true;
+      });
+    });
+    if (again && !mend.timer) mend.timer = setTimeout(() => { mend.timer = 0; mend(); }, 1000);
+  };
+
   // Load well ahead of the reader, one page after the other, until enough stories wait
   const later = (ms) => { clearTimeout(later.timer); later.timer = setTimeout(check, ms); };
   let ready = 0;
   const check = () => {
+    if (window.__glassReadySent) mend();
     // Also for someone who doesn't want more of Discover to load by itself
     if (!byItself() && document.visibilityState !== 'hidden' && window.__glassReadySent) mixIn();
     if (!byItself() || document.visibilityState === 'hidden' || !window.__glassReadySent) return;

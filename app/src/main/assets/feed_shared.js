@@ -77,6 +77,9 @@
   // The same story under two addresses still counts once
   const storyKey = url => { try { const u = new URL(url); return u.hostname.replace(/^(www|m|amp)\./, '') + u.pathname.replace(/\/+$/, ''); } catch (_) { return url; } };
   const styleKey = text => { let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return h; };
+  // Google puts a tiny stand-in where a picture will come, and sometimes the picture's address beside it
+  const hasPicture = i => { const at = i.currentSrc || i.src; return /^https:/.test(at) || /^data:/.test(at) && at.length > 300 || i.complete && i.naturalWidth > 1; };
+  const laterAddress = i => (Array.from(i.attributes).find(a => /^data-(.*[-_])?src$/.test(a.name) && /^https:/.test(a.value)) || {}).value || '';
   const clean = t => (t || '').replace(/\s+/g, ' ').trim();
   const linkIn = (box) => {
     for (const a of box.querySelectorAll('a[href]')) {
@@ -143,7 +146,7 @@
     box.append(row, more);
     return box;
   };
-  window.__feedShared = { colors, shapeCss, cssUrl, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean, caughtLine };
+  window.__feedShared = { hasPicture, laterAddress, colors, shapeCss, cssUrl, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean, caughtLine };
 
   // Tell the app when a box inside the page is scrolled down, so that pulling down there scrolls
   // up and doesn't refresh the feed

@@ -144,6 +144,10 @@ open class DiscoverOverlayService : Service() {
             ThemePreferences.getFeedSource(this) == FeedSource.DISCOVER &&
             lastObservedCardCount <= 0 && webViewController?.canStandIn() != true
         ) {
+            noCardsBody?.setText(
+                if (OverlayDiagnostics.hasGoogleSession()) R.string.no_cards_body_signed_in
+                else R.string.no_cards_body
+            )
             noCardsBanner?.let {
                 if (it.visibility != View.VISIBLE) Motion.comeIn(it, 12f)
                 it.visibility = View.VISIBLE
