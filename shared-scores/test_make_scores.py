@@ -46,6 +46,24 @@ class Reading(unittest.TestCase):
         self.assertEqual(by["Boston Bruins", "Chicago Blackhawks"]["e"], "SO", "the page that has the result already")
         self.assertEqual(by["Boston Bruins", "Chicago Blackhawks"]["day"], "2027-01-01", "a day after New Year")
 
+    def test_the_record_says_who_won(self):
+        # Both pages wrote the winner's points first, and the visitor won one and the home team the other
+        self.pages["2026–27_Montreal Canadiens_season"] = season(row(1, "December 22", "Montreal", "3–4", "Columbus", "OT", "", "", "0–0–1", "", "") + row(2, "December 26", "Toronto", "3–2", "Montreal", "OT", "", "", "1–0–1", "", ""))
+        self.pages["2026–27_Toronto Maple Leafs_season"] = season(row(1, "December 26", "Toronto", "2–3", "Montreal", "OT", "", "", "0–0–1", "", ""))
+        self.pages["2026–27_Winnipeg Jets_season"] = season(row(1, "December 26", "Winnipeg", "3–2", "Minnesota", "", "", "", "", "", ""))
+        self.pages["2026–27_Minnesota Wild_season"] = season(row(1, "December 26", "Winnipeg", "2–3", "Minnesota", "", "", "", "", "", ""))
+        by = {g["b"]: g for g in m.nhl(NOW)[0]}
+        self.assertEqual((by["Montreal Canadiens"]["x"], by["Montreal Canadiens"]["y"], by["Montreal Canadiens"]["e"]), (2, 3, "OT"))
+        self.assertNotIn("x", by["Minnesota Wild"], "no result is better than a wrong one")
+        self.pages["2026–27_Winnipeg Jets_season"] = season(row(1, "December 26", "Winnipeg", "3–2", "Minnesota", "", "", "", "1–0–0", "", ""))
+        by = {g["b"]: g for g in m.nhl(NOW)[0]}
+        self.assertEqual((by["Minnesota Wild"]["x"], by["Minnesota Wild"]["y"]), (3, 2))
+
+    def test_names_of_opponents(self):
+        for text, name in {"vs. (FBS) Alabama": "Alabama", "at No. 9 (FCS) Tennessee Tech*": "Tennessee Tech", "vs. (3)/11 No. 3/11 TBD": "", "Miami (OH)": "Miami (OH)", "at Miami (FL)": "Miami", "No. 4 Texas (rivalry)": "Texas"}.items():
+            self.assertEqual(m.opponent(text)[0], name)
+        self.assertEqual(m.tables('<table><tr><td>W 35–33<sup>2OT</sup><sup class="reference">[3]</sup></td></tr></table>'), [[[("W 35–33 2OT", "")]]])
+
     def test_baseball(self):
         h = heads("#", "Date", "Opponent", "Score", "Win", "Loss", "Save", "Attendance", "Record")
         at = datetime(2026, 7, 20, 9, tzinfo=m.EAST)
@@ -89,6 +107,16 @@ class Reading(unittest.TestCase):
         out, troubles = m.make({"leagues": {"nhl": good}}, NOW, {"nhl", "nfl", "f1"})
         self.assertEqual(out["leagues"], {"nhl": good}, "what was there stays, with its age")
         self.assertEqual(troubles, 3)
+
+    def test_when_to_read_again(self):
+        now = int(NOW.timestamp() * 1000)
+        had = {"n": "PWHL", "from": "Wikipedia", "at": now - 3_600_000, "m": [], "teams": ["A"]}
+        asked = []
+        m.page = lambda title: asked.append(title)
+        m.make({"way": m.WAY, "leagues": {"pwhl": had}}, NOW, {"pwhl"})
+        self.assertEqual(asked, [], "read an hour ago")
+        m.make({"leagues": {"pwhl": had}}, NOW, {"pwhl"})
+        self.assertEqual(len(asked), 1, "read in an older way")
 
     def test_races(self):
         last = {"MRData": {"RaceTable": {"Races": [{"season": "2026", "raceName": "Abu Dhabi Grand Prix", "date": "2026-12-06", "time": "13:00:00Z", "Results": [{"position": "1", "Driver": {"givenName": "Max", "familyName": "Verstappen"}, "Constructor": {"name": "Red Bull"}, "Time": {"time": "1:27:36.635"}, "status": "Finished"}, {"position": "2", "Driver": {"givenName": "Oscar", "familyName": "Piastri"}, "Constructor": {"name": "McLaren"}, "status": "Lapped"}]}]}}}

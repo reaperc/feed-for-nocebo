@@ -21,13 +21,15 @@ WIKI = "https://en.wikipedia.org/w/api.php?"
 NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"
 F1 = "https://api.jolpi.ca/ergast/f1/"
 BACK, AHEAD, TEAM_BACK = 9, 12, 45  # days
+WAY = 2  # one more when this file reads better than before, and then every league is read again at once
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 NFL = dict(zip("ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LA LAC LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS".split(),
     "Arizona Cardinals|Atlanta Falcons|Baltimore Ravens|Buffalo Bills|Carolina Panthers|Chicago Bears|Cincinnati Bengals|Cleveland Browns|Dallas Cowboys|Denver Broncos|Detroit Lions|Green Bay Packers|Houston Texans|Indianapolis Colts|Jacksonville Jaguars|Kansas City Chiefs|Los Angeles Rams|Los Angeles Chargers|Las Vegas Raiders|Miami Dolphins|Minnesota Vikings|New England Patriots|New Orleans Saints|New York Giants|New York Jets|Philadelphia Eagles|Pittsburgh Steelers|Seattle Seahawks|San Francisco 49ers|Tampa Bay Buccaneers|Tennessee Titans|Washington Commanders".split("|")))
 NHL = "Anaheim Ducks|Boston Bruins|Buffalo Sabres|Calgary Flames|Carolina Hurricanes|Chicago Blackhawks|Colorado Avalanche|Columbus Blue Jackets|Dallas Stars|Detroit Red Wings|Edmonton Oilers|Florida Panthers|Los Angeles Kings|Minnesota Wild|Montreal Canadiens|Nashville Predators|New Jersey Devils|New York Islanders|New York Rangers|Ottawa Senators|Philadelphia Flyers|Pittsburgh Penguins|San Jose Sharks|Seattle Kraken|St. Louis Blues|Tampa Bay Lightning|Toronto Maple Leafs|Utah Mammoth|Vancouver Canucks|Vegas Golden Knights|Washington Capitals|Winnipeg Jets".split("|")
 MLB = "Arizona Diamondbacks|Athletics|Atlanta Braves|Baltimore Orioles|Boston Red Sox|Chicago Cubs|Chicago White Sox|Cincinnati Reds|Cleveland Guardians|Colorado Rockies|Detroit Tigers|Houston Astros|Kansas City Royals|Los Angeles Angels|Los Angeles Dodgers|Miami Marlins|Milwaukee Brewers|Minnesota Twins|New York Mets|New York Yankees|Philadelphia Phillies|Pittsburgh Pirates|San Diego Padres|San Francisco Giants|Seattle Mariners|St. Louis Cardinals|Tampa Bay Rays|Texas Rangers|Toronto Blue Jays|Washington Nationals".split("|")
-CONFERENCES = ["Atlantic_Coast_Conference", "Big_12_Conference", "Big_Ten_Conference", "Southeastern_Conference"]
+CONFERENCES = ["Atlantic_Coast_Conference", "Big_12_Conference", "Big_Ten_Conference", "Southeastern_Conference",
+               "American_Conference", "Mountain_West_Conference", "Sun_Belt_Conference", "Mid-American_Conference", "Conference_USA", "Pac-12_Conference"]
 
 
 def get(url):
@@ -70,15 +72,19 @@ def page(title):
 
 class Tables(html.parser.HTMLParser):
     """Every table of a page as rows of cells, a table inside another one apart. A cell is its text and its first link."""
-    SKIP = {"style", "script", "sup"}
+    SKIP = {"style", "script"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.done, self.open, self.skip = [], [], 0
+        self.done, self.open, self.skip, self.small = [], [], 0, []
 
     def handle_starttag(self, tag, attrs):
         at = dict(attrs)
-        if tag in self.SKIP:
+        if tag == "sup":  # a footnote isn't part of the cell, but a small 2OT is
+            self.small.append((at.get("id") or "").startswith("cite") or "reference" in (at.get("class") or ""))
+            self.skip += self.small[-1]
+            self.handle_data(" ")
+        elif tag in self.SKIP:
             self.skip += 1
         elif tag == "table":
             self.open.append({"rows": [], "row": None, "cell": None, "down": {}})
@@ -99,7 +105,9 @@ class Tables(html.parser.HTMLParser):
                 t["cell"]["link"] = at.get("title") or ""
 
     def handle_endtag(self, tag):
-        if tag in self.SKIP:
+        if tag == "sup":
+            self.skip -= self.small.pop() if self.small else 0
+        elif tag in self.SKIP:
             self.skip = max(0, self.skip - 1)
         elif self.open:
             t = self.open[-1]
@@ -151,7 +159,7 @@ def tables(text):
 
 
 HEADS = {"date": "date", "time": "time", "time (est)": "time", "visitor": "away", "visiting team": "away", "away": "away", "road team": "away", "home": "home", "home team": "home",
-         "opponent": "other", "opponent/event": "other", "score": "score", "result": "score", "ot": "ot", "ot/so": "ot"}
+         "opponent": "other", "opponent/event": "other", "score": "score", "result": "score", "ot": "ot", "ot/so": "ot", "record": "record"}
 
 
 def games(text):
@@ -216,8 +224,11 @@ def opponent(text):
     """What a team's own page says about the other one: its name, and whether the game was away."""
     away = bool(re.match(r"(@|at\b)", text.strip(), re.I))
     name = re.sub(r"^\s*(@|at\b|vs?\b\.?)\s*", "", text.strip(), flags=re.I)
+    if re.search(r"\bTB[AD]\b", name):
+        return "", away  # nobody knows yet who it is
+    name = re.sub(r"\((FBS|FCS)\)\s*", "", name)
     name = re.sub(r"^(\((CFP|AP)?\s*No\.?\s*\d+\)|(CFP |AP )?No\.?\s*\d+)\s*(\((CFP|AP)?\s*No\.?\s*\d+\)\s*)?", "", name, flags=re.I)
-    return re.sub(r"[\s*\u2020\u2021#^%~]+$|\s*\([^)]*\)\s*$", "", name).strip(), away
+    return re.sub(r"[\s*\u2020\u2021#^%~]+$|\s*\((?!OH\))[^)]*\)\s*$", "", name).strip(), away
 
 
 def extra(text, words):
@@ -244,34 +255,54 @@ def game(away, home, at, timed, result=None, more="", about=""):
 
 
 def merge(pages):
-    """The same game stands on the pages of both teams. The one with a result wins, and then the one of the home team."""
+    """The same game stands on the pages of both teams, and a page can have the points the wrong way around."""
     seen = {}
     for own, found in pages:
         times = Counter()
         for g in found:
             pair = (datetime.fromtimestamp(g["d"] / 1000, EAST).date(), *sorted((g["a"], g["b"])))
             times[pair] += 1  # two games on one day
-            had = seen.get((pair, times[pair]))
-            if had and "x" in had and "x" in g and (had["x"], had["y"]) != (g["x"], g["y"]) and had["a"] == g["a"]:
-                print(f"  the pages differ: {g['a']} at {g['b']}, {pair[0]}: {had['x']}-{had['y']} and {g['x']}-{g['y']}")
-            # A page with a W or an L can't have the points the wrong way around
-            if not had or "x" in g and "x" not in had or ("x" in g) == ("x" in had) and (g.get("sure", False), own == g["b"]) > (had.get("sure", False), False):
-                seen[(pair, times[pair])] = g
-    return [{k: v for k, v in g.items() if k != "sure"} for g in seen.values()]
+            seen.setdefault((pair, times[pair]), []).append((g, own == g["b"]))
+    return [one_of(all_) for all_ in seen.values()]
+
+
+def one_of(all_):
+    """The one with a result, and of two results the sure one, and then the one on the page of the home team."""
+    g = max(all_, key=lambda x: ("x" in x[0], x[0].get("sure", False), x[1]))[0]
+    out = {k: v for k, v in g.items() if k != "sure"}
+    if "x" in g:
+        won = lambda o: o["a"] if o["x"] > o["y"] else o["b"] if o["x"] < o["y"] else ""
+        others = [o for o, _ in all_ if "x" in o and o.get("sure", False) == g.get("sure", False)]
+        if len({won(o) for o in others}) > 1:  # no result is better than a wrong one
+            print(f"  left out, the pages don't agree who won: {g['a']} at {g['b']}, {datetime.fromtimestamp(g['d'] / 1000, EAST).date()}")
+            return {k: v for k, v in out.items() if k not in ("f", "x", "y", "e")}
+        more = [o["e"] for o, _ in all_ if "e" in o and sorted((o["x"], o["y"])) == sorted((g["x"], g["y"]))]
+        if more and "e" not in out:
+            out["e"] = more[0]
+    return out
 
 
 # ---- the leagues ------------------------------------------------------------------------------
 
-def two_teams(text, year, month, name):
-    """Pages with a visitor and a home team in each row."""
+def two_teams(text, year, month, name, own=None):
+    """Pages with a visitor and a home team in each row. The page of one team also has its record after each game, and that says who won."""
+    before = (0, 0, 0)
     for row in games(text):
         if "away" not in row:
             continue
+        mark = re.fullmatch(r"(\d+)\D(\d+)\D(\d+)", row.get("record", ("",))[0].strip())
+        after = mark and tuple(map(int, mark.groups()))
+        won = after[0] > before[0] if after and before and sum(after) == sum(before) + 1 and all(a >= b for a, b in zip(after, before)) else None
+        before = after
         at, away, home = day(row["date"][0], year, month), name(row["away"]), name(row["home"])
         if not at or not away or not home or away == home:
             continue
         when, s = clock(row.get("time", ("",))[0], at), score(row["score"][0])
-        yield game(away, home, when or at, bool(when), s and s[1:3], s and extra(s[3], row.get("ot", ("",))[0]))
+        result, sure = s and s[1:3], bool(s) and won is not None and own in (away, home) and s[1] != s[2]
+        if sure and ((result[0] > result[1]) == (own == away)) != won:
+            result = result[::-1]
+        found = game(away, home, when or at, bool(when), result, s and extra(s[3], row.get("ot", ("",))[0]))
+        yield {**found, "sure": True} if sure else found
 
 
 def own_page(text, own, year, month, name):
@@ -301,7 +332,7 @@ def nhl(now):
         if text:
             # The games before the season stand in tables of the same kind, and don't count
             text = re.split(r'id="Regular[ _]season"', text, maxsplit=1)[-1]
-            pages.append((team, list(two_teams(text, year, 8, lambda c: full(c[0], NHL)))))
+            pages.append((team, list(two_teams(text, year, 8, lambda c: full(c[0], NHL), team))))
     return merge(pages), NHL
 
 
@@ -331,20 +362,23 @@ def college(now):
         while True:
             answer = wiki(action="query", titles=f"{year}_{conference}_football_season", prop="links", pllimit="max", plnamespace=0, **more)
             for p in (answer or {}).get("query", {}).get("pages", []):
-                titles.update(l["title"] for l in p.get("links", []) if re.fullmatch(rf"{year} .+ football team", l["title"]))
+                titles.update(l["title"] for l in p.get("links", []) if re.fullmatch(rf"{year} (?!All-).+ football team", l["title"]))
             more = (answer or {}).get("continue")
             if not more:
                 break
-    texts = {t: page(t) for t in sorted(titles)[:170]}
+    texts = {t: page(t) for t in sorted(titles)[:300]}
     # A team is called what the other pages call it
     calls = {}
     for text in filter(None, texts.values()):
         for row in games(text):
-            if "other" in row and row["other"][1] in titles:
+            if "other" in row and row["other"][1] in titles and opponent(row["other"][0])[0]:
                 calls.setdefault(row["other"][1], Counter())[opponent(row["other"][0])[0]] += 1
     short = {t: calls[t].most_common(1)[0][0] if t in calls else re.sub(r"^\d+ | football team$", "", t) for t in titles}
     pages = [(short[t], list(own_page(text, short[t], year, 7, lambda c: short.get(c[1]) or c[0]))) for t, text in texts.items() if text]
-    return merge(pages), sorted(set(short.values()))
+    found = merge(pages)
+    # The apps take 250 names, so the ones with the fewest games here go first
+    most = Counter(t for g in found for t in (g["a"], g["b"]))
+    return found, sorted(sorted(set(short[t] for t, text in texts.items() if text), key=lambda t: (-most[t], t))[:250])
 
 
 def nfl(now):
@@ -412,12 +446,12 @@ LEAGUES = {
 def make(old, now, only=None):
     """Each league by itself: when one can't be read, what was there stays, with its age."""
     ms = int(now.timestamp() * 1000)
-    out, troubles = {"v": 1, "at": ms, "leagues": {}}, 0
+    out, troubles = {"v": 1, "way": WAY, "at": ms, "leagues": {}}, 0
     for key, (name, source, read, months, hours) in LEAGUES.items():
         had = old.get("leagues", {}).get(key)
         list_ = "races" if key == "f1" else "m"
         new = None
-        if (only is None or key in only) and now.month in months and not (had and ms - had.get("at", 0) < hours * 3_600_000 - 600_000):
+        if (only is None or key in only) and now.month in months and not (had and old.get("way") == WAY and ms - had.get("at", 0) < hours * 3_600_000 - 600_000):
             try:
                 if key == "f1":
                     new = {"n": name, "from": source, "at": ms, "races": read(now)}
