@@ -1,0 +1,32 @@
+# Makes the small file with results that the two apps read: shared-scores/make_scores.py.
+# It stands alone on the branch "scores", which always has one commit, so that the history stays readable.
+name: Scores
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: scores
+jobs:
+  scores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the results
+        run: |
+          python3 shared-scores/test_make_scores.py
+          mkdir -p ../out
+          curl -sSfL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/scores/scores.json" -o ../old.json || echo '{}' > ../old.json
+          python3 shared-scores/make_scores.py ../old.json ../out/scores.json
+          cp shared-scores/README-for-the-branch.md ../out/README.md
+      - name: Save them
+        run: |
+          cd ../out
+          git init -q -b scores
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scores.json README.md
+          git commit -qm "Scores of $(date -u '+%Y-%m-%d %H:%M') UTC"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" scores
