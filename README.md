@@ -31,6 +31,8 @@ There are four tabs at the top:
 - ***My feed*** is the one you fill yourself. You can add up to 100 websites, YouTube channels, podcasts, and topics.
 - **Read later** keeps the stories you save.
 
+A line in the feed says **You're all caught up** at the spot where you stopped last time. Everything below it was already there.
+
 <p align="center">
   <img src="docs/pictures/feed.svg" width="100%" alt="Two sample screens. Left: My feed with snow, a video, and a podcast. Right: an article in the reading view, read aloud.">
 </p>
@@ -39,7 +41,11 @@ Tap a story and its web page opens in a small browser window over the feed. You 
 
 You can also pick for each website. If one site is nicer in the full browser and another in the reading view, open **Stories** in the settings and tap **Choose for each website**.
 
-To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead. In Read later, you can sort your stories into folders of your own.
+To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead. In Read later, you can sort your stories into folders of your own. If you like, the ones you've read leave by themselves after a week or a month.
+
+Found a story in the Google app, your browser, or somewhere else? Tap **Share** there and pick **Save or follow**. You can save it to Read later, or follow its website or its topic on *My feed*.
+
+A small lock marks stories that are for subscribers. Those open in your browser, where you may be signed in. You can hide them too, on the **Stories** page in the settings.
 
 Every story in Discover has a three-dot menu. If Google didn't give it one, you get the app's own. It can open the story in your full browser or in the reading view, save it, share it, or hide it. It can also hide the whole website for a day, for a week, or for good.
 
@@ -48,6 +54,18 @@ When several of your sites cover the same news, *My feed* shows it on one card. 
 Looking for something you saw earlier? **Search**, on *My feed* and in Read later, also finds words inside the stories saved on your phone, and in your highlights.
 
 Discover doesn't have to be all Google's picks, either. After every five stories, it has one from *My feed*. You can make that more or fewer, or turn it off, on the **Stories** page in the settings.
+
+### A feed that learns what you like
+
+Turn on **Learn my interests**, and the app notices names that keep coming back in your Discover headlines and in the stories you open, like a team, a game, or a show. After a few days, they become topics on *My feed*, ten at most, and their stories show up in Discover too. The more you read, the closer it gets to you.
+
+A topic that goes quiet for two weeks leaves again, and the ones you added yourself always stay. You can keep or remove each one. The learning happens on your phone. The topics it finds are looked up on Bing News, so Bing sees those words. It's off at first, and you turn it on under **My feed** in the settings.
+
+### One feed for work, another for the weekend
+
+With **Feed profiles**, you can have up to eight feeds, each with its own sites, tabs, and colors. Once you have two, you can switch between them from the quick settings on the feed.
+
+### When you've had enough of something
 
 Tired of one website? Open **Stories** in the settings and tap **Blocked sources**. You can switch off any source that's been in your feed lately, or type one in before it ever shows up. Its stories disappear from Discover, News, and *My feed*, and you can bring them back with one tap.
 
@@ -65,7 +83,7 @@ If you'd rather read without the clutter, you can have stories open in the readi
 
 It looks like the rest of your feed. If your stories are on glass, your articles are too. You see how long a story takes to read, and a thin line at the top fills up as you go. The bar at the bottom slides away while you scroll down, and so does the status bar, if your phone allows it.
 
-If you don't know a word, hold it to see what it means. If you like a line, hold a word in it and tap **Highlight sentence**, or drag to pick more. The **Highlights** button in Read later shows everything you've marked.
+If you don't know a word, hold it to see what it means. If you like a line, hold a word in it and tap **Highlight sentence**, or drag to pick more. The **Highlights** button in Read later shows everything you've marked. From there, you can save it all as one file, with a link to each story.
 
 When the app reads a story to you, the part it's reading lights up, and the page scrolls along. If you scroll by hand, it waits a few seconds before it moves again.
 
@@ -127,7 +145,7 @@ It's made by Maxwell Warren, not by me, and the code is [on GitHub](https://gith
 
 *My feed* has widgets above the stories. The weather is there once you add your town, and you can count down to a birthday or a trip, see NASA's picture of the day, and look back at what you read each month.
 
-There are seven more, and you turn on the ones you want:
+There are eight more, and you turn on the ones you want:
 
 - **Calendar** shows your next events. Tap one to open it in your calendar app.
 - **Notes** is a short to-do list.
@@ -136,6 +154,7 @@ There are seven more, and you turn on the ones you want:
 - **Word of the day** gives you an English word and what it means, from Wiktionary.
 - **Sun and air** has the sunrise, sunset, UV, air quality, and moon for your town.
 - **Earthquakes** lists recent ones near your town, or around the world. It's news, not a warning.
+- **Soccer scores** has results and upcoming matches from the Premier League, the Champions League, and leagues in Germany and the Netherlands. Volunteers add the results, so they can take a few hours.
 
 To move a widget, hold it until it lifts, then drag it up or down. You can also change the order on the **Widgets** page in the settings. That's where you can hide a widget too, or turn off dragging on *My feed*.
 

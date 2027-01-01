@@ -19,6 +19,7 @@ None of this is in the source code or the APK. The app loads it while you use it
 - **Exchange rates:** [Frankfurter](https://frankfurter.dev/).
 - **Word of the day, and what a word means in the reading view:** [Wiktionary](https://en.wiktionary.org/), under CC BY-SA 4.0. The app shortens the meanings.
 - **Languages for the translator:** [Mozilla's translation models](https://github.com/mozilla/translations), under the Mozilla Public License 2.0. `app/src/main/assets/translate/languages.json` lists their addresses, sizes, and checksums.
+- **Soccer scores:** [OpenLigaDB](https://www.openligadb.de/), under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - **Earthquakes:** the [US Geological Survey](https://earthquake.usgs.gov/).
 - **On this day:** [Wikipedia](https://en.wikipedia.org/), under CC BY-SA 4.0.
 - **Picture of the day:** [NASA](https://science.nasa.gov/). Many of these pictures belong to their photographers. The card names the owner and links to NASA's page.

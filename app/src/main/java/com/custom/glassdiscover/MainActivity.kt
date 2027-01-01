@@ -163,7 +163,7 @@ class MainActivity : Activity() {
 
         btnDiscoverSwitch = requireViewById(R.id.btn_discover_switch)
         textDiscoverNote = requireViewById(R.id.text_discover_note)
-        settings = SettingsScreen(this, ::changeOption, ::openSpecial)
+        settings = SettingsScreen(this, ::changeOption, ::openSpecial, ::lookChanged)
         textBackup = requireViewById(R.id.text_backup)
         btnBackupSave = requireViewById(R.id.btn_backup_save)
         btnBackupSave.setOnClickListener {
@@ -380,6 +380,8 @@ class MainActivity : Activity() {
             "look" -> settings.open(Page.LOOK)
             "modes" -> settings.open(Page.MODES)
             "widgets" -> settings.open(Page.WIDGETS)
+            "profiles" -> settings.open(Page.PROFILES)
+            "interests" -> settings.open(Page.INTERESTS)
             "home_widget" -> settings.open(Page.WIDGETS, requireViewById(R.id.row_home_add))
             "videos" -> settings.open(Page.MEDIA)
             "about" -> settings.open(Page.ABOUT)
@@ -798,6 +800,7 @@ class MainActivity : Activity() {
             Special.HIDDEN_WORDS -> editHidden()
             Special.WAYS -> settings.open(Page.WAYS)
             Special.BLOCKED -> settings.open(Page.BLOCKED)
+            Special.INTERESTS -> settings.open(Page.INTERESTS)
             Special.TAB_ORDER -> arrangeTabs()
             Special.WIDGET_ORDER -> arrangeWidgets()
             Special.HOME_ADD -> addHomeWidget()

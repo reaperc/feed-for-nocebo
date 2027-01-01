@@ -3,8 +3,8 @@
      com.android.launcher3.WINDOW_OVERLAY service below. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="boo.noce.companion"
-    android:versionCode="45"
-    android:versionName="4.5">
+    android:versionCode="46"
+    android:versionName="4.6">
 
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34" />
 
@@ -106,6 +106,24 @@
             android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/Theme.Doorway" />
+
+        <!-- A story shared from the Google app or any other: save it, or follow its site or a topic. It only offers that,
+             and nothing happens before the person presses -->
+        <activity
+            android:name="com.custom.glassdiscover.home.ShareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Doorway"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <!-- Stories of My feed on the home screen. Android itself is the only one that calls it -->
         <receiver

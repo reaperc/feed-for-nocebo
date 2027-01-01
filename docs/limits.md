@@ -20,7 +20,12 @@
 - On Discover and News, the **Play next** button only shows if you turn that on.
 - Videos you've lined up play while the feed is open. My radio skips them, because YouTube videos can't play in the background here. If YouTube won't let one play in the app, the next one starts.
 - What you line up after your last backup isn't in it. A break you've given a source keeps its end date in the backup, so it can be over by the time you restore it.
-- The reading view doesn't get around paywalls or sites that refuse it.
+- The reading view doesn't get around paywalls or sites that refuse it. An article that its site marks as being for subscribers opens in your browser.
+- The app only knows that a story is for subscribers once it has asked the site. For a few papers where nearly everything needs a subscription, the lock is there from the start, so now and then a free story from them has one too.
+- **Learn my interests** works with English headlines best. It looks for names, so it can pick up one you don't care about. Remove it, and it won't come back. It learns from Discover on the web, which can show other stories than the Google app does.
+- A website can only be followed if it has a feed of its own, also when you share a story from it.
+- Alerts only come from the sites of the profile you're using.
+- The scores only cover soccer, and only some leagues in Europe. Volunteers add them, so a result can take a few hours or be wrong.
 - Translating works between English and about 60 other languages. Between two others, like from Spanish to Japanese, it goes through English, which takes two downloads and more memory. A machine does it, so some of it can be wrong.
 - While it translates, the app needs about 1 GB of free memory, or about twice that when it goes through English. If your phone doesn't have that, the app says so. How fast it is depends on your phone.
 - Only the reading view can translate. Headlines in the feed stay as they are, and so does what My radio reads. You can't look up words or highlight lines while a translation is on the page.

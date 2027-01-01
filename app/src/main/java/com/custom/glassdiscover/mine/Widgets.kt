@@ -22,7 +22,8 @@ class Widgets(private val context: Context) {
         RATES("rates", R.string.widget_rates, FeedOptions.W_RATES),
         WORD("word", R.string.widget_word, FeedOptions.W_WORD),
         SUN("sun", R.string.widget_sun, FeedOptions.W_SUN),
-        QUAKES("quakes", R.string.widget_quakes, FeedOptions.W_QUAKES)
+        QUAKES("quakes", R.string.widget_quakes, FeedOptions.W_QUAKES),
+        SCORES("scores", R.string.widget_scores, FeedOptions.W_SCORES)
     }
 
     private val agenda = Agenda(context)
@@ -32,6 +33,7 @@ class Widgets(private val context: Context) {
     private val word = WordOfDay(context)
     private val sun = SunAir(context)
     private val quakes = Quakes(context)
+    val scores = Scores(context)
 
     /** What the page draws. A widget that breaks is left out, and the others still show. */
     fun forPage(): JSONObject {
@@ -45,13 +47,14 @@ class Widgets(private val context: Context) {
         add(Kind.WORD) { word.forPage() }
         add(Kind.SUN) { sun.forPage() }
         add(Kind.QUAKES) { quakes.forPage() }
+        add(Kind.SCORES) { scores.forPage() }
         return out
     }
 
     /** One job for each widget that asks a service and is on. True from a job means there's something new to show. */
     fun jobs(force: Boolean): List<() -> Boolean> = listOf(
         Kind.RATES to { rates.refresh(force) }, Kind.WORD to { word.refresh(force) },
-        Kind.SUN to { sun.refresh(force) }, Kind.QUAKES to { quakes.refresh(force) }
+        Kind.SUN to { sun.refresh(force) }, Kind.QUAKES to { quakes.refresh(force) }, Kind.SCORES to { scores.refresh(force) }
     ).filter { isOn(context, it.first) }.map { it.second }
 
     companion object {
@@ -95,6 +98,7 @@ class Widgets(private val context: Context) {
                 Kind.WORD -> Kept(context, WordOfDay.KEPT).report()
                 Kind.SUN -> Kept(context, SunAir.KEPT).report()
                 Kind.QUAKES -> Kept(context, Quakes.KEPT).report()
+                Kind.SCORES -> Scores(context).chosen().size.toString() + " " + Kept(context, Scores.KEPT).report()
                 else -> "on"
             }
         }

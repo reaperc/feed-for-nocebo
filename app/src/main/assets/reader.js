@@ -10,19 +10,42 @@
   const web = u => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (_) { return ''; } };
 
   // ---- not for everyone -------------------------------------------------------------------
-  // A site that says its article is for subscribers gets its way, also when the text came along.
-  let locked = /^(locked|metered)$/i.test(meta('article:content_tier')), known = 0;
+  // A site that says its article is for subscribers gets its way, also when the text came along. But what it says about
+  // the newspaper as a whole, or about the other stories on the page, isn't about this article.
+  const tier = meta('article:content_tier').toLowerCase(), labels = [];
+  let known = 0;
+  const same = u => { try { const x = new URL(u, address); return x.hostname.replace(/^(www|m|amp)\./, '') + x.pathname.replace(/\/+$/, ''); } catch (_) { return ''; } };
+  const here = new Set([address, (doc.querySelector('link[rel="canonical"]') || document.createElement('a')).getAttribute('href') || address, meta('og:url') || address].map(same));
+  const typeOf = x => [].concat(x['@type'] || []).map(String);
+  const OTHERS = /^(isPartOf|hasPart|itemListElement|citation|mentions|about|publisher|author|creator|isBasedOn|relatedLink|significantLink|comment|offers|potentialAction|breadcrumb|workExample|subjectOf|video|audio|image)$/;
   const walk = (x, deep) => {
     if (!x || typeof x !== 'object' || deep > 6 || known++ > 4000) return;
     if (Array.isArray(x)) { x.forEach(y => walk(y, deep + 1)); return; }
-    if (/^false$/i.test(String(x.isAccessibleForFree))) locked = true;
-    Object.values(x).forEach(y => walk(y, deep + 1));
+    const says = /^(true|false)$/i.exec(String(x.isAccessibleForFree)), parts = [].concat(x.hasPart || []).filter(p => p && /^false$/i.test(String(p.isAccessibleForFree)));
+    const type = typeOf(x), article = type.some(t => /(Article|BlogPosting|Report|Review)$/.test(t));
+    if (says || parts.length || article) {
+      const at = [x.url, x['@id'], typeof x.mainEntityOfPage === 'object' && x.mainEntityOfPage ? x.mainEntityOfPage['@id'] || x.mainEntityOfPage.url : x.mainEntityOfPage].filter(u => typeof u === 'string' && /^(https?:|\/)/.test(u)).map(same);
+      labels.push({ free: says ? /true/i.test(says[0]) : null, parts, article, here: at.some(u => here.has(u)), away: at.length > 0 });
+    }
+    Object.entries(x).forEach(([k, y]) => { if (!OTHERS.test(k)) walk(y, deep + 1); });
   };
   all('script[type="application/ld+json"]').forEach(s => { try { walk(JSON.parse(s.textContent), 0); } catch (_) {} });
-  if (all('[itemprop="isAccessibleForFree"]').some(e => /^false$/i.test(clean(e.getAttribute('content') || e.textContent)))) locked = true;
+  // What is said about this very article. Where the page doesn't tell which one that is, everything it says counts
+  const some = f => { const l = labels.filter(f); return l.length ? l : null; };
+  const mine = some(l => l.here && (l.free !== null || l.parts.length)) || (some(l => l.here || l.article && !l.away) ? labels.filter(l => !l.away) : labels);
+  const says = mine.filter(l => l.free !== null), free = says.length > 0 && says.every(l => l.free) || !says.length && !mine.some(l => l.parts.length) && tier === 'free';
+  // A part for subscribers, named by where it stands. Many sites leave that in every page, also in those without such a part
+  const there = p => [].concat(p.cssSelector || []).some(q => { try { return all(String(q)).some(e => clean(e.textContent).length > 40); } catch (_) { return true; } });
+  let locked = tier === 'locked' || tier === 'metered' && !free || says.some(l => !l.free) || mine.some(l => l.parts.some(p => !free || there(p)));
+  const body = doc.querySelector('[itemprop="articleBody"]');
+  if (all('[itemprop="isAccessibleForFree"]').some(e => {
+    const box = e.closest('[itemscope]');
+    return /^false$/i.test(clean(e.getAttribute('content') || e.textContent)) && !(body && box && !box.contains(body) && !body.contains(box));
+  })) locked = true;
   if (locked) return JSON.stringify({ why: 'subscribers' });
   const WALL = '[class*="paywall" i], [id*="paywall" i], [class*="regwall" i], [class*="subscriber-only" i], [class*="subscribers-only" i]';
-  const walled = all(WALL).some(e => e !== doc.body && e.tagName !== 'HTML' && e.tagName !== 'SCRIPT' && e.tagName !== 'STYLE');
+  // An empty box waits for a wall that may never come, and "no-paywall" says the opposite
+  const walled = !free && all(WALL).some(e => e !== doc.body && !/^(HTML|SCRIPT|STYLE|TEMPLATE|LINK|META)$/.test(e.tagName) && !/(^|[-_\s])(no|non|without|free)[-_]?paywall|paywall[-_]?(free|none|off|disabled)/i.test(e.className + ' ' + e.id) && (clean(e.textContent) || e.querySelector('iframe, form')));
 
   const title = meta('og:title', 'twitter:title') || clean((doc.querySelector('h1') || {}).textContent) || clean(doc.title);
   const byline = [meta('author', 'article:author', 'parsely-author'), clean((doc.querySelector('[rel="author"], [itemprop="author"] [itemprop="name"]') || {}).textContent)].find(x => x && !/^https?:/.test(x) && x.length < 90) || '';

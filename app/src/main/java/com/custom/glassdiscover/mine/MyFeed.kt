@@ -23,6 +23,18 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     private val counts = Countdowns(context)
     val recap = Recap(context)
     private val widgets = Widgets(context)
+    private val interests = Interests(context)
+    private val caughtUp = CaughtUp(context)
+    @Volatile private var onScreen = false
+    @Volatile private var lastShown: List<JSONObject> = emptyList()
+
+    /** Whether the person is looking at My feed. Only what they could see counts for the line that says where they stopped. */
+    fun looking(now: Boolean) {
+        if (onScreen == now) return
+        onScreen = now
+        val shown = lastShown
+        work { if (now) caughtUp.seen(shown) else caughtUp.left() }
+    }
     private val main = Handler(Looper.getMainLooper())
     private val jobs: ExecutorService = Executors.newCachedThreadPool()
     private val readers: ExecutorService = Executors.newFixedThreadPool(4)
@@ -43,12 +55,13 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     /** What the page sends. Only our own page can, and it only sends what the person pressed or typed. */
     fun ask(what: String, value: String) {
         when (what) {
-            "backup", "list", "modes", "widgets", "calendar" -> onSetup(what)
+            "backup", "list", "modes", "widgets", "calendar", "interests" -> onSetup(what)
+            "keep" -> work { sites.own(value); main.post { show() } }
             "podcast" -> work({ tell("podcasts", "none") }) { val found = FindPodcast.named(value); main.post { tell("podcasts", found ?: "none") } }
             "alert" -> {
                 val how = runCatching { JSONObject(value) }.getOrNull() ?: return
                 val id = how.optString("id")
-                if (!how.optBoolean("on") || Alerts.allowed(context)) work { Alerts.set(context, id, how.optBoolean("on")); main.post { show() } }
+                if (!how.optBoolean("on") || Alerts.allowed(context)) work { if (how.optBoolean("on")) sites.own(id); Alerts.set(context, id, how.optBoolean("on")); main.post { show() } }
                 else {
                     // Only one of the app's own screens can ask Android for this
                     Alerts.waitFor(context, id)
@@ -74,7 +87,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
                     if (new != null) show { tell("arrived", new.id) }
                 }
             }
-            "remove" -> work { sites.remove(value); main.post { show() } }
+            "remove" -> work { leaveOut(context, sites, value); main.post { show() } }
             "town" -> work { val found = weather.find(value); main.post { tell("towns", found ?: "none") } }
             "place" -> {
                 runCatching { weather.choose(JSONObject(value)) }
@@ -96,6 +109,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
             "city" -> work({ tell("cities", "none") }) { val found = Clocks.find(value); main.post { tell("cities", found ?: "none") } }
             "clock" -> { runCatching { widgets.clocks.add(JSONObject(value)) }; tellWidgets() }
             "clock_gone" -> { runCatching { widgets.clocks.remove(JSONObject(value)) }; tellWidgets() }
+            "league" -> { widgets.scores.turn(value); tellWidgets(); refreshWidgets(force = false) }
             "pair", "pair_gone", "pair_turn" -> value.split('/').takeIf { it.size == 2 }?.let { (from, to) ->
                 when (what) { "pair" -> widgets.rates.add(from, to); "pair_gone" -> widgets.rates.remove(from, to); else -> widgets.rates.turn(from, to) }
                 tellWidgets()
@@ -123,6 +137,10 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         val found = sites.episode(link)
         main.post { then(found) }
     }
+
+    /** Headlines that Discover showed, for Learn my interests. New topics come now and then, and are there the next time the feed loads. */
+    fun learn(titles: List<String>) = work { interests.shown(titles); interests.turn(sites) }
+    fun learnOpened(title: String) = work { interests.opened(title) }
 
     /** For the end of Discover: what is kept here now. Sites that are due are read for the next time. */
     fun storiesForDiscover(then: (String) -> Unit) {
@@ -177,6 +195,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
             val day = readers.submit { runCatching { daily.refresh() } }
             val each = all.map { site -> site to readers.submit(Callable { sites.refresh(site, force) }) }
             val failed = each.filter { !runCatching { it.second.get() }.getOrDefault(false) }.map { it.first.title }
+            runCatching { interests.turn(sites) }
             val skyOk = runCatching { sky.get() }.getOrDefault(false)
             runCatching { day.get() }
             OverlayDiagnostics.recordMyFeed(context, "sites=${all.size} failed=${failed.size} weather=${if (weather.forPage() == null) "off" else if (skyOk) "ok" else "failed"} stories=${all.joinToString(",") { held(it) }}")
@@ -220,6 +239,8 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         val turn = ++asked
         work({ if (turn > shown) tell("broke", true); onWeather(); then() }) {
             val stories = arranged()
+            lastShown = (0 until stories.length()).map { stories.getJSONObject(it) }
+            if (onScreen) caughtUp.seen(lastShown)
             Alerts.seen(context, sites)
             val data = JSONObject().put("sites", sites.forPage()).put("stories", stories).put("heard", heard(stories)).put("phone", onPhone(stories)).put("off", !com.custom.glassdiscover.theme.FeedOptions.isConnected(context))
                 .put("weather", weather.forPage() ?: JSONObject.NULL).put("first", first).put("lead", Modes.first(context)).put("mode", Modes.now(context)?.let { context.getString(it.title) }.orEmpty()).put("daily", daily.forPage() ?: JSONObject.NULL).put("widgets", widgets.forPage())
@@ -243,6 +264,11 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
 
     /** The stories in their order for this time of day, and those that tell the same marked. */
     private fun arranged(): org.json.JSONArray {
+        val stories = inOrder()
+        return org.json.JSONArray(caughtUp.arrange((0 until stories.length()).map { stories.getJSONObject(it) }))
+    }
+
+    private fun inOrder(): org.json.JSONArray {
         val stories = sites.stories()
         val first = Modes.first(context)
         val oneCard = com.custom.glassdiscover.theme.FeedOptions.isOn(context, com.custom.glassdiscover.theme.FeedOptions.ONE_CARD)
@@ -275,6 +301,12 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     }
 
     companion object {
+        /** Takes a site off the list for good. A topic that was found by itself must not come back, either. */
+        fun leaveOut(context: Context, sites: MySites, id: String) {
+            sites.list().firstOrNull { it.id == id && it.auto }?.let { Topics.of(it.feed) }?.let { Interests.never(context, it) }
+            sites.remove(id)
+        }
+
         private const val MIX_MS = 5 * 86_400_000L
         private const val VIEW = com.custom.glassdiscover.theme.Modes.VIEW
 

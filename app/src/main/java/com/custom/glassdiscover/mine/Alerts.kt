@@ -36,7 +36,7 @@ object Alerts {
     /** Apart from the other one, so that Android's settings can make each of them silent. */
     private const val STORIES = "new_stories"
     /** Came from a backup, and nothing was read yet. The first look only learns what there is. */
-    private const val UNREAD = "*"
+    const val UNREAD = "*"
     private const val JOB = 22
     private const val MOST_KNOWN = 80
     private const val RECENT_MS = 4 * 86_400_000L

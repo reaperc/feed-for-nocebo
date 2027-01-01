@@ -126,4 +126,18 @@
     <item name="row_quiet_to" type="id" />
     <item type="id" name="row_translate_to" />
     <item type="id" name="row_translate_kept" />
+    <item type="id" name="row_interests" />
+    <item type="id" name="interests_lists" />
+    <item type="id" name="btn_interests_forget" />
+    <item type="id" name="share_back" />
+    <item type="id" name="share_sheet" />
+    <item type="id" name="share_title" />
+    <item type="id" name="share_save" />
+    <item type="id" name="share_follow" />
+    <item type="id" name="share_close" />
+    <item type="id" name="share_topic" />
+    <item type="id" name="share_topic_go" />
+    <item type="id" name="row_profile_add" />
+    <item type="id" name="edit_profile" />
+    <item type="id" name="quick_profiles" />
 </resources>

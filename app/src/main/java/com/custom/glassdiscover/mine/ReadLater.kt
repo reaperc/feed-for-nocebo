@@ -1,6 +1,7 @@
 package com.custom.glassdiscover.mine
 
 import android.content.Context
+import com.custom.glassdiscover.theme.FeedOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -11,9 +12,9 @@ class ReadLater(context: Context) {
     private val folder = File((context.applicationContext ?: context).filesDir, "read_later").apply { mkdirs() }
     private val listFile = File(folder, "list.json")
 
-    class Item(val title: String, val url: String, val source: String, val image: String, val at: Long, val opened: Boolean, val from: String, val folder: String = "") {
-        fun json(): JSONObject = JSONObject().put("t", title).put("u", url).put("s", source).put("i", image).put("at", at).put("opened", opened).put("g", from).apply { if (folder.isNotEmpty()) put("f", folder) }
-        fun with(title: String = this.title, url: String = this.url, image: String = this.image, opened: Boolean = this.opened, from: String = this.from, folder: String = this.folder) = Item(title, url, source, image, at, opened, from, folder)
+    class Item(val title: String, val url: String, val source: String, val image: String, val at: Long, val opened: Boolean, val from: String, val folder: String = "", val openedAt: Long = 0) {
+        fun json(): JSONObject = JSONObject().put("t", title).put("u", url).put("s", source).put("i", image).put("at", at).put("opened", opened).put("g", from).apply { if (folder.isNotEmpty()) put("f", folder); if (opened && openedAt > 0) put("oa", openedAt) }
+        fun with(title: String = this.title, url: String = this.url, image: String = this.image, opened: Boolean = this.opened, from: String = this.from, folder: String = this.folder, openedAt: Long = this.openedAt) = Item(title, url, source, image, at, opened, from, folder, openedAt)
     }
 
     fun list(): List<Item> = synchronized(LOCK) {
@@ -48,7 +49,7 @@ class ReadLater(context: Context) {
     /** For a story that came without a picture. */
     fun picture(url: String, image: String) = change(url) { if (it.image.isEmpty() && image.startsWith("https:")) it.with(image = image) else it }
 
-    fun opened(url: String) = change(url) { it.with(opened = true) }
+    fun opened(url: String) = change(url) { it.with(opened = true, openedAt = System.currentTimeMillis()) }
 
     private fun change(url: String, to: (Item) -> Item?) = synchronized(LOCK) {
         val now = list()
@@ -59,11 +60,30 @@ class ReadLater(context: Context) {
     /** All that were read, or only those in one [folder]. */
     @JvmOverloads fun removeOpened(folder: String? = null) = synchronized(LOCK) { write(list().filter { !it.opened || folder != null && it.folder != folder }) }
 
+    /**
+     * The stories that were read a week or a month ago leave by themselves, if the person wants that. One that was read
+     * only in part stays, and so does one that [stays], like an episode that was heard in part. True when some left.
+     */
+    fun cleanUp(app: Context, stays: (Item) -> Boolean = { false }): Boolean {
+        val days = FeedOptions.get(app, FeedOptions.LATER_CLEAN).let { intArrayOf(0, 7, 30).getOrElse(it) { 0 } }
+        if (days == 0) return false
+        val places = com.custom.glassdiscover.read.Places(app)
+        return synchronized(LOCK) {
+            val now = System.currentTimeMillis()
+            // One that was opened before the app wrote down when, counts from today
+            var new = false
+            val all = list().map { if (it.opened && it.openedAt == 0L) it.with(openedAt = now).also { new = true } else it }
+            val left = all.filterNot { it.opened && now - it.openedAt > days * 86_400_000L && places.of(it.url) == 0.0 && !stays(it) }
+            if (new || left.size < all.size) write(left)
+            left.size < all.size
+        }
+    }
+
     private fun item(from: JSONObject): Item? {
         val url = web(from.optString("u")) ?: return null
         val title = FeedParser.plain(from.optString("t").take(1000).replace("&", "&amp;").replace("<", "&lt;")).take(300)
         val at = from.optLong("at").takeIf { it in 1..System.currentTimeMillis() + 86_400_000L } ?: System.currentTimeMillis()
-        return Item(title.ifEmpty { url }, url, from.optString("s").replace(Regex("\\s+"), " ").trim().take(80), web(from.optString("i"))?.takeIf { it.startsWith("https:") }.orEmpty(), at, from.optBoolean("opened"), web(from.optString("g")).orEmpty(), folderName(from.optString("f")).orEmpty())
+        return Item(title.ifEmpty { url }, url, from.optString("s").replace(Regex("\\s+"), " ").trim().take(80), web(from.optString("i"))?.takeIf { it.startsWith("https:") }.orEmpty(), at, from.optBoolean("opened"), web(from.optString("g")).orEmpty(), folderName(from.optString("f")).orEmpty(), from.optLong("oa").takeIf { it in 1..System.currentTimeMillis() + 86_400_000L } ?: 0)
     }
 
     private fun web(url: String): String? = url.trim().takeIf { it.length in 10..3000 && it.matches(Regex("https?://[^\\s/\"<>\\\\]+(/\\S*)?")) }

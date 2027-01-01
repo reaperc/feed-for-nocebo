@@ -9,11 +9,13 @@ import com.custom.glassdiscover.listen.UpNext
 import com.custom.glassdiscover.mine.Alerts
 import com.custom.glassdiscover.mine.Breaks
 import com.custom.glassdiscover.mine.Clocks
+import com.custom.glassdiscover.mine.Interests
 import com.custom.glassdiscover.mine.MySites
 import com.custom.glassdiscover.mine.Net
 import com.custom.glassdiscover.mine.Notes
 import com.custom.glassdiscover.mine.Rates
 import com.custom.glassdiscover.mine.ReadLater
+import com.custom.glassdiscover.mine.Topics
 import com.custom.glassdiscover.mine.Weather
 import com.custom.glassdiscover.mine.Widgets
 import com.custom.glassdiscover.play.PlayView
@@ -49,7 +51,7 @@ object Backup {
         val prefs = ThemePreferences.prefs(context)
         val options = JSONObject()
         FeedOptions.ALL.forEach { options.put(it.key, FeedOptions.chosen(context, it)) }
-        val sites = JSONArray(MySites(context).list().map { JSONObject().put("feed", it.feed).put("title", it.title).apply { if (it.group.isNotEmpty()) put("group", it.group) } })
+        val sites = JSONArray(MySites(context).list().map { JSONObject().put("feed", it.feed).put("title", it.title).apply { if (it.group.isNotEmpty()) put("group", it.group); if (it.auto) put("auto", true) } })
         val later = JSONArray(ReadLater(context).list().map { it.json() })
         // Set only once the person changed them, so that a fresh app doesn't bring its usual ones to another
         val sizes = JSONObject().apply { NUMBERS.forEach { (key, _) -> if (prefs.contains(key)) put(key, prefs.getInt(key, 0)) } }
@@ -61,10 +63,10 @@ object Backup {
             .put("accent", Looks.accent(context)).put("sites", sites)
             .put("town", Weather(context).town() ?: JSONObject.NULL).put("fahrenheit", prefs.getBoolean(Weather.FAHRENHEIT, false))
             .put("later", later).put("folders", JSONArray(ReadLater(context).folders())).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
-            .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save())
+            .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save()).put("leagues", JSONArray(com.custom.glassdiscover.mine.Scores(context).chosen()))
             .put("highlights", JSONArray(com.custom.glassdiscover.read.Highlights(context).list().map { it.json() }))
             .put("next", UpNext(context).save()).put("watch", WatchNext(context).save())
-            .put("alerts", Alerts.save(context)).put("breaks", Breaks.save(context)).put("ways", com.custom.glassdiscover.web.Ways.save(context)).put("translate", com.custom.glassdiscover.read.Languages.chosen(context)).put("numbers", sizes)
+            .put("alerts", Alerts.save(context)).put("breaks", Breaks.save(context)).put("not_interested", JSONArray(Interests.removed(context))).put("ways", com.custom.glassdiscover.web.Ways.save(context)).put("translate", com.custom.glassdiscover.read.Languages.chosen(context)).put("numbers", sizes).put("profiles", Profiles.save(context))
     }
 
     /** Plain numbers that are set where they are used and not in the settings, with what each may be: the speeds of voices and episodes, the text of the reading view, the best score of the little game, and the quiet hours in minutes. */
@@ -129,7 +131,7 @@ object Backup {
     /** A file that was read and looks like one of ours. Nothing has changed yet. */
     class Found(private val from: JSONObject) {
         val made = from.optLong("made")
-        val sites: List<MySites.Feed> = objects("sites", 200).map { MySites.Feed(it.optString("feed"), words(it.optString("title"), 80), MySites.groupName(it.optString("group"))) }.filter { it.feed.length < 2_000 && Net.allowed(it.feed) }
+        val sites: List<MySites.Feed> = objects("sites", 200).map { MySites.Feed(it.optString("feed"), words(it.optString("title"), 80), MySites.groupName(it.optString("group")), it.optBoolean("auto") && Topics.of(it.optString("feed")) != null) }.filter { it.feed.length < 2_000 && Net.allowed(it.feed) }
         private val later = JSONArray(objects("later", 500))
         val stories = later.length()
 
@@ -156,6 +158,7 @@ object Backup {
             }
             val hidden = from.optJSONArray("hidden").let { a -> (0 until minOf(a?.length() ?: 0, FeedOptions.MAX_HIDDEN)).map { words(a!!.optString(it), 80) } }
             FeedOptions.setHidden(context, (FeedOptions.hidden(context) + hidden).joinToString("\n"))
+            Interests.merge(context, from.optJSONArray("not_interested"))
             MySites(context).merge(sites)
             from.optJSONObject("town")?.let { town ->
                 Weather(context).choose(JSONObject().put("name", words(town.optString("name"), 60)).put("lat", town.optDouble("lat", 999.0)).put("lon", town.optDouble("lon", 999.0)))
@@ -169,11 +172,13 @@ object Backup {
             Notes(context).merge(from.optJSONArray("notes"))
             Clocks(context).merge(from.optJSONArray("clocks"))
             Rates(context).merge(from.optJSONArray("pairs"))
+            com.custom.glassdiscover.mine.Scores(context).merge(from.optJSONArray("leagues"))
             UpNext(context).merge(from.optJSONArray("next"))
             WatchNext(context).merge(from.optJSONArray("watch"))
             Breaks.merge(context, from.optJSONArray("breaks"))
             com.custom.glassdiscover.web.Ways.merge(context, from.optJSONArray("ways"))
             if (from.has("translate")) com.custom.glassdiscover.read.Languages.choose(context, from.optString("translate"))
+            Profiles.merge(context, from.optJSONObject("profiles"))
             // After the sites, which they belong to
             Alerts.merge(context, from.optJSONArray("alerts"))
             from.optJSONObject("numbers")?.let { n ->

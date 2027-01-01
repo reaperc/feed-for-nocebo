@@ -11,11 +11,16 @@ import java.net.URL
 
 /** The sites and channels that the person added, and the stories last read from each. Kept only on the phone. */
 class MySites(private val context: Context, private val openPage: (String) -> String? = { null }) {
-    /** [group]: the person's own name for some of their sites, or nothing. */
-    class Site(val id: String, val feed: String, val title: String, val group: String = "")
+    /**
+     * [group]: the person's own name for some of their sites, or nothing. [since]: for a topic that [Interests] found,
+     * the day that it came. It's 0 for everything the person added or kept, which never leaves by itself.
+     */
+    class Site(val id: String, val feed: String, val title: String, val group: String = "", val since: Long = 0L) {
+        val auto get() = since > 0
+    }
 
     /** A site from a file, which has no place here yet. */
-    class Feed(val feed: String, val title: String, val group: String = "")
+    class Feed @JvmOverloads constructor(val feed: String, val title: String, val group: String = "", val auto: Boolean = false)
 
     /** Why a site could not be added. The page has the words for each. */
     enum class Added { OK, ALREADY, REDDIT, NO_FEED, NO_ANSWER, NO_CHANNEL, CHANNEL_UNREADABLE, NOT_AN_ADDRESS, TOO_MANY, NO_NEWS }
@@ -36,19 +41,18 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         before
     }
 
-    private fun read(text: String?): List<Site> {
-        val saved = runCatching { JSONArray(text ?: "[]") }.getOrDefault(JSONArray())
-        return (0 until saved.length()).mapNotNull { i ->
-            saved.optJSONObject(i)?.let { Site(it.optString("id"), it.optString("feed"), it.optString("title"), groupName(it.optString("group"))) }
-        }.filter { Net.allowed(it.feed) }
-    }
-
     /** False when no site was ever added here. */
     fun everHad(): Boolean = prefs().contains(KEY) || spare.exists()
 
-    fun remove(id: String) = synchronized(LOCK) {
+    fun remove(id: String) {
+        val elsewhere = id in com.custom.glassdiscover.theme.Profiles.waitingSites(context)
+        synchronized(LOCK) { remove(id, elsewhere) }
+    }
+
+    private fun remove(id: String, elsewhere: Boolean) {
         save(list().filter { it.id != id }, "removed")
-        file(id).delete()
+        // Another profile may have it too
+        if (!elsewhere) file(id).delete()
     }
 
     /** Waits until the list is really on the phone, since the app can be stopped at any moment. */
@@ -59,8 +63,19 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         OverlayDiagnostics.recordSites(context, "$why $before>${sites.size}")
     }
 
-    private fun text(sites: List<Site>) =
-        JSONArray(sites.map { JSONObject().put("id", it.id).put("feed", it.feed).put("title", it.title).apply { if (it.group.isNotEmpty()) put("group", it.group) } }).toString()
+    /**
+     * Another profile takes over: its list instead of this one. The second copy goes first, so that a list that is meant
+     * to be empty isn't taken for one that was lost.
+     */
+    fun trade(sites: List<Site>, write: () -> Unit) = synchronized(LOCK) {
+        val before = read(prefs().getString(KEY, null)).size
+        runCatching { writeSpare(sites) }
+        write()
+        OverlayDiagnostics.recordSites(context, "profile $before>${sites.size}")
+    }
+
+    /** The stories of sites that nobody has any more. */
+    fun forget(ids: List<String>) = synchronized(LOCK) { ids.forEach { file(it).delete() } }
 
     private fun writeSpare(sites: List<Site>) {
         val part = File(spare.path + ".part")
@@ -106,21 +121,31 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         return Added.OK
     }
 
-    /** News about a subject from many sites, which Bing News finds. It gets the topic's words and nothing else. */
-    fun addTopic(typed: String): Added {
+    /**
+     * News about a subject from many sites, which Bing News finds. It gets the topic's words and nothing else.
+     * [auto]: the day, when [Interests] found it. Otherwise the person asked for it.
+     */
+    @JvmOverloads
+    fun addTopic(typed: String, auto: Long = 0L): Added {
         val topic = Topics.clean(typed)
         if (topic.isEmpty()) return Added.NO_NEWS
         val address = Topics.feed(topic)
-        if (list().any { Topics.of(it.feed).equals(topic, ignoreCase = true) }) return Added.ALREADY
+        if (auto == 0L) Interests.allow(context, topic)
+        list().firstOrNull { Topics.of(it.feed).equals(topic, ignoreCase = true) }?.let {
+            // The person wants it themselves now, so it stays
+            if (auto == 0L) own(it.id)
+            return Added.ALREADY
+        }
         if (list().size >= MAX_SITES) return Added.TOO_MANY
         val answer = runCatching { Net.get(address) }.getOrNull()
         val feed = answer?.takeIf { it.code == 200 }?.let { FeedParser.parse(it.body, it.type, address) }
         note("topic answer=${answer?.code ?: "none"} stories=${feed?.stories?.size ?: 0}")
         if (answer == null || answer.code != 200 || feed == null) return Added.NO_ANSWER
-        if (feed.stories.isEmpty()) return Added.NO_NEWS
+        // One that nobody asked for has to be worth its place
+        if (feed.stories.size < if (auto > 0) 3 else 1) return Added.NO_NEWS
         synchronized(LOCK) {
             if (list().any { it.feed == address }) return Added.ALREADY
-            put(Site(newId(), address, topic), answer, feed)
+            put(Site(newId(), address, topic, since = auto), answer, feed)
         }
         return Added.OK
     }
@@ -131,9 +156,9 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         val known = now.mapTo(HashSet()) { it.feed }
         val groups = more.filter { it.group.isNotEmpty() }.associate { it.feed to it.group }
         val new = more.filter { it.feed.length < 2_000 && Net.allowed(it.feed) && known.add(it.feed) }.take(maxOf(0, MAX_SITES - now.size))
-            .map { Site(newId(), it.feed, it.title.ifEmpty { URL(it.feed).host.removePrefix("www.") }, groupName(it.group)) }
+            .map { Site(newId(), it.feed, it.title.ifEmpty { URL(it.feed).host.removePrefix("www.") }, groupName(it.group), if (it.auto) Interests.today() else 0L) }
         // Those already here stay where the person put them, and only get a group if they had none
-        val old = now.map { s -> if (s.group.isEmpty() && s.feed in groups) Site(s.id, s.feed, s.title, groupName(groups.getValue(s.feed))) else s }
+        val old = now.map { s -> if (s.group.isEmpty() && s.feed in groups) Site(s.id, s.feed, s.title, groupName(groups.getValue(s.feed)), s.since) else s }
         if (new.isNotEmpty() || old.indices.any { old[it] !== now[it] }) save(old + new, why)
         new.size
     }
@@ -144,6 +169,12 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         val asked = groupName(name)
         val group = now.firstOrNull { it.group.equals(asked, ignoreCase = true) }?.group ?: asked
         if (now.any { it.id == id && it.group != group }) save(now.map { if (it.id == id) Site(it.id, it.feed, it.title, group) else it }, "grouped")
+    }
+
+    /** Kept by the person: from now on it's theirs, and never leaves by itself. */
+    fun own(id: String) = synchronized(LOCK) {
+        val now = list()
+        if (now.any { it.id == id && it.auto }) save(now.map { if (it.id == id) Site(it.id, it.feed, it.title, it.group) else it }, "kept")
     }
 
     private fun newId() = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -367,16 +398,26 @@ class MySites(private val context: Context, private val openPage: (String) -> St
     /** Without Android's permission no alert can come, so then none shows as on, and a tap asks for it. */
     fun forPage(): JSONArray = alertsOn(if (Alerts.allowed(context)) Alerts.on(context) else emptySet())
 
-    private fun alertsOn(alerts: Set<String>): JSONArray = JSONArray(list().map { val (count, newest) = holds(it.id); val sound = hasSound(it.id); JSONObject().put("sound", sound).put("alert", it.id in alerts).put("canAlert", true).put("topic", Topics.of(it.feed) != null).put("group", it.group).put("count", count).put("newest", newest).put("id", it.id).put("title", it.title).put("host", runCatching { URL(it.feed).host.removePrefix("www.") }.getOrDefault("")) })
+    private fun alertsOn(alerts: Set<String>): JSONArray = JSONArray(list().map { val (count, newest) = holds(it.id); val sound = hasSound(it.id); JSONObject().put("sound", sound).put("alert", it.id in alerts).put("canAlert", true).put("topic", Topics.of(it.feed) != null).put("auto", it.auto).put("group", it.group).put("count", count).put("newest", newest).put("id", it.id).put("title", it.title).put("host", runCatching { URL(it.feed).host.removePrefix("www.") }.getOrDefault("")) })
 
     companion object {
         fun episode(story: JSONObject, show: String) = com.custom.glassdiscover.listen.Podcast.Episode(story.optString("a"), story.optString("t"), show, story.optString("i"), story.optString("u"))
             .takeIf { Net.allowed(it.url) }
 
+        fun read(text: String?): List<Site> {
+            val saved = runCatching { JSONArray(text ?: "[]") }.getOrDefault(JSONArray())
+            return (0 until saved.length()).mapNotNull { i ->
+                saved.optJSONObject(i)?.let { Site(it.optString("id"), it.optString("feed"), it.optString("title"), groupName(it.optString("group")), it.optLong("auto").coerceAtLeast(0)) }
+            }.filter { Net.allowed(it.feed) }
+        }
+
+        fun json(it: Site): JSONObject = JSONObject().put("id", it.id).put("feed", it.feed).put("title", it.title).apply { if (it.group.isNotEmpty()) put("group", it.group); if (it.auto) put("auto", it.since) }
+        fun text(sites: List<Site>) = JSONArray(sites.map(::json)).toString()
+
         fun groupName(text: String): String = text.replace(Regex("[\\s\\p{Cntrl}]+"), " ").trim().take(24).trim()
 
         private val LOCK = Any()
-        private const val KEY = "my_sites"
+        const val KEY = "my_sites"
         private const val HAS_SOUND = "has_podcasts"
         const val MAX_SITES = 100
         private const val PER_SITE = 40

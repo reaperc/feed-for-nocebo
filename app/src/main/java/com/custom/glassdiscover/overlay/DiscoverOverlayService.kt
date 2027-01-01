@@ -1029,7 +1029,12 @@ open class DiscoverOverlayService : Service() {
                 if (!asMade()) mainHandler.post { if (!asMade()) rebuildOverlay(closed = false) }
             },
             fallNote = { fallNote() },
-            onSurprise = { surprise() }
+            onSurprise = { surprise() },
+            onProfile = {
+                android.widget.Toast.makeText(this, getString(R.string.profile_now, com.custom.glassdiscover.theme.Profiles.name(this)), android.widget.Toast.LENGTH_SHORT).show()
+                // After the panel has made place for another look, if there is one
+                mainHandler.post { if (rootView != null) { syncThemeIfChanged(forceReload = true); placeTabs() } }
+            }
         ).also { it.open() }
     }
 

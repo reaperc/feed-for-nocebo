@@ -9,6 +9,47 @@
   // ---- finding stories -------------------------------------------------------------------
 
 
+  // ---- the headline ----------------------------------------------------------------------
+
+  // How old a story is, alone or at the end of a line with the publisher's name before it
+  const SINCE = '(?:\\d+\\s*(?:m|h|d|w|mo|y|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|分|時間|日|週間|か月|ヶ月)\\s*(?:ago|前)?|yesterday|just now|昨日)';
+  const ONLY_AGE = new RegExp('^[·•|\\s]*' + SINCE + '?[·•|\\s]*$', 'i'), AGE_AT_END = new RegExp('\\s*[·•]\\s*' + SINCE + '$', 'i');
+  const INLINE = /^(B|I|EM|STRONG|MARK|CITE|SMALL|SUB|SUP|U|S|Q|ABBR|CODE|WBR|BR|BDI|FONT)$/;
+  // The pieces of text in there, each from the smallest box that holds all of it. Words that are only set in bold
+  // belong to the piece around them
+  const piecesOf = el => {
+    const out = [];
+    let run = '';
+    const end = () => { const t = clean(run); if (t) out.push(t); run = ''; };
+    const go = e => e.childNodes.forEach(n => {
+      if (n.nodeType === 3) { run += n.nodeValue; return; }
+      if (n.nodeType !== 1 || /^(SVG|STYLE|SCRIPT|BUTTON|IMG)$/i.test(n.nodeName) || n.matches('.feed-tool, [role="button"], [role="tooltip"]')) return;
+      if (INLINE.test(n.tagName)) { if (n.tagName === 'BR') run += ' '; go(n); return; }
+      end(); go(n); end();
+    });
+    go(el);
+    end();
+    return out;
+  };
+  // "… and MoreDeadline · 8h": the publisher and the age go from the end, when they came glued to it
+  const unglue = (text, host) => {
+    if (!AGE_AT_END.test(text)) return text;
+    const rest = text.replace(AGE_AT_END, ''), flat = t => t.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
+    const names = (host || '').replace(/^(www|m|amp)\./, '').split('.').slice(0, -1).filter(x => x.length > 2);
+    for (let i = 1; i < rest.length; i++) if (names.includes(flat(rest.slice(i))) && /[\p{L}\p{N}]/u.test(rest[i])) return clean(rest.slice(0, i).replace(/\s+[-–|·•]\s*$/, ''));
+    return rest;
+  };
+  // Google gives most headlines a place of their own. Where it doesn't, the link around the whole story is all there
+  // is, and the publisher and the age are in it too
+  const headline = (el, host) => {
+    if (!el) return '';
+    const all = piecesOf(el), worth = all.filter(t => !ONLY_AGE.test(t));
+    if (all.length < 2) return unglue(all[0] || clean(el.getAttribute('aria-label')), host);
+    // One headline that is cut into several boxes has no age in it
+    if (el.tagName !== 'A' && !all.some(t => ONLY_AGE.test(t) || AGE_AT_END.test(t))) return clean(el.textContent);
+    return unglue(worth.filter(t => !AGE_AT_END.test(t) || t.length > 60).sort((a, b) => b.length - a.length)[0] || worth[0] || '', host);
+  };
+
   const discoverStories = () => {
     const list = window.__feedList;
     if (!list || !list.isConnected) return [];
@@ -16,7 +57,8 @@
       const found = linkIn(box);
       const url = found && found.url, link = found && found.a;
       const head = box.querySelector('[role="heading"], h1, h2, h3, h4');
-      const title = clean(head && head.textContent) || clean(link && (link.getAttribute('aria-label') || link.textContent));
+      const host = url && url.hostname;
+      const title = headline(head, host) || headline(link, host);
       return { box, url: url && url.href, host: url && url.hostname, title };
     });
   };
@@ -43,14 +85,19 @@
   const sourceOf = (s) => {
     if (s.source !== undefined) return s.source;
     s.source = '';
+    sourceSpot(s);
+    return s.source;
+  };
+  // The box with that name in it, which also says the name
+  const sourceSpot = (s, loose) => {
     for (const el of s.box.querySelectorAll('*')) {
       if (el.closest('.feed-tool, button, [role="button"], [role="tooltip"], [role="heading"], h1, h2, h3, h4, time, svg, style, script')) continue;
       const t = clean(Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.nodeValue).join(' '));
-      if (t.length < 2 || t.length > 60 || AGE.test(t) || t === s.title || s.title.includes(t)) continue;
-      s.source = t.replace(/\s*[·•].*$/, '');
-      break;
+      if (t.length < 2 || t.length > 60 || AGE.test(t) || t === s.title || !loose && s.title.includes(t)) continue;
+      if (!loose && !s.source) s.source = t.replace(/\s*[·•].*$/, '');
+      return el;
     }
-    return s.source;
+    return null;
   };
 
   // A Discover story with only a thumbnail. Remembered, because a hidden story has no size.
@@ -161,6 +208,44 @@
 
   const matches = s => rules.some(r => r(s));
 
+  // ---- for subscribers --------------------------------------------------------------------
+
+  // What sites said about their stories, as numbers, and the sites where nearly everything is for subscribers
+  let paidFor = null, paidSet = new Set(), freeSet = new Set();
+  const isPaid = s => {
+    const now = opts().paid;
+    if (!now || !s.url) return false;
+    if (paidFor !== now) { paidFor = now; paidSet = new Set(now.n); freeSet = new Set(now.f); }
+    const n = numberOf(s);
+    if (paidSet.has(n)) return true;
+    const host = s.host || '';
+    return !freeSet.has(n) && (now.h || []).some(h => host === h || host.endsWith('.' + h));
+  };
+  // Nothing goes away under the reader: one that turns out to be for subscribers only gets its lock on this page
+  const sinceOpen = window.__feedPaidSince = window.__feedPaidSince || new Set();
+  const hidesPaid = s => !!opts().paid && opts().paid.hide === true && !later && isPaid(s) && !sinceOpen.has(numberOf(s));
+  window.__feedPaid = now => {
+    const had = new Set((opts().paid || {}).n || []);
+    now.n.forEach(n => { if (!had.has(n)) sinceOpen.add(n); });
+    opts().paid = { ...now, hide: !!(opts().paid && opts().paid.hide) };
+    window.__feedToolsRun();
+  };
+  // A small lock in front of the publisher's name, in the same line and as high as its letters, whatever the feed looks like
+  const lock = (s, on) => {
+    let it = s.box.querySelector('.feed-lock');
+    if (it && !on) return it.remove();
+    if (it || !on) return;
+    const name = s.box.hasAttribute('data-same') ? s.box.querySelector('.soft') : sourceSpot(s) || sourceSpot(s, true);
+    if (!name) return;
+    it = icon('lock');
+    it.setAttribute('class', 'feed-tool feed-lock');
+    it.setAttribute('width', '13'); it.setAttribute('height', '13');
+    it.removeAttribute('aria-hidden');
+    it.setAttribute('role', 'img');
+    it.setAttribute('aria-label', opts().paidLabel || 'For subscribers');
+    name.insertBefore(it, Array.from(name.childNodes).find(n => n.nodeType === 3 && clean(n.nodeValue)) || name.firstChild);
+  };
+
   // Single stories that the person swiped away, known by their number too
   const gone = window.__feedGone = window.__feedGone || new Set();
   (opts().goneKeys || []).forEach(n => gone.add(n));
@@ -173,7 +258,7 @@
     try { u = new URL(x.u); } catch (_) { return false; }
     tell(x.s || '', u.hostname);
     const s = { box: {}, url: u.href, host: u.hostname, title: x.t, source: x.s || '', text: plain(x.t + ' ' + (x.s || '')) };
-    return matches(s) || isGone(s);
+    return matches(s) || isGone(s) || hidesPaid(s);
   };
 
   // ---- opened stories --------------------------------------------------------------------
@@ -196,7 +281,7 @@
     if (on !== s.box.hasAttribute('data-feed-read')) s.box.toggleAttribute('data-feed-read', on);
   };
 
-  window.__feedDimSame = box => box.querySelectorAll('[data-same]').forEach(a => dim({ box: a, url: a.href }));
+  window.__feedDimSame = box => box.querySelectorAll('[data-same]').forEach(a => { dim({ box: a, url: a.href }); lock({ box: a }, isPaid({ box: a, url: a.href, host: a.hostname })); });
 
   const filter = (stories) => {
     readRules();
@@ -204,7 +289,7 @@
     ads = 0;
     const noSmall = opts().small === false;
     const noSeen = hideSeen();
-    if (!rules.length && !noAds && !noSmall && !noSeen && (later || !gone.size)) {
+    if (!rules.length && !noAds && !noSmall && !noSeen && (later || !gone.size) && !(opts().paid && opts().paid.hide)) {
       if (window.__feedHidAny) stories.forEach(s => setHidden(s.box, false));
       return 0;
     }
@@ -212,7 +297,7 @@
     let count = 0;
     stories.forEach(s => {
       // Judge a story again only when its text or the list has changed
-      const key = rulesFor + noAds + noSmall + noSeen + s.box.textContent.length + (s.url || '') + isGone(s);
+      const key = rulesFor + noAds + noSmall + noSeen + s.box.textContent.length + (s.url || '') + isGone(s) + hidesPaid(s);
       const known = s.box.__feedJudged;
       if (known && known.key === key && !(noSmall && s.box.__feedSmall === undefined)) {
         if (known.ad) ads++; else if (known.hide) count++;
@@ -222,7 +307,7 @@
       s.text = plain(s.box.textContent + ' ' + s.title);
       const ad = noAds && isAd(s);
       if (ad) ads++;
-      const hide = ad || isGone(s) || matches(s) || (noSmall && isSmall(s)) || (noSeen && wasSeen(s));
+      const hide = ad || isGone(s) || matches(s) || (noSmall && isSmall(s)) || (noSeen && wasSeen(s)) || hidesPaid(s);
       if (hide && !ad) count++;
       s.box.__feedJudged = { key, ad, hide };
       setHidden(s.box, hide);
@@ -271,11 +356,32 @@
     tell(name, s.host);
   });
 
+  // ---- Learn my interests -----------------------------------------------------------------
+
+  // Only while it's on: the headlines of Discover's own stories, each once. What came from My feed isn't told, or a
+  // topic would keep itself alive
+  const learnt = window.__feedLearnt = window.__feedLearnt || new Set();
+  let toLearn = [], learning = 0;
+  const teach = stories => {
+    if (!opts().learn || news || later || window.location.hostname === 'my-feed.invalid' || learnt.size > 800) return;
+    if (!(window.GlassBridge && window.GlassBridge.headlinesSeen)) return;
+    stories.forEach(s => {
+      if (s.box.__feedLearnt || !s.title || !s.url || s.box.closest('.feed-fill') || s.box.hasAttribute('data-feed-hidden')) return;
+      s.box.__feedLearnt = true;
+      if (learnt.has(s.title)) return;
+      learnt.add(s.title);
+      toLearn.push(s.title);
+    });
+    if (toLearn.length && !learning) learning = setTimeout(() => { learning = 0; bridge('headlinesSeen', JSON.stringify(toLearn)); toLearn = []; }, 1200);
+  };
+  const teachOpened = s => { if (opts().learn && s.title) bridge('learnFrom', s.title); };
+
   // ---- buttons on each story --------------------------------------------------------------
 
   const BOOKMARK = 'M7 4h10v16l-5-4-5 4z';
   const ICONS = {
     save: BOOKMARK,
+    lock: 'M6 11h12v9H6zM8.5 11V7.8a3.5 3.5 0 0 1 7 0V11',
     queue: 'M4 7h15M4 12h7M4 17h7M15 12.2v7.6l5.6-3.8z',
     folder: 'M3.5 6.5h6l2 2.5h9v10h-17z',
     dots: 'M12 5.6v.01M12 12v.01M12 18.4v.01',
@@ -535,7 +641,7 @@
     closeMenu();
     const has = name => !!(window.GlassBridge && window.GlassBridge[name]);
     const name = sourceOf(s) || (s.host || '').replace(/^(www|m|amp)\./, ''), entries = entriesOf(s), c = window.__feedShared.colors(dark());
-    const open = what => { markOpened(s); bridge('counted', isTube(s) ? 'video' : 'story', sourceOf(s) || ''); bridge(what, s.title, s.url, sourceOf(s) || '', pictureOf(s)); };
+    const open = what => { teachOpened(s); markOpened(s); bridge('counted', isTube(s) ? 'video' : 'story', sourceOf(s) || ''); bridge(what, s.title, s.url, sourceOf(s) || '', pictureOf(s)); };
     const rows = [
       has('openFull') && ['full', 'Open in the full browser', () => open('openFull')],
       has('read') && !isVideo(s) && ['page', 'Open in the reading view', () => open('read')],
@@ -715,7 +821,7 @@
       document.head.appendChild(el);
     }
     const c = window.__feedShared.colors(dark()), back = c.box === 'filled' || c.shape === 'big' && !!(window.__mine || window.__later) ? c.card : /^(bubbles|glass)$/.test(c.shape) ? 'transparent' : c.page;
-    const css = `[data-feed-read]{opacity:.45!important}` + `.feed-dots,.feed-share,.feed-hide,.feed-save,.feed-queue,.feed-folder{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
+    const css = `[data-feed-read]{opacity:.45!important}.feed-lock{display:inline-block!important;width:13px!important;height:13px!important;flex:0 0 auto;margin:0 4px 0 0!important;vertical-align:-2px;color:inherit;position:static!important}` + `.feed-dots,.feed-share,.feed-hide,.feed-save,.feed-queue,.feed-folder{position:absolute!important;z-index:3;width:${SIZE}px;height:${SIZE}px;padding:10px;margin:0;border:0;` +
       `border-radius:50%;background:${back};color:${c.soft};box-sizing:border-box;line-height:0;cursor:pointer}` +
       `.feed-dots path{stroke-width:3.6}.feed-dots:active,.feed-share:active,.feed-hide:active,.feed-save:active,.feed-queue:active,.feed-folder:active,.feed-save[aria-pressed="true"],.feed-queue[aria-pressed="true"],.feed-folder[aria-pressed="true"]{color:${c.accent}}` +
       `#feed-swipe{position:fixed!important;z-index:9998;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;pointer-events:none;font:600 14px Roboto,system-ui,sans-serif}#feed-swipe svg{flex:0 0 auto}` +
@@ -744,6 +850,7 @@
     if (a.hasAttribute('data-mark')) { e.preventDefault(); e.stopImmediatePropagation(); bridge('openMark', a.getAttribute('data-mark')); return; }
     if (news ? !a.matches(READ) : !(window.__feedShared.articleUrl(a.getAttribute('href')))) return;
     bridge('counted', a.hasAttribute('data-sound') ? 'episode' : /^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) ? 'video' : 'story', sourceOf(s) || '');
+    teachOpened(s);
     markOpened(s);
     if (a.hasAttribute('data-sound')) {
       e.preventDefault();
@@ -774,6 +881,7 @@
       if (opts().pictures === false) hidePictures(s);
       if (!news && opts().wide) s.box.style.setProperty('margin-bottom', '20px', 'important');
       dim(s);
+      lock(s, isPaid(s));
       if (s.box.__stack) window.__feedDimSame(s.box);
       if (window.__feedLookStory) window.__feedLookStory(s.box, news);
       s.box.__feedDecorated = true;
@@ -787,6 +895,7 @@
     const stories = news ? newsStories() : discoverStories();
     const hidden = filter(stories);
     tellAll(stories);
+    teach(stories);
     shown = stories.filter(s => !s.box.closest('[data-feed-hidden]'));
     decorate(shown);
     const shared = shown.filter(s => s.box.__feedButtons && s.box.__feedButtons.share).length;
@@ -851,6 +960,7 @@
     const told = JSON.stringify({ t: s.title, u: s.url, s: sourceOf(s) || '', i: pictureOf(s) });
     if (go) {
       bridge('counted', 'story', sourceOf(s) || '');
+      teachOpened(s);
       if (opts().seen && !seen.has(numberOf(s))) { seen.add(numberOf(s)); bridge('opened', numberOf(s)); dim(s); }
       s.box.scrollIntoView({ block: 'center' });
     }
@@ -880,7 +990,7 @@
     };
     window.__feedToolsObserver = new MutationObserver(() => {
       // Unwanted stories go before they are ever drawn; the rest can wait a moment
-      if ((opts().hidden || []).length || (opts().breaks || []).length || opts().hideAds !== false || opts().small === false || opts().seen === 'hide' || gone.size) filter(news ? newsStories() : discoverStories());
+      if ((opts().hidden || []).length || (opts().breaks || []).length || opts().hideAds !== false || opts().small === false || opts().seen === 'hide' || opts().paid && opts().paid.hide || gone.size) filter(news ? newsStories() : discoverStories());
       soon();
     });
     window.__feedToolsObserver.observe(document.body, { childList: true, subtree: true });

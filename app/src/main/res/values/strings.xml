@@ -603,7 +603,7 @@
     <string name="option_widget_order">Widget order</string>
     <string name="sum_widgets">%1$s, %2$s, and %3$d more</string>
     <string name="widgets_none">None</string>
-    <string name="widgets_note">Widgets stand above the stories on My feed. Tap a widget\'s title there to fold it, or hold a widget and drag it to a new place.\n\nThe calendar asks for permission to read your calendar. Your events stay on your phone and aren\'t saved in the backup. The order, your notes, your clocks, and your currencies are in the backup.\n\nSun and air, and Earthquakes, use the town you picked for the weather.</string>
+    <string name="widgets_note">Widgets stand above the stories on My feed. Tap a widget\'s title there to fold it, or hold a widget and drag it to a new place.\n\nThe calendar asks for permission to read your calendar. Your events stay on your phone and aren\'t saved in the backup. The order, your notes, your clocks, and your currencies are in the backup.\n\nSun and air, and Earthquakes, use the town you picked for the weather.\n\nSoccer scores covers the Premier League, the Champions League, and leagues in Germany and the Netherlands. Volunteers add the results, so they can take a few hours.</string>
     <string name="find_widgets">widget weather order sort arrange top hide my feed</string>
     <string name="widget_weather">Weather</string>
     <string name="widget_calendar">Calendar</string>
@@ -632,7 +632,7 @@
     <string name="calendar_not_allowed">Without permission, the app can\'t read your calendar. You can allow it later.</string>
     <string name="calendar_in_settings">Android won\'t ask again. To use your calendar here, open this app\'s settings, tap Permissions, then Calendar, and choose Allow.</string>
     <string name="action_open_app_settings">Open settings</string>
-    <string name="licenses_data">Where the app gets its facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day, and what a word means in the reading view, from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
+    <string name="licenses_data">Where the app gets its facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day, and what a word means in the reading view, from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. Soccer scores from OpenLigaDB (www.openligadb.de), under the ODbL 1.0. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
     <!-- Version 33 -->
     <string name="option_w_hold">Hold to move on My feed</string>
     <string name="find_w_hold">widget drag long press reorder order move hold my feed</string>
@@ -946,4 +946,102 @@
     <string name="tr_delete_says">Delete %1$s from this phone? You can download it again whenever you need it.</string>
     <string name="tr_close">Close</string>
     <string name="licenses_translator">The translator in the reading view is Bergamot (browsermt/bergamot-translator 0.4.9, unchanged), by the Bergamot project and Mozilla. The languages it downloads are Mozilla\'s, too. Both are under the Mozilla Public License 2.0. Source code: github.com/browsermt/bergamot-translator and github.com/mozilla/translations</string>
+
+    <!-- Learn my interests -->
+    <string name="page_interests">Learn my interests</string>
+    <string name="part_interests">Topics that find you</string>
+    <string name="option_learn">Learn my interests</string>
+    <string name="find_interests">interests keywords topics learn automatic suggestions personalize for you bing discover</string>
+    <string name="interests_on">On, still learning</string>
+    <plurals name="sum_interests"><item quantity="one">%d topic found</item><item quantity="other">%d topics found</item></plurals>
+    <string name="interests_note">While this is on, the app notices names that keep coming back in your Discover headlines and in the stories you open, like a team, a game, or a show. After a few days it adds them to My feed as topics, ten at most, and mixes their stories into Discover. The more you read, the better it gets.\n\nA topic that goes quiet for two weeks leaves again. Topics you added yourself always stay.</string>
+    <string name="interests_private">The learning happens on your phone. The topics it finds are looked up on Bing News, just like the ones you add yourself, so Bing sees those words. It learns from Discover on the web, which can show other stories than the Google app does.</string>
+    <string name="interests_no_mix">Mix My feed into Discover is off right now, so these topics only show on My feed. You can turn it on under Stories.</string>
+    <string name="interests_found">Found for you</string>
+    <string name="interests_none">Nothing yet. Give it a few days of reading.</string>
+    <plurals name="interests_stories"><item quantity="one">%d story. Tap to keep or remove</item><item quantity="other">%d stories. Tap to keep or remove</item></plurals>
+    <string name="interests_removed">Removed for good</string>
+    <string name="interests_allow">Tap to allow it again</string>
+    <string name="interests_keep">Keep it, even when it goes quiet</string>
+    <string name="interests_drop">Remove it for good</string>
+    <string name="interests_kept">%1$s stays on My feed.</string>
+    <string name="interests_dropped">%1$s is gone and won\'t come back.</string>
+    <string name="interests_more">What it has learned</string>
+    <string name="interests_forget">Start over</string>
+    <string name="interests_forget_says">Forget the names counted so far</string>
+    <string name="interests_forget_ask">The app forgets which names it has seen and starts learning from scratch. The topics on My feed stay until you remove them.</string>
+    <string name="interests_forget_yes">Start over</string>
+
+    <!-- Sharing a story to this app -->
+    <string name="share_label">Save or follow</string>
+    <string name="share_save">Save to Read later</string>
+    <string name="share_saving">Saving…</string>
+    <string name="share_saved">Saved. You\'ll find it on the Read later tab.</string>
+    <string name="share_saved_before">Already on your Read later tab.</string>
+    <string name="share_not_saved">Couldn\'t save this one.</string>
+    <string name="share_follow_site">Follow %1$s</string>
+    <string name="share_followed">Added to My feed.</string>
+    <string name="share_already">Already on My feed.</string>
+    <string name="share_topics">Follow a topic</string>
+    <string name="share_follow_topic">Follow the topic %1$s</string>
+    <string name="share_topic_added">Added to My feed. The news comes through Bing News.</string>
+    <string name="share_topic_hint">Or type your own</string>
+    <string name="share_topic_go">Follow</string>
+    <string name="share_looking">Looking…</string>
+    <string name="share_no_feed">Couldn\'t find a feed on that site, so there\'s nothing to follow.</string>
+    <string name="share_no_answer">Couldn\'t connect. Check your connection and try again.</string>
+    <string name="share_no_news">No news found for that. Try different words.</string>
+    <string name="share_reddit">Reddit stopped offering feeds in November 2026, so it can\'t be followed.</string>
+    <string name="share_full">Your list on My feed is full. Remove a site there first.</string>
+    <string name="share_nothing">There was no story in that.</string>
+    <string name="share_close">Close</string>
+    <string name="share_done">Done</string>
+
+    <string name="option_caught_up">Line where you stopped last time</string>
+    <string name="find_caught_up">caught up new stories line stopped last time seen</string>
+
+    <!-- Feed profiles -->
+    <string name="page_profiles">Feed profiles</string>
+    <string name="find_profiles">profiles work weekend travel switch different feed sites tabs colors</string>
+    <string name="sum_profiles">%1$s is in use</string>
+    <string name="sum_profiles_none">One feed for work, another for the weekend</string>
+    <string name="profile_first">Everyday</string>
+    <string name="profiles_note">Each profile has its own sites and topics on My feed, its own tabs, and its own colors and style. Whatever you change there stays in the profile you\'re using. Everything else, like Read later and your highlights, is the same in all of them.</string>
+    <string name="profiles_where">Once you have two, you can switch from the quick settings on the feed as well. Alerts only come from the sites of the profile you\'re using.</string>
+    <string name="profile_in_use">In use, %1$s</string>
+    <string name="profile_waits">%1$s. Tap to switch, rename, or remove</string>
+    <string name="profile_add">Add a profile</string>
+    <string name="profile_add_says">It starts with the colors and tabs you have now</string>
+    <string name="profile_add_ask">Give it a name. Do you want your sites and topics in it too?</string>
+    <string name="profile_hint">Work, Weekend, Travel</string>
+    <string name="profile_copy">Copy my sites</string>
+    <string name="profile_empty">Start empty</string>
+    <string name="profile_switch">Switch to it</string>
+    <string name="profile_rename">Rename</string>
+    <string name="profile_remove">Remove</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_now">%1$s is on</string>
+    <string name="profile_taken">That name is empty or already taken.</string>
+    <string name="profile_remove_ask">Remove %1$s?</string>
+    <string name="profile_remove_says">Its sites, tabs, and colors go with it. Your other profiles stay as they are.</string>
+    <string name="quick_profile">Profile</string>
+    <string name="quick_more_profiles">More about profiles</string>
+
+    <string name="marks_file">Save as a file</string>
+    <string name="marks_filed">Saved in Downloads: %s</string>
+    <string name="marks_no_file">Couldn\'t save the file. Share all still works.</string>
+    <string name="option_later_clean">Stories you\'ve read in Read later</string>
+    <string name="later_stay">Stay until you remove them</string>
+    <string name="later_week">Leave after a week</string>
+    <string name="later_month">Leave after a month</string>
+    <string name="find_later_clean">read later finished stories remove delete clean up week month automatic</string>
+    <string name="option_paid">Stories for subscribers</string>
+    <string name="paid_lock">Show a lock</string>
+    <string name="paid_hide">Hide them</string>
+    <string name="paid_same">No lock</string>
+    <string name="paid_says">For subscribers</string>
+    <string name="find_paid">paid paywall subscription subscribers lock hide articles premium</string>
+    <string name="paid_opens">For subscribers, so it opens on the site</string>
+    <string name="widget_scores">Soccer scores</string>
+    <string name="find_scores">sports soccer football scores results matches league premier champions bundesliga widget</string>
 </resources>

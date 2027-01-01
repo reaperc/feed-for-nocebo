@@ -299,6 +299,9 @@
       if (first && n) {
         const box = S.scrollerOf(first), at = box.scrollTop;
         first.before(parts);
+        // Where the stories from before go on
+        document.querySelectorAll('.feed-caught').forEach(e => e.remove());
+        if (opts().caught !== false) nodes[nodes.length - 1].after(S.caughtLine(C, 'You’re all caught up', 'The stories below were here before.'));
         // Someone who has read on stays at their place; at the top, the new ones show
         if (at > window.innerHeight * 0.5) box.scrollTop = at + nodes.reduce((h, x) => h + x.getBoundingClientRect().height, 0);
         else rise(nodes);

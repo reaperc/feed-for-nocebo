@@ -290,7 +290,7 @@ class ReaderPanel(
         listing = true
         fromMarks = false
         onlyList(true)
-        val says = mapOf("send" to R.string.marks_share, "share" to R.string.reader_share, "copy" to R.string.mark_copy, "remove" to R.string.marks_remove)
+        val says = mapOf("send" to R.string.marks_share, "file" to R.string.marks_file, "share" to R.string.reader_share, "copy" to R.string.mark_copy, "remove" to R.string.marks_remove)
         show(ArticlePage.marks(marks.list(), context.getString(R.string.part_marks), context.getString(R.string.marks_none), says.mapValues { context.getString(it.value) }, style()))
     }
 
@@ -314,6 +314,12 @@ class ReaderPanel(
             "share" -> mark?.let { share(line(it), it.url) }
             "copy" -> mark?.let { m -> runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(m.title, m.words)) } }
             "send" -> shareAll()
+            "file" -> marks.list().let { all ->
+                Thread {
+                    val name = Highlights.saveFile(context, all, context.getString(R.string.part_marks))
+                    main.post { android.widget.Toast.makeText(context, if (name == null) context.getString(R.string.marks_no_file) else context.getString(R.string.marks_filed, name), android.widget.Toast.LENGTH_LONG).show() }
+                }.start()
+            }
             "remove" -> {
                 removed = marks.remove(id) ?: return
                 web?.evaluateJavascript("(() => { const e = document.getElementById(${JSONObject.quote("m-$id")}), a = document.createElement('a'); if (!e) return; a.className = 'do'; a.href = ${JSONObject.quote("https://${MyFeed.HOST}/mark/back/$id")}; a.textContent = ${JSONObject.quote(context.getString(R.string.marks_removed))}; e.__was = [...e.childNodes]; e.replaceChildren(a); })()", null)
@@ -339,8 +345,12 @@ class ReaderPanel(
         listOf(R.id.reader_listen, R.id.reader_save, R.id.reader_share, R.id.reader_page).forEach { low?.findViewById<View>(it)?.visibility = if (on) View.GONE else View.VISIBLE }
     }
 
-    /** Shows it from the phone when it is kept there, or else gets it from its site. [at]: a marked line to go to. */
-    fun open(what: Story, at: String? = null) {
+    /**
+     * Shows it from the phone when it is kept there, or else gets it from its site. [at]: a marked line to go to.
+     * One for subscribers goes straight to the browser, where the person may be signed in. Only with [stay], as after
+     * a swipe from one article to the next, this panel says so instead, because nobody asked to leave it.
+     */
+    fun open(what: Story, at: String? = null, stay: Boolean = false) {
         silence()
         keepPlace()
         story = what
@@ -362,6 +372,10 @@ class ReaderPanel(
             if (now != turn || view == null) return@get
             val article = result.article
             OverlayDiagnostics.recordReading(context, if (article == null) result.why else "ok")
+            if (article == null && result.why == Reader.SUBSCRIBERS) {
+                told?.invoke()
+                if (!stay && at == null) return@get toSite(what.url)
+            }
             if (article == null) return@get show(ArticlePage.note(what.title, words(result.why), style()))
             if (saved.has(what.url)) {
                 saved.opened(what.url)
@@ -373,6 +387,19 @@ class ReaderPanel(
             showArticle(article, what.url)
         }
     }
+
+    private fun toSite(url: String) {
+        saved.opened(url)
+        android.widget.Toast.makeText(context, R.string.paid_opens, android.widget.Toast.LENGTH_SHORT).show()
+        close()
+        openPage(Uri.parse(url))
+    }
+
+    /** The story is known to be for subscribers, and no text of it is on the phone. */
+    fun goesToSite(url: String) = Paid.isKnown(context, url) && saved.text(url) == null && Offline(context).text(url) == null
+
+    /** Called when a site said that an article is for subscribers, for the lock on its card. */
+    var told: (() -> Unit)? = null
 
     /** While Google News still says where the article is. */
     fun wait(what: Story) {
@@ -699,7 +726,7 @@ class ReaderPanel(
         when {
             why == Reader.NO_ADDRESS -> if (FeedOptions.isConnected(context)) R.string.reader_no_address else R.string.reader_no_answer
             why == Reader.NOTHING || why.startsWith(Reader.FAILED) -> R.string.reader_fault
-            why == "subscribers" -> R.string.reader_subscribers
+            why == Reader.SUBSCRIBERS -> R.string.reader_subscribers
             why == "refused" -> R.string.reader_refused
             why == "gone" -> R.string.reader_gone
             why == "no answer" -> R.string.reader_no_answer

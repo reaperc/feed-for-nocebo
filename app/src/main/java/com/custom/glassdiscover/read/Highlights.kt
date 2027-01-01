@@ -68,6 +68,37 @@ class Highlights(context: Context) {
         private val COLORS = intArrayOf(0, 0xFFFFD54A.toInt(), 0xFF5AD17A.toInt(), 0xFF5BB6FF.toInt(), 0xFFFF7FB2.toInt())
 
         fun isOn(context: Context) = FeedOptions.isOn(context, FeedOptions.READ_MARKS)
+        fun fileName() = "Highlights ${java.time.LocalDate.now()}.html"
+
+        /** All of them as one page that any browser opens, with a link to every article. It asks nothing of the web by itself. */
+        fun page(all: List<Mark>, title: String): String {
+            fun safe(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG)
+            val out = StringBuilder("<!doctype html>\n<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';style-src 'unsafe-inline'\"><meta name=\"referrer\" content=\"no-referrer\"><title>${safe(title)}</title>\n")
+                .append("<style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:42em;margin:0 auto;padding:24px 20px 60px;overflow-wrap:break-word}h2{font-size:1.15em;line-height:1.35;margin:2em 0 .2em}p{margin:0 0 .8em;opacity:.7;font-size:.85em}blockquote{margin:0 0 .9em;padding:0 0 0 14px;border-left:4px solid #d9a400;white-space:pre-line}</style></head>\n<body><h1>${safe(title)}</h1>\n")
+            all.groupBy { key(it.url) }.values.forEach { same ->
+                val one = same.first()
+                val host = runCatching { java.net.URL(one.url).host.removePrefix("www.") }.getOrDefault("")
+                out.append("<h2><a href=\"${safe(one.url)}\">${safe(one.title)}</a></h2>\n<p>${safe("${one.source.ifEmpty { host }} \u00b7 ${day.format(java.util.Date(same.maxOf { it.at }))}")}</p>\n")
+                same.sortedWith(compareBy({ it.parts[0].block }, { it.parts[0].from })).forEach { out.append("<blockquote>${safe(it.words)}</blockquote>\n") }
+            }
+            return out.append("</body></html>\n").toString()
+        }
+
+        /** Puts that page in the phone's Downloads. Returns the name that it got there, or null. */
+        fun saveFile(context: Context, all: List<Mark>, title: String): String? = runCatching {
+            val to = context.contentResolver
+            val about = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName())
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/html")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            }
+            val at = to.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, about) ?: return null
+            runCatching { to.openOutputStream(at)!!.use { it.write(page(all, title).toByteArray()) } }.onFailure { runCatching { to.delete(at, null, null) }; return null }
+            // A second one on the same day gets a number from Android
+            to.query(at, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: fileName()
+        }.getOrNull()
+
         private fun newId() = java.util.UUID.randomUUID().toString().take(8)
 
         /** The same article, however its link was shared. */

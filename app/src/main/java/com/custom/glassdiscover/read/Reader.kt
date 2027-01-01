@@ -48,7 +48,8 @@ class Reader(private val context: Context) {
             val answer = runCatching { Net.get(address) }.getOrNull()
             val why = when {
                 answer == null -> "no answer"
-                answer.code == 401 || answer.code == 402 || answer.code == 403 || answer.code == 451 -> "refused"
+                answer.code == 401 || answer.code == 403 || answer.code == 451 -> "refused"
+                answer.code == 402 -> SUBSCRIBERS
                 answer.code == 404 || answer.code == 410 -> "gone"
                 answer.code != 200 -> "no answer"
                 !answer.type.contains("html", ignoreCase = true) && answer.type.isNotEmpty() -> NOT_HTML
@@ -57,8 +58,12 @@ class Reader(private val context: Context) {
             val html = if (why == null) letters(answer!!) else ""
             main.post {
                 if (over) return@post
+                if (why == SUBSCRIBERS) Paid.note(context, address, true)
                 if (why != null) finish(Result(null, why))
-                else parse(html, answer!!.url) { finish(it) }
+                else parse(html, answer!!.url) {
+                    if (it.article != null || it.why == SUBSCRIBERS) listOf(address, answer.url).distinct().forEach { u -> Paid.note(context, u, it.article == null) }
+                    finish(it)
+                }
             }
         }
     }
@@ -127,6 +132,7 @@ class Reader(private val context: Context) {
         const val NOTHING = "the script gave nothing"
         const val FAILED = "the script failed"
         const val NOT_HTML = "not HTML"
+        const val SUBSCRIBERS = "subscribers"
         const val NO_ADDRESS = "no address from Google News"
 
         /** Whether another try could end better. */

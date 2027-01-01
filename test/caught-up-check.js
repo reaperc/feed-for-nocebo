@@ -1,0 +1,21 @@
+// The line between what is new and what was there last time: on My feed, and on Discover after a refresh, in every feed style.
+const fs=require('fs');const cut=(f,at)=>fs.readFileSync(__dirname+'/'+f,'utf8').split(at)[0];
+const M=new Function('require','__dirname','process','module',cut('my-feed-check.js','\nmodule.exports=')+'\nreturn {open,show,cards,press,site,story,text:w=>w.document.body.textContent,sleep,till};')(require,__dirname,process,{});
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log((c?'ok   ':'FAIL ')+n,c?'':x)};
+const S=[M.site(0),M.site(1),M.site(2)],list=(neu,old)=>[...Array.from({length:neu},(_,i)=>M.story(i+1,{n:1})),...Array.from({length:old},(_,i)=>M.story(neu+i+1,{n:0}))];
+const line=w=>w.document.querySelectorAll('#mine-list .feed-caught'),before=w=>{const l=line(w)[0];let n=0;for(let e=l.previousElementSibling;e;e=e.previousElementSibling)if(e.matches('.card'))n++;return n};
+const looks=JSON.parse(fs.readFileSync(__dirname+'/all-looks.json','utf8'));
+(async()=>{
+ let w=M.open({sites:S,stories:list(3,10)});ok('one line, after the three new ones',line(w).length===1&&before(w)===3,line(w).length+'');ok('says so',/You’re all caught up/.test(line(w)[0].textContent)&&/were here last time/.test(line(w)[0].textContent));ok('and not once more at the end',!/caught up/.test(w.document.querySelector('#mine-end').textContent),w.document.querySelector('#mine-end').textContent);
+ await M.sleep(300);ok('it is no story, and gets no buttons',!line(w)[0].querySelector('button')&&M.cards(w).length===13);
+ M.show(w,{sites:S,stories:list(0,13)});ok('nothing new: at the top',line(w).length===1&&before(w)===0&&/Nothing new/.test(line(w)[0].textContent));M.show(w,{sites:S,stories:list(5,0)});ok('all new: none',line(w).length===0&&/caught up/.test(w.document.querySelector('#mine-end').textContent));M.show(w,{sites:S,stories:list(0,5).map(({n,...s})=>s)});ok('first visit: none',line(w).length===0);w.close();
+ w=M.open({sites:S,stories:list(3,10)},{caught:false});ok('switched off: none',line(w).length===0);w.close();
+ w=M.open({sites:S,stories:list(30,30)});ok('further down it comes with its stories',line(w).length===0);Object.defineProperty(w.document.documentElement,'scrollHeight',{value:3000,configurable:true});w.document.documentElement.scrollTop=2500;w.document.dispatchEvent(new w.Event('scroll',{bubbles:true}));ok('after thirty',line(w).length===1&&before(w)===30);w.close();
+ w=M.open({sites:[{...S[0],group:'G'},S[1],S[2]],stories:list(6,12)});[...w.document.querySelectorAll('#mine-views button')].find(b=>b.textContent==='G').click();ok('in a group too',line(w).length===1&&before(w)===2,before(w)+'');w.close();
+ let n=0;for(const k of Object.keys(looks)){w=M.open({sites:S,stories:list(2,3)},{},looks[k]);const l=line(w)[0],c=w.eval('window.__feedShared').colors(!!looks[k].dark);if(!l||before(w)!==2||l.querySelector('span').style.color==='')ok('style '+k,false);else n++;w.close()}ok('in all '+n+' styles',n===Object.keys(looks).length);
+ // Discover: new stories on top, and the line under them
+ const R=new Function('require','__dirname','process',cut('refresh-check.js','\n(async()=>{')+'\nreturn {open,S,urls,R,reap,batchOf};')(require,__dirname,process);
+ const go=async o=>{const x=R.open(R.R(8),[],{tall:800,opts:{metered:false,more:false,...o}});x.GlassBridge.refreshed=()=>0;x.GlassBridge.loadMore=q=>{const r=JSON.parse(q);if(r.refresh)setTimeout(()=>x.eval(`window.__feedMore.receive(${R.batchOf(R.reap([31,32,3],JSON.stringify(r.styles),{}))})`),40)};await M.till(()=>x.logs.some(l=>/READY/.test(l)));await M.sleep(150);x.eval('window.__feedMore.refresh(true)');await M.till(()=>/s31/.test(R.urls(x)));await M.sleep(200);return x};
+ const d=await go({}),L=d.document.querySelectorAll('.feed-caught');ok('Discover: one line after a refresh',L.length===1,L.length+' '+R.urls(d));if(L.length){const all=R.S(d),i=all.findIndex(e=>L[0].compareDocumentPosition(e)&4);ok('under the new ones',i===2,i+' '+R.urls(d));ok('and it counts as no story',!all.includes(L[0]))}d.close();
+ const e=await go({caught:false});ok('Discover: none when it is off',!e.document.querySelector('.feed-caught'));e.close();
+ console.log(bad?bad+' FAILED':'all passed');process.exit()})();

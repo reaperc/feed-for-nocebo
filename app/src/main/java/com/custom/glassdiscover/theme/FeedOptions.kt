@@ -43,6 +43,10 @@ object FeedOptions {
     /** Every so many stories of Discover, one from My feed. The page puts it in: see feed_more.js. */
     val MIX = Option("opt_mix", R.string.option_mix, intArrayOf(R.string.mix_5, R.string.mix_8, R.string.mix_3, R.string.option_off), 0)
     private val MIX_EVERY = intArrayOf(5, 8, 3, 0)
+    /** Topics by themselves, from what Discover shows and what is opened: see [com.custom.glassdiscover.mine.Interests]. Off until the person wants it. */
+    val LEARN = Option("opt_learn", R.string.option_learn, ON_OFF, 1)
+    /** The line between what is new and what was there last time: see [com.custom.glassdiscover.mine.CaughtUp]. */
+    val CAUGHT_UP = Option("opt_caught_up", R.string.option_caught_up, ON_OFF, 0)
     val FILL = Option("opt_fill", R.string.option_fill, intArrayOf(R.string.fill_mine, R.string.fill_nothing), 0)
     val REFRESH = Option(
         "opt_refresh", R.string.option_refresh,
@@ -57,6 +61,8 @@ object FeedOptions {
     )
     private const val TABS_NONE = 1
     val MY_TAB = Option("opt_my_tab", R.string.option_my_tab, SHOWN_HIDDEN, 0)
+    val LATER_CLEAN = Option("opt_later_clean", R.string.option_later_clean, intArrayOf(R.string.later_stay, R.string.later_week, R.string.later_month), 0)
+    val PAID = Option("opt_paid", R.string.option_paid, intArrayOf(R.string.paid_lock, R.string.paid_hide, R.string.paid_same), 0)
     val LATER_TAB = Option("opt_later_tab", R.string.option_later_tab, SHOWN_HIDDEN, 0)
     /** The button of the translator: see [com.custom.glassdiscover.read.Translator]. */
     val TRANSLATE = Option("opt_translate", R.string.option_translate, SHOWN_HIDDEN, 0)
@@ -107,6 +113,7 @@ object FeedOptions {
     val W_WORD = Option("opt_w_word", R.string.widget_word, ON_OFF, 1)
     val W_SUN = Option("opt_w_sun", R.string.widget_sun, ON_OFF, 1)
     val W_QUAKES = Option("opt_w_quakes", R.string.widget_quakes, ON_OFF, 1)
+    val W_SCORES = Option("opt_w_scores", R.string.widget_scores, ON_OFF, 1)
     /** Hold a widget on My feed to move it. */
     val W_HOLD = Option("opt_w_hold", R.string.option_w_hold, ON_OFF, 0)
     val QUAKES_NEAR = Option("opt_quakes_near", R.string.option_quakes_near, intArrayOf(R.string.near_100, R.string.near_300, R.string.near_1000, R.string.near_all), 1)
@@ -206,7 +213,7 @@ object FeedOptions {
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, FOLDERS, TRANSLATE, MORE, MIX, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, QUIET, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, PAID, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, FOLDERS, LATER_CLEAN, TRANSLATE, MORE, MIX, LEARN, CAUGHT_UP, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, W_SCORES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, QUIET, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
         TABS, FIRST_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
         READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
@@ -234,6 +241,8 @@ object FeedOptions {
         // Nothing is remembered that isn't used
         if (option === SEEN && value == SEEN_SAME) ReadStories(context).clear()
         if (option === READ_PLACE && value == 1) com.custom.glassdiscover.read.Places(context).clear()
+        if (option === CAUGHT_UP && value == 1) com.custom.glassdiscover.mine.CaughtUp(context).clear()
+        if (option === LEARN && value == 1) com.custom.glassdiscover.mine.Interests(context).forget()
         if (option === RECAP && value == 1) com.custom.glassdiscover.mine.Recap(context).clear()
         if (option === OFF_STORIES || option === OFF_EPISODES || option === OFF_SPACE) com.custom.glassdiscover.mine.Offline.chosen(context)
         ThemePreferences.noteWebChange(context)
@@ -339,6 +348,8 @@ object FeedOptions {
         .put("queued", com.custom.glassdiscover.listen.UpNext.inLine(context))
         .put("marks", com.custom.glassdiscover.read.Highlights(context).list().size)
         .put("briefing", isOn(context, BRIEF))
+        .put("caught", isOn(context, CAUGHT_UP))
+        .put("learn", isOn(context, LEARN))
         .put("mix", MIX_EVERY[get(context, MIX)])
         .put("more", get(context, MORE) != 1)
         .put("ahead", arrayOf("auto", "", "less", "most")[get(context, MORE)])
@@ -356,6 +367,9 @@ object FeedOptions {
         .put("savedLabel", context.getString(R.string.saved_later))
         .put("removedLabel", context.getString(R.string.removed_later))
         .put("later", JSONArray(com.custom.glassdiscover.mine.ReadLater(context).list().flatMap { listOf(it.url, it.from) }.filter { it.isNotEmpty() }))
+        .put("laterClean", intArrayOf(0, 7, 30)[get(context, LATER_CLEAN)])
+        .put("paid", if (get(context, PAID) == 2) JSONObject.NULL else com.custom.glassdiscover.read.Paid.forPage(context).put("hide", get(context, PAID) == 1))
+        .put("paidLabel", context.getString(R.string.paid_says))
         .put("seen", arrayOf("dim", "", "hide")[get(context, SEEN)])
         .put("seenKeys", if (remembersOpened(context)) ReadStories(context).forPage() else JSONArray())
         .put("goneKeys", ReadStories.hidden(context).forPage())

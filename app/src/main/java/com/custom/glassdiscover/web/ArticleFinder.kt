@@ -21,7 +21,7 @@ class ArticleFinder(private val context: Context) {
 
     /** [patience]: how long this one may take. To share a link a little is enough, but without the address there is nothing to read. */
     fun find(link: Uri, patience: Long = SOON_MS, done: (Uri) -> Unit) {
-        if (!isGoogleNews(link)) return done(link)
+        if (!leadsOn(link)) return done(link)
         waiting.addLast(Triple(link, patience, done))
         if (web == null) next()
     }
@@ -67,7 +67,7 @@ class ArticleFinder(private val context: Context) {
 
     private fun isGoogle(host: String?): Boolean {
         val h = host?.lowercase() ?: return true
-        return h == "google.com" || h.endsWith(".google.com") || h.startsWith("consent.google.")
+        return h == "google.com" || h.endsWith(".google.com") || h.startsWith("consent.google.") || h in SHORT
     }
 
     private fun drop() {
@@ -84,5 +84,9 @@ class ArticleFinder(private val context: Context) {
         const val SOON_MS = 4_000L
         const val TO_READ_MS = 12_000L
         fun isGoogleNews(link: Uri) = link.host?.lowercase() == "news.google.com"
+        /** What the Google app writes when a story is shared from it. */
+        private val SHORT = setOf("search.app", "search.app.goo.gl", "share.google", "g.co")
+        /** An address that only forwards to the article. */
+        fun leadsOn(link: Uri) = isGoogleNews(link) || link.host?.lowercase() in SHORT || link.host?.lowercase()?.removePrefix("www.") == "google.com" && link.path == "/share.google"
     }
 }

@@ -312,7 +312,7 @@ object ArticlePage {
             ".line{background:${Tones.hex(c.card)};border-radius:${if (style.corners < 0) 14 else style.corners}px;padding:14px 16px 4px;margin:0 0 10px}.line .go{display:block;color:inherit;text-decoration:none;border-inline-start:4px solid ${Tones.hex(style.marked ?: c.accent)};padding-inline-start:12px;white-space:pre-line}" +
             ".do{display:inline-block;padding:11px 18px 11px 0;font-size:.8em;font-weight:600;text-decoration:none}.top .do{padding-block:4px 0}</style>"
         val out = StringBuilder(css).append("<main class=\"in\"><h1>").append(safe(title)).append("</h1>")
-        if (all.isEmpty()) out.append("<p class=\"box\">").append(safe(none)).append("</p>") else out.append("<div class=\"top\">").append(link("send", "all")).append("</div>")
+        if (all.isEmpty()) out.append("<p class=\"box\">").append(safe(none)).append("</p>") else out.append("<div class=\"top\">").append(link("send", "all")).append(link("file", "all")).append("</div>")
         all.groupBy { Highlights.key(it.url) }.values.forEach { same ->
             val one = same.first()
             val host = runCatching { URL(one.url).host.removePrefix("www.") }.getOrDefault("")

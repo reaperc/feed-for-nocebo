@@ -40,7 +40,7 @@ import com.custom.glassdiscover.web.Updates
  * The settings as a short list with a page behind each line, and a search over all of them. What a line does when it's
  * pressed belongs to the activity: this class only says where it stands and what it shows.
  */
-class SettingsScreen(private val screen: Activity, private val onOption: (FeedOptions.Option) -> Unit, private val onSpecial: (Special) -> Unit) {
+class SettingsScreen(private val screen: Activity, private val onOption: (FeedOptions.Option) -> Unit, private val onSpecial: (Special) -> Unit, private val onProfile: () -> Unit = {}) {
     private val dp = screen.resources.displayMetrics.density
     private fun px(size: Int) = (size * dp).toInt()
     private val full = ViewGroup.LayoutParams.MATCH_PARENT
@@ -95,6 +95,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         private set
     private val blocked: BlockedPage
     private val ways: WaysPage
+    private val interests: InterestsPage
+    private val profiles: ProfilesPage
     private var homeAt = 0
     private var stepsLeft = 0
     private var tip = false
@@ -117,6 +119,12 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         ways = WaysPage(screen, screen.requireViewById(R.id.page_ways), { into, name, says, press ->
             row(into, name, 0, says, null, press = press).also { rows -= it }::refresh
         }, ::dialogTheme) { refresh() }
+        interests = InterestsPage(screen, screen.requireViewById(R.id.interests_lists), { into, name, says, press ->
+            row(into, name, 0, says, null, press = press).also { rows -= it }::refresh
+        }, ::dialogTheme) { refresh() }
+        profiles = ProfilesPage(screen, screen.requireViewById(R.id.page_profiles), { into, name, says, press ->
+            row(into, name, 0, says, null, press = press).also { rows -= it; it.plain = false }::refresh
+        }, ::dialogTheme) { onProfile() }
         screen.requireViewById<View>(R.id.page_back).setOnClickListener { back() }
         clear.setOnClickListener { search.setText("") }
         search.addTextChangedListener(object : TextWatcher {
@@ -181,7 +189,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
                 if (option != null) onOption(option) else onSpecial(item.special!!)
             }.also {
                 item.special?.let { s -> it.view.id = s.id }
-                it.plain = option != null || item.special == Special.HIDDEN_WORDS || item.special == Special.WAYS || item.special == Special.BLOCKED || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special!! in TIMED
+                it.plain = option != null || item.special == Special.HIDDEN_WORDS || item.special == Special.WAYS || item.special == Special.INTERESTS || item.special == Special.BLOCKED || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special!! in TIMED
             }
         }
     }
@@ -243,6 +251,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
     private fun valueOf(item: Item): String = item.option?.let { screen.getString(it.labels[FeedOptions.get(screen, it)]) } ?: when (item.special!!) {
         Special.HIDDEN_WORDS -> FeedOptions.hidden(screen).size.let { if (it == 0) screen.getString(R.string.hidden_none) else it.toString() }
         Special.WAYS -> com.custom.glassdiscover.web.Ways.list(screen).size.let { if (it == 0) screen.getString(R.string.ways_none) else count(R.plurals.sum_ways, it) }
+        Special.INTERESTS -> learning()
         Special.BLOCKED -> leftOut().ifEmpty { screen.getString(R.string.blocked_none) }
         Special.TAB_ORDER -> FeedOptions.tabOrder(screen).joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
         Special.WIDGET_ORDER -> shown()
@@ -271,6 +280,9 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Special.STYLE_BACK -> screen.getString(R.string.style_back_says)
     }
 
+    /** Whether it learns, and how many topics it found. */
+    private fun learning() = if (!FeedOptions.isOn(screen, FeedOptions.LEARN)) screen.getString(R.string.option_off) else MySites(screen).list().count { it.auto }.let { if (it == 0) screen.getString(R.string.interests_on) else count(R.plurals.sum_interests, it) }
+
     /** How many sources are blocked, and how many take a break. */
     private fun leftOut() = listOf(R.plurals.sum_blocked to Sources.blocked(screen).size, R.plurals.sum_resting to com.custom.glassdiscover.mine.Breaks.list(screen).size)
         .filter { it.second > 0 }.joinToString(", ") { (words, n) -> screen.resources.getQuantityString(words, n, n) }
@@ -294,6 +306,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         titles.forEach { it.setTextColor(look.soft) }
         blocked.paint(look)
         ways.paint(look)
+        interests.paint(look)
+        profiles.paint(look)
         depends.forEach { (view, option) -> view.visibility = if (FeedOptions.isOn(screen, option)) View.VISIBLE else View.GONE }
         rows.forEach { it.refresh(look) }
         // Only once there is something to go back to
@@ -335,7 +349,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             Page.LOOK -> screen.getString(R.string.sum_look, screen.getString(Looks.chosen(screen, ThemePreferences.isDarkResolved(screen)).name), now(FeedOptions.TEXT_SIZE).lowercase()) +
                 if (ThemePreferences.getThemeMode(screen) == ThemeMode.SYSTEM) screen.getString(R.string.sum_look_follow) else ""
             Page.STORIES -> FeedOptions.hidden(screen).size.let { screen.getString(intArrayOf(R.string.sum_stories_web, R.string.sum_stories_reader, R.string.sum_stories_full)[FeedOptions.get(screen, FeedOptions.OPEN)]) + if (it == 0) "" else ", " + screen.resources.getQuantityString(R.plurals.sum_hidden, it, it) }
-            Page.WAYS -> ""
+            Page.WAYS, Page.INTERESTS -> ""
+            Page.PROFILES -> if (com.custom.glassdiscover.theme.Profiles.hasMore(screen)) screen.getString(R.string.sum_profiles, com.custom.glassdiscover.theme.Profiles.name(screen)) else screen.getString(R.string.sum_profiles_none)
             Page.BLOCKED -> leftOut().ifEmpty { screen.getString(R.string.sum_blocked_none) }
             Page.READING -> Plan.SECTIONS.getValue(Page.READING).flatMap { it.items }.filter { it.option != null && it.option !== FeedOptions.MARK_COLOR }.count { if (it.option === FeedOptions.READ_FOLLOW) com.custom.glassdiscover.read.Follow.isOn(screen) else FeedOptions.isOn(screen, it.option!!) }.let { if (it == 0) screen.getString(R.string.sum_reading_plain) else screen.resources.getQuantityString(R.plurals.sum_reading, it, it) }
             Page.MINE -> MySites(screen).list().size.let { if (it == 0) screen.getString(R.string.sum_mine_none) else screen.resources.getQuantityString(R.plurals.backup_sites, it, it) }
@@ -403,6 +418,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         if (setupOnList) search.setText("")
         if (page == Page.BLOCKED) blocked.load()
         if (page == Page.WAYS) ways.load()
+        if (page == Page.INTERESTS) interests.load()
+        if (page == Page.PROFILES) profiles.load()
         show()
         scroll.scrollTo(0, 0)
         if (at == null) slide(24) else scroll.post { point(at) }
@@ -478,6 +495,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         page = Page.values().firstOrNull { it.name == from.getString("page") }
         if (page == Page.BLOCKED) blocked.load()
         if (page == Page.WAYS) ways.load()
+        if (page == Page.INTERESTS) interests.load()
+        if (page == Page.PROFILES) profiles.load()
         homeAt = from.getInt("home_at")
         val open = from.getIntArray("unfolded") ?: IntArray(0)
         folded.values.distinct().forEachIndexed { i, it -> if (i in open) { it.inside.visibility = View.VISIBLE; it.sign.rotation = -90f } }
@@ -506,7 +525,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Plan.SECTIONS.forEach { (page, sections) ->
             sections.filter { s -> s.needs?.let { FeedOptions.isOn(screen, it) } ?: true }.flatMap { it.items }.filter { it.special != Special.STYLE_BACK || com.custom.glassdiscover.theme.StyleCode.hasBefore(screen) }.forEach { item ->
                 val choices = item.option?.labels?.joinToString(" ") { screen.getString(it) }.orEmpty()
-                val plain = item.option != null || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special == Special.HIDDEN_WORDS || item.special == Special.WAYS || item.special == Special.BLOCKED || item.special in TIMED
+                val plain = item.option != null || item.special == Special.TAB_ORDER || item.special == Special.WIDGET_ORDER || item.special == Special.HIDDEN_WORDS || item.special == Special.WAYS || item.special == Special.INTERESTS || item.special == Special.BLOCKED || item.special in TIMED
                 look(page, nameOf(item), item.find, choices, if (plain) valueOf(item) else "") { byItem[item]?.view }
             }
         }

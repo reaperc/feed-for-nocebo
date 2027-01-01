@@ -62,6 +62,10 @@ class StoryActivity : Activity() {
     private fun read(story: ReaderPanel.Story, link: Uri) {
         val view = panel ?: build().also { panel = it }
         finder?.stop()
+        if (view.goesToSite(story.url)) {
+            PageOpener.open(this, link)
+            return finish()
+        }
         if (!ArticleFinder.isGoogleNews(link)) return view.open(story)
         val saved = ReadLater(this)
         saved.list().firstOrNull { it.from == story.url }?.let { return view.open(ReaderPanel.Story(story.title, it.url, story.source, story.image)) }

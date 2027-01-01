@@ -27,12 +27,15 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Sites, comics, and podcasts in *My feed* | The sites you add, and wherever they keep their pictures and episodes |
 | YouTube channels and videos | YouTube. On Wi-Fi that includes videos that start by themselves. While you add a channel, the app may open its page out of sight, and YouTube can set cookies then. |
 | Topics | Bing News gets the topic you typed |
+| Learn my interests, if you turn it on | Bing News gets the topics it finds, like the ones you type yourself |
+| Sharing a story to the app | The story's own site, to get its title and picture and to look for a feed. For a short link from Google, Google comes first. For a YouTube video, it's YouTube. |
 | Looking for a podcast | Apple gets the name you typed |
 | Weather, once you type a town | Open-Meteo gets the town and its place on the map |
 | Card of the day, once a day | NASA and Wikipedia |
 | Sun and air widget | Open-Meteo gets your town's place on the map |
 | Exchange rates widget | Frankfurter gets the currencies you picked |
 | Word of the day widget, once a day | Wiktionary |
+| Soccer scores widget | OpenLigaDB gets the leagues you picked |
 | Earthquakes widget | The US Geological Survey. It sends the same list to everyone, and your phone picks out the ones near you, so it never learns your town. |
 | Adding a city to World clocks | Nothing if what you typed is on your phone's own list of cities. Otherwise, Open-Meteo gets it. |
 | Reading view and Read later | The article's own site. For a story from News, Google comes first, because only Google knows where the article is. |
@@ -46,7 +49,7 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Looking for a new version, once a day | GitHub |
 | Updating, when you tap **Update** | GitHub, which sends the app file |
 
-Sun and air, Exchange rates, Word of the day, and Earthquakes only connect while you have them turned on. The app keeps each one's last answer on your phone, so there's something to show if the service doesn't answer.
+Sun and air, Exchange rates, Word of the day, Soccer scores, and Earthquakes only connect while you have them turned on. The app keeps each one's last answer on your phone, so there's something to show if the service doesn't answer.
 
 You can turn off the card of the day, saving for offline, and the notice about new versions. With an alert on, the app also asks that website, topic, channel, or podcast every few hours in the background.
 
@@ -56,7 +59,11 @@ A style code holds your colors, feed style, font, status bar, and a few other ch
 
 The home screen widget shows your stories to anyone who can see your home screen. It doesn't show your calendar. The briefing is put together on your phone each time, and nothing of it is kept.
 
-Your highlights stay on your phone, with the title and address of their story, until you remove them. They only leave it when you share or copy them, or in a backup file. Search only looks through what's already on your phone, so what you type isn't sent anywhere.
+**Learn my interests** counts the names in your Discover headlines and in the stories you open. Those counts stay on your phone, and **Start over** deletes them. They aren't in the backup, but the topics it found are, and so are the ones you removed.
+
+To know where you stopped last time, the app remembers which stories were in *My feed*. To show the lock, it remembers for 45 days which stories were for subscribers. Both are only numbers made from the addresses, not the addresses themselves, and they stay on your phone.
+
+Your highlights stay on your phone, with the title and address of their story, until you remove them. They only leave it when you share or copy them, save them as a file, or make a backup. Search only looks through what's already on your phone, so what you type isn't sent anywhere.
 
 To help you pick a source to block, the app keeps the names and websites of up to 150 sources that were in your feed in the last 30 days. That list stays on your phone, and it isn't in the backup. The sources you block or give a break are, along with your hidden words and how each website opens.
 
@@ -64,7 +71,7 @@ Your phone translates stories by itself. The translator is part of the app, and 
 
 The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
 
-A backup file holds your settings, lists, folders, alerts, what you've lined up to play, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
+A backup file holds your settings, lists, folders, profiles, alerts, what you've lined up to play, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
 
 ## What Copy diagnostics holds
 

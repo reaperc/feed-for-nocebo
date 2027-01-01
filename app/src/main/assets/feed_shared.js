@@ -122,7 +122,28 @@
       default: return '';
     }
   };
-  window.__feedShared = { colors, shapeCss, cssUrl, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean };
+  // Between what is new and what was there before. The same on every tab and in every style
+  const caughtLine = (c, words, under) => {
+    const box = document.createElement('div'), row = document.createElement('div'), text = document.createElement('span'), NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+    box.className = 'feed-tool feed-caught';
+    box.setAttribute('role', 'separator');
+    box.setAttribute('aria-label', words + '. ' + under);
+    box.style.cssText = `margin:6px 16px 16px;padding:0;text-align:center;color:${c.soft};font:13px/1.4 ${c.font || 'Roboto,system-ui,sans-serif'}`;
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:32px';
+    const rule = () => { const r = document.createElement('i'); r.style.cssText = `flex:1;height:1px;background:${c.line}`; return r; };
+    Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', 'aria-hidden': 'true' }).forEach(([k, v]) => svg.setAttribute(k, v));
+    Object.entries({ fill: 'none', stroke: c.accent, 'stroke-width': '2.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M5 12.5l4.5 4.5L19 7.5' }).forEach(([k, v]) => path.setAttribute(k, v));
+    svg.style.cssText = 'flex:0 0 auto;margin-right:-4px';
+    svg.append(path);
+    text.textContent = words;
+    text.style.cssText = `color:${c.ink};font-weight:600;font-size:14px`;
+    row.append(rule(), svg, text, rule());
+    const more = document.createElement('div');
+    more.textContent = under;
+    box.append(row, more);
+    return box;
+  };
+  window.__feedShared = { colors, shapeCss, cssUrl, googleHost, articleUrl, storiesIn, findList, storyKey, styleKey, linkIn, clean, caughtLine };
 
   // Tell the app when a box inside the page is scrolled down, so that pulling down there scrolls
   // up and doesn't refresh the feed

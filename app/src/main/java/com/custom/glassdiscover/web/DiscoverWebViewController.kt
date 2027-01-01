@@ -211,12 +211,20 @@ class DiscoverWebViewController(
             leaveTo = { leaveTo(it) },
             beside = ::beside,
             statusBar = { onStatusBar?.invoke(it) },
-            openBeside = { readText(it, Uri.parse(it.url), reader() ?: return@ReaderPanel) },
+            openBeside = { readText(it, Uri.parse(it.url), reader() ?: return@ReaderPanel, stay = true) },
             later = { story, on ->
                 save(story, on)
                 tellSaved()
             }
-        ).also { panel = it }
+        ).also {
+            panel = it
+            it.told = ::tellPaid
+        }
+    }
+
+    /** The locks on the open page follow what a site just said. */
+    private fun tellPaid() {
+        if (FeedOptions.get(context, FeedOptions.PAID) != 2) webView.evaluateJavascript("window.__feedPaid && window.__feedPaid(${com.custom.glassdiscover.read.Paid.forPage(context)})", null)
     }
 
     fun statusBarThere(now: Boolean) = panel?.barThere(now) ?: Unit
@@ -373,8 +381,16 @@ class DiscoverWebViewController(
         showLater()
     }
 
+    /** An episode that was heard in part isn't finished. */
+    private fun heardInPart(item: ReadLater.Item): Boolean {
+        val e = Offline(context).episode(item.url) ?: return false
+        return com.custom.glassdiscover.listen.Podcast.episode?.url == e.url || com.custom.glassdiscover.listen.Heard(context).all()[e.url]?.let { !it.done && it.at > 0 } == true
+    }
+
     private fun showLater() {
-        if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage(Offline(context).episodes())}, ${org.json.JSONArray(readLater.folders())})", null)
+        if (!isLater() || !MyFeed.isLater(webView.url)) return
+        readLater.cleanUp(context, ::heardInPart)
+        webView.evaluateJavascript("window.__later && window.__later.show(${readLater.forPage(Offline(context).episodes())}, ${org.json.JSONArray(readLater.folders())})", null)
     }
 
     /** The bookmarks on the open page follow what the reading view saved or removed. */
@@ -441,6 +457,12 @@ class DiscoverWebViewController(
             showLater()
             return if (watch(link)) Unit else openStoryPage(link)
         }
+        // Its site said so before, so there is nothing to wait for
+        if (FeedOptions.isConnected(context) && view.goesToSite(story.url)) {
+            readLater.opened(story.url)
+            showLater()
+            return openStoryPage(link)
+        }
         if (mine().sites.everHeard() || Offline(context).episode(story.url) != null) listen(story.url) { readText(story, link, view) } else readText(story, link, view)
     }
 
@@ -448,7 +470,7 @@ class DiscoverWebViewController(
     fun showArticle(title: String, link: String, source: String, image: String) {
         val view = reader() ?: return openStoryPage(Uri.parse(link))
         origin = ""
-        readText(ReaderPanel.Story(title, link, source, image), Uri.parse(link), view)
+        readText(ReaderPanel.Story(title, link, source, image), Uri.parse(link), view, stay = true)
     }
 
     /** On the way without a connection, a browser would only say so. The saved article opens here instead. */
@@ -467,19 +489,19 @@ class DiscoverWebViewController(
         showLater()
     }
 
-    private fun readText(story: ReaderPanel.Story, link: Uri, view: ReaderPanel) {
+    private fun readText(story: ReaderPanel.Story, link: Uri, view: ReaderPanel, stay: Boolean = false) {
         video?.pause()
         inline?.hide()
-        if (!ArticleFinder.isGoogleNews(link)) return view.open(story)
+        if (!ArticleFinder.isGoogleNews(link)) return view.open(story, stay = stay)
         readFinder.stop()
         // Saved earlier, and its address is known since then
-        readLater.list().firstOrNull { it.from == story.url }?.let { return view.open(ReaderPanel.Story(story.title, it.url, story.source, story.image)) }
+        readLater.list().firstOrNull { it.from == story.url }?.let { return view.open(ReaderPanel.Story(story.title, it.url, story.source, story.image), stay = stay) }
         view.wait(story)
         // Without the article's own address the reading view says so, and Open page still leads there
         readFinder.find(link, if (FeedOptions.isConnected(context)) ArticleFinder.TO_READ_MS else ArticleFinder.SOON_MS) { article ->
             if (panel?.isWaitingFor(story.url) != true) return@find
             if (article != link) readLater.found(story.url, article.toString())
-            view.open(ReaderPanel.Story(story.title, article.toString(), story.source, story.image))
+            view.open(ReaderPanel.Story(story.title, article.toString(), story.source, story.image), stay = stay)
         }
     }
 
@@ -703,6 +725,7 @@ class DiscoverWebViewController(
     fun shown(now: Boolean) {
         if (visible == now) return
         visible = now
+        if (myFeed != null || isMine()) mine().looking(now && isMine())
         if (!now) panel?.keepPlace()
         video?.feedShown(now)
         if (now) lookForVideo() else inline?.hide()
@@ -989,6 +1012,22 @@ class DiscoverWebViewController(
         @JavascriptInterface
         fun sourcesSeen(json: String?) {
             webView.post { if (isStoryPage(webView.url)) com.custom.glassdiscover.mine.Sources.note(context, json.orEmpty().take(30_000)) }
+        }
+
+        /** For Learn my interests: headlines of Discover's own stories. They're counted on the phone and go nowhere. */
+        @JavascriptInterface
+        fun headlinesSeen(json: String?) {
+            webView.post {
+                if (inGoogleSettings || !shouldInjectGlassTheme(webView.url) || !com.custom.glassdiscover.mine.Interests.isOn(context)) return@post
+                val told = runCatching { org.json.JSONArray(json.orEmpty().take(60_000)) }.getOrNull() ?: return@post
+                mine().learn((0 until minOf(told.length(), 200)).map { told.optString(it) })
+            }
+        }
+
+        /** The same for a story that was opened, on any tab. */
+        @JavascriptInterface
+        fun learnFrom(title: String?) {
+            webView.post { if (isStoryPage(webView.url) && com.custom.glassdiscover.mine.Interests.isOn(context)) mine().learnOpened(title.orEmpty().take(300)) }
         }
 
         /** The buttons after a site was hidden: not for good, but for some days. 0 ends it. */
@@ -1312,6 +1351,7 @@ class DiscoverWebViewController(
         applySwipeRefreshColors()
         webView.settings.textZoom = FeedOptions.textZoom(context)
         val source = ThemePreferences.getFeedSource(context)
+        if (myFeed != null || source == FeedSource.MINE) mine().looking(visible && source == FeedSource.MINE)
         if (source.opensOtherApp) {
             // The panel is only a black cover here, so it needs no page
             onFeedReadyChanged?.invoke(false)

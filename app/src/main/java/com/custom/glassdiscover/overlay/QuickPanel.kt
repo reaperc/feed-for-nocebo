@@ -20,6 +20,7 @@ import com.custom.glassdiscover.theme.Looks
 import com.custom.glassdiscover.theme.Modes
 import com.custom.glassdiscover.theme.Motion
 import com.custom.glassdiscover.theme.Palette
+import com.custom.glassdiscover.theme.Profiles
 import com.custom.glassdiscover.theme.ThemeMode
 import com.custom.glassdiscover.theme.ThemePreferences
 import com.custom.glassdiscover.theme.Tones
@@ -36,7 +37,9 @@ class QuickPanel(
     private val onClosed: () -> Unit,
     /** Why nothing falls right now, or nothing to say. */
     private val fallNote: () -> String = { "" },
-    private val onSurprise: () -> Unit = {}
+    private val onSurprise: () -> Unit = {},
+    /** Another profile was chosen. The panel is gone by then. */
+    private val onProfile: () -> Unit = {}
 ) {
     enum class What { TEXT, LOOK, VIDEOS, FALL }
 
@@ -106,6 +109,7 @@ class QuickPanel(
             setColor(look.card)
             setStroke(px(1).coerceAtLeast(1), Tones.mix(look.line, look.soft, 0.4))
         }
+        profileRow(look)
         textRow(look)
         title(R.string.option_shape, look, R.id.quick_style_more, R.string.quick_more_look, "look")
         shapeRow(look)
@@ -193,6 +197,21 @@ class QuickPanel(
         }
         Motion.touch(this, look, 999f)
         setOnClickListener { press() }
+    }
+
+    /** Only for somebody who has more than one. */
+    private fun profileRow(look: Palette) {
+        if (!Profiles.hasMore(context)) return
+        title(R.string.quick_profile, look, R.id.quick_profiles, R.string.quick_more_profiles, "profiles")
+        val row = LinearLayout(context)
+        Profiles.list(context).forEachIndexed { i, p ->
+            row.addView(pill(p.name, p.inUse, look) {
+                if (p.inUse) return@pill
+                close(atOnce = true)
+                if (Profiles.switchTo(context, p.id)) onProfile()
+            }.apply { setPadding(px(18), 0, px(18), 0) }, LinearLayout.LayoutParams(wrap, px(44)).apply { if (i > 0) marginStart = px(8) })
+        }
+        sheet.addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(full, wrap).apply { bottomMargin = px(12) })
     }
 
     private fun textRow(look: Palette) {

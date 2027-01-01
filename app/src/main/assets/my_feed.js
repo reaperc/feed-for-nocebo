@@ -119,7 +119,7 @@
   const top = el('div'); top.id = 'mine-top';
   const sky = el('div'), day = el('div'), counts = el('div'), recap = el('div'), HOSTS = { weather: sky, counts, recap, daily: day }, tools = el('div'), list = el('div'), end = el('div', 'soft');
   list.id = 'mine-list'; end.id = 'mine-end';
-  ['calendar', 'notes', 'clocks', 'rates', 'word', 'sun', 'quakes'].forEach(k => { HOSTS[k] = el('div'); });
+  ['calendar', 'notes', 'clocks', 'rates', 'word', 'sun', 'quakes', 'scores'].forEach(k => { HOSTS[k] = el('div'); });
   Object.values(HOSTS).forEach(h => { h.className = 'whost'; });
   top.append(sky, counts, recap, day, tools);
   document.body.append(top, list, end);
@@ -424,9 +424,9 @@
   const ago = ms => { const m = Math.max(0, Math.floor((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} ${m < 2880 ? 'day' : 'days'} ago`; };
   const plainDay = d => { const n = daysTo(d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); };
   const away = (href, text, cls) => { const a = el('a', cls || '', text); a.href = href; a.style.textDecoration = 'none'; return a; };
-  const drawnAs = {}, state = { calendar: {}, notes: {}, clocks: {}, rates: {}, word: {}, sun: {}, quakes: {} };
+  const drawnAs = {}, state = { calendar: {}, notes: {}, clocks: {}, rates: {}, word: {}, sun: {}, quakes: {}, scores: {} };
   const typing = host => { const i = document.activeElement; return !!i && i.tagName === 'INPUT' && host.contains(i) && !!i.value; };
-  const NAMES = { calendar: 'Calendar', notes: 'Notes', clocks: 'World clocks', rates: 'Exchange rates', word: 'Word of the day', sun: 'Sun and air', quakes: 'Earthquakes' };
+  const NAMES = { calendar: 'Calendar', notes: 'Notes', clocks: 'World clocks', rates: 'Exchange rates', word: 'Word of the day', sun: 'Sun and air', quakes: 'Earthquakes', scores: 'Soccer scores' };
   // A box with its name on top, which folds it away
   const drawOne = (k, force) => {
     if (inHand()) return;
@@ -476,7 +476,7 @@
     drawOne('clocks', true);
   };
 
-  const CLOCKED = { calendar: 1, clocks: 1, quakes: 1, sun: 1, rates: 1 }; // what they say changes as time goes by
+  const CLOCKED = { calendar: 1, clocks: 1, quakes: 1, sun: 1, rates: 1, scores: 1 }; // what they say changes as time goes by
   const DRAW = {
     calendar: (box, w, s, again) => {
       if (!w.allowed) {
@@ -657,6 +657,62 @@
       });
       if (w.list.length > 3) box.append(link0(s.more ? 'Show fewer' : `Show all ${w.list.length}`, () => { s.more = !s.more; again(); }));
       foot(box, w.failed || Date.now() - w.at > 2 * 36e5 ? `Last checked ${ago(w.at)}. ` : '', 'This is news, not a warning. Small ones can be missing. From the ', away('https://earthquake.usgs.gov/', 'US Geological Survey'), '.');
+    },
+
+    // Volunteers write the results down, so a match that is over can be without one for a while
+    scores: (box, w, s, again) => {
+      const pick = s.pick || !w.chosen.length;
+      if (pick) {
+        const some = el('div', 'choices'), full = w.chosen.length >= 5;
+        box.append(el('div', 'soft', full ? 'That’s five, the most there can be.' : 'Which leagues do you want to see?'));
+        w.all.forEach(l => {
+          const on = w.chosen.includes(l.k), b = btn('pill', l.n, () => {
+            if (!on && full) return;
+            s.pick = true;
+            ask('league', l.k);
+            data.widgets.scores = { ...w, chosen: on ? w.chosen.filter(k => k !== l.k) : [...w.chosen, l.k], leagues: on ? w.leagues.filter(x => x.k !== l.k) : [...w.leagues, { ...l, waits: true }] };
+            again();
+          });
+          b.setAttribute('aria-pressed', on);
+          if (on) b.style.cssText = `background:${c.accent};color:${c.onAccent};border-color:${c.accent}`; else if (full) b.style.opacity = '.45';
+          some.append(b);
+        });
+        box.append(some);
+        if (w.chosen.length) box.append(link0('Done', () => { s.pick = false; again(); }));
+        return;
+      }
+      const short = d => { const n = daysTo(new Date(d.getFullYear(), d.getMonth(), d.getDate())); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : d.toLocaleDateString(undefined, Math.abs(n) < 6 ? { weekday: 'long' } : { month: 'short', day: 'numeric' }); };
+      const match = m => {
+        const row = el('div', 'wrow'), when = el('div', 'when soft'), both = el('div', 'grow'), d = new Date(m.d), goals = m.x !== undefined, begun = m.d <= Date.now();
+        const playing = begun && !m.f && Date.now() - m.d < 125 * 6e4;
+        when.append(el('div', '', playing ? 'Playing' : short(d)), el('div', '', !begun || playing ? time(m.d) : m.f ? 'Full time' : 'No result yet'));
+        [[m.a, m.x, m.x > m.y], [m.b, m.y, m.y > m.x]].forEach(([team, n, won]) => {
+          const line = el('div', 'row'), name = el('div', 'grow', team);
+          name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+          line.append(name);
+          if (goals && begun) line.append(el('div', '', String(n)));
+          if (m.f && won) line.style.fontWeight = '600'; else if (m.f && goals) line.style.color = c.soft;
+          both.append(line);
+        });
+        row.append(when, both);
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', goals && begun ? `${m.a} ${m.x}, ${m.b} ${m.y}. ${short(d)}` : `${m.a} against ${m.b}. ${short(d)}, ${time(m.d)}`);
+        return row;
+      };
+      w.leagues.forEach(l => {
+        const all = s.open === l.k, done = l.done || [], next = l.next || [], a = done.slice(0, all ? 40 : 3), b = next.slice(0, all ? 40 : done.length ? 1 : 3);
+        box.append(el('div', 'wday', [l.n, (done[0] || next[0] || {}).r].filter(Boolean).join(' · ')));
+        if (l.waits) { box.append(el('div', 'soft', w.failed ? 'Couldn’t get the scores. The app will try again soon.' : 'Loading…')); return; }
+        if (!done.length && !next.length) { box.append(el('div', 'soft', 'No matches in these weeks.')); return; }
+        a.forEach(m => box.append(match(m)));
+        if (b.length && a.length) { const t = el('div', 'soft', 'Coming up'); t.style.marginTop = '6px'; box.append(t); }
+        b.forEach(m => box.append(match(m)));
+        if (a.length + b.length < done.length + next.length || all) box.append(link0(all ? 'Show fewer' : `Show all ${done.length + next.length}`, () => { s.open = all ? '' : l.k; again(); }));
+      });
+      const change = el('div');
+      change.append(link0('Change leagues', () => { s.pick = true; again(); }));
+      box.append(change);
+      foot(box, w.at && (w.failed || Date.now() - w.at > 3 * 36e5) ? `Last checked ${ago(w.at)}. ` : '', 'Volunteers add the results, so they can take a few hours. Data from ', away('https://www.openligadb.de/', 'OpenLigaDB'), ', ', away('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL'), '.');
     }
   };
   // The clocks go on, and an event that ended leaves
@@ -858,7 +914,10 @@
   const topicForm = form('comics, Android, your team', 'Follow', v => { say(topicNote, 'Looking for news…'); ask('topic', v); });
   const topicTitle = el('div', '', 'Or follow a topic');
   topicTitle.style.marginTop = '14px';
-  adder.append(topicTitle, el('div', 'soft', 'Get news about it from many sites, through Bing News.'), topicForm, topicNote);
+  // Or let the app find them. The switch itself is in the settings, with everything there is to know about it
+  const learn = btn('link', '', () => ask('interests'));
+  learn.style.padding = '0';
+  adder.append(topicTitle, el('div', 'soft', 'Get news about it from many sites, through Bing News.'), topicForm, topicNote, learn);
   // A show by its name. Only the words that were typed go to Apple's list of podcasts
   const showTitle = el('div', '', 'Or find a podcast'), showNote = el('div', 'soft'), shows = el('div');
   const showForm = form('Podcast name', 'Find', v => { shows.textContent = ''; say(showNote, 'Searching…'); ask('podcast', v); });
@@ -934,6 +993,7 @@
     drawViews();
     adder.style.display = adding || empty ? '' : 'none';
     ideas.style.display = empty ? '' : 'none';
+    learn.textContent = opts().learn ? 'Learn my interests is on' : 'Or let the feed learn my interests';
     older.textContent = data.backup ? `Restore your backup from ${new Date(data.backup).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Have a backup? Restore your sites';
     names.textContent = '';
     if (listing && !empty) {
@@ -941,11 +1001,14 @@
       data.sites.forEach(s => {
         const row = el('div', s.canAlert ? 'site many' : 'site');
         const show = btn('', undefined, () => { only = only === s.id ? null : s.id; listing = false; say(trouble, ''); drawTools(); draw(); });
-        show.append(el('div', '', s.title), el('div', 'soft', (s.group ? s.group + '. ' : '') + (s.topic ? 'Topic. ' : '') + holds(s)));
+        show.append(el('div', '', s.title), el('div', 'soft', (s.group ? s.group + '. ' : '') + (s.auto ? 'Topic, found for you. ' : s.topic ? 'Topic. ' : '') + holds(s)));
         const into = btn('link', 'Group', () => { moving = moving === s.id ? null : s.id; drawTools(); });
         into.setAttribute('aria-label', 'Group for ' + s.title);
         const gone = btn('link', 'Remove', () => { if (only === s.id) only = null; ask('remove', s.id); });
         gone.setAttribute('aria-label', 'Remove ' + s.title);
+        // A topic that came by itself can stay for good, or go for good
+        const keep = s.auto && btn('link', 'Keep', () => ask('keep', s.id));
+        if (keep) keep.setAttribute('aria-label', 'Keep ' + s.title);
         row.append(show);
         if (s.canAlert) {
           const bell = btn('link', s.alert ? 'Alerts on' : 'Alerts off', () => ask('alert', JSON.stringify({ id: s.id, on: !s.alert })));
@@ -954,7 +1017,8 @@
           if (!s.alert) bell.style.color = c.soft;
           row.append(bell, el('span', 'grow'));
         }
-        row.append(into, gone);
+        if (keep) row.append(keep); else row.append(into);
+        row.append(gone);
         box.append(row);
         if (moving === s.id) box.append(groupsFor(s));
       });
@@ -1164,12 +1228,20 @@
     const ids = new Set(data.sites.filter(s => s.group === view).map(s => s.id));
     return all.filter(s => ids.has(s.id));
   };
+  // Before the first story that was here last time, or nowhere. Not in a search, and not among the few of one site
+  const lineAt = all => {
+    if (opts().caught === false || found || only || view === PHONE) return -1;
+    const at = all.findIndex(s => s.n === 0);
+    return at >= 0 && all.slice(at).every(s => s.n === 0) ? at : -1;
+  };
   const scroller = () => document.scrollingElement || document.documentElement;
   const more = () => {
     const all = chosen(), next = all.slice(drawn, drawn + 20);
     if (!next.length) return;
     const part = document.createDocumentFragment(), first = drawn === 0;
+    const cut = lineAt(all);
     next.forEach((s, i) => {
+      if (drawn + i === cut) part.append(window.__feedShared.caughtLine(c, 'You’re all caught up', cut ? 'The stories below were here last time.' : 'Nothing new since last time. These were here before.'));
       const n = card(s);
       if (opts().animate !== false && first && i < 4) {
         n.classList.add('rise');
@@ -1184,9 +1256,9 @@
   };
   const drawEnd = () => {
     const all = chosen();
-    if (ready) say(end, found ? '' : !data.sites.length ? '' : drawn < all.length ? '' : all.length ? 'You’re all caught up.' : busy ? 'Loading your stories…' : 'No stories yet.');
+    if (ready) say(end, found ? '' : !data.sites.length ? '' : drawn < all.length ? '' : all.length ? (lineAt(all) < 0 ? 'You’re all caught up.' : 'That’s everything for now.') : busy ? 'Loading your stories…' : 'No stories yet.');
   };
-  const keyOf = () => (found ? 'search' : only || view) + '|' + chosen().map(s => [s, ...(also.get(s) || [])].map(x => x.u + (x.q || x.m || '')).join('+')).join('|') + '|' + (data.lead || '');
+  const keyOf = () => (found ? 'search' : only || view) + '|' + chosen().map(s => [s, ...(also.get(s) || [])].map(x => x.u + (x.q || x.m || '')).join('+')).join('|') + '|' + (data.lead || '') + '|' + lineAt(chosen());
   const draw = () => {
     if (waiting) { waiting.remove(); waiting = null; }
     drawnKey = keyOf();

@@ -18,6 +18,7 @@
     button{transition:opacity .16s}button:active{opacity:.55;transition-duration:.04s}.card a{transition:opacity .18s}.card a:active{opacity:.7;transition-duration:.05s}
     #later-top{display:flex;flex-wrap:wrap;align-items:center;padding:4px 16px}
     #later-top button{white-space:nowrap}#later-top span{flex:1;white-space:nowrap;color:${c.soft};font-size:13px}
+    #later-note{padding:0 16px 8px;color:${c.soft};font-size:13px}
     #later-end{padding:32px 24px;text-align:center;color:${c.soft};font-size:14px}
     .card{position:relative;padding:0 0 12px;margin:0 0 4px;border-bottom:1px solid ${c.line}}
     .card a{display:flex;flex-direction:row-reverse;align-items:flex-start;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
@@ -63,12 +64,14 @@
   const radio = el('button', '', 'My radio');
   radio.type = 'button';
   radio.addEventListener('click', () => window.GlassBridge.radio());
+  const note = el('div', '', opts().laterClean ? `Stories you’ve read leave ${opts().laterClean === 7 ? 'a week' : 'a month'} later.` : '');
+  note.id = 'later-note';
   const marks = opts().marks && window.GlassBridge && window.GlassBridge.marks ? el('button', '', 'Highlights') : null;
   if (marks) { marks.type = 'button'; marks.addEventListener('click', () => window.GlassBridge.marks()); }
   top.append(count, clear, ...(opts().radio && window.GlassBridge && window.GlassBridge.radio ? [radio] : []), ...(marks ? [marks] : []), look);
   const chips = el('div');
   chips.id = 'later-folders';
-  document.body.append(top, finder, chips, list, end);
+  document.body.append(top, finder, chips, note, list, end);
 
   let found = null; // what a search found, or null
   let data = [], folders = [], at = null, last = null, drawn = 0, ready = false, gone = 0; // at: the open folder, or null for all of them
@@ -196,6 +199,7 @@
     const left = mine().length - gone;
     count.textContent = left ? `${left} saved` : '';
     clear.style.display = mine().some(s => s.opened) ? '' : 'none';
+    note.style.display = opts().laterClean && !found && mine().some(s => s.opened) ? '' : 'none';
     end.textContent = left ? '' : at !== null ? 'This folder is empty. Tap the folder button on a saved story to move it here.' : 'Nothing saved yet. Tap the bookmark on any story to save it here.';
     end.style.display = left || found ? 'none' : '';
   };
