@@ -110,13 +110,13 @@ class Reading(unittest.TestCase):
 
     def test_when_to_read_again(self):
         now = int(NOW.timestamp() * 1000)
-        had = {"n": "PWHL", "from": "Wikipedia", "at": now - 3_600_000, "m": [], "teams": ["A"]}
+        had = {"n": "College football", "from": "Wikipedia", "at": now - 3_600_000, "m": [], "teams": ["A"]}
         asked = []
-        m.page = lambda title: asked.append(title)
-        m.make({"way": m.WAY, "leagues": {"pwhl": had}}, NOW, {"pwhl"})
+        m.wiki = lambda **w: asked.append(w)
+        m.make({"way": m.WAY, "leagues": {"cfb": had}}, NOW, {"cfb"})
         self.assertEqual(asked, [], "read an hour ago")
-        m.make({"leagues": {"pwhl": had}}, NOW, {"pwhl"})
-        self.assertEqual(len(asked), 1, "read in an older way")
+        m.make({"leagues": {"cfb": had}}, NOW, {"cfb"})
+        self.assertEqual(len(asked), len(m.CONFERENCES), "read in an older way")
 
     def test_races(self):
         last = {"MRData": {"RaceTable": {"Races": [{"season": "2026", "raceName": "Abu Dhabi Grand Prix", "date": "2026-12-06", "time": "13:00:00Z", "Results": [{"position": "1", "Driver": {"givenName": "Max", "familyName": "Verstappen"}, "Constructor": {"name": "Red Bull"}, "Time": {"time": "1:27:36.635"}, "status": "Finished"}, {"position": "2", "Driver": {"givenName": "Oscar", "familyName": "Piastri"}, "Constructor": {"name": "McLaren"}, "status": "Lapped"}]}]}}}

@@ -15,7 +15,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-AGENT = "FeedScores/1.0 (https://github.com/reaperc/feed-for-nocebo; reads results a few times a day)"
+AGENT = "FeedScores/1.0 (https://github.com/reaperc/feed-for-nocebo; reads results once an hour)"
 EAST = ZoneInfo("America/New_York")
 ZONES = {"central": "America/Chicago", "mountain": "America/Denver", "pacific": "America/Los_Angeles", "hawaii": "Pacific/Honolulu", "arizona": "America/Phoenix"}
 WIKI = "https://en.wikipedia.org/w/api.php?"
@@ -446,11 +446,11 @@ def trim(found, now):
 # What to read, in which months, and after how many hours again
 LEAGUES = {
     "nfl": ("NFL", "nflverse", nfl, {9, 10, 11, 12, 1, 2}, 0),
-    "nhl": ("NHL", "Wikipedia", nhl, {10, 11, 12, 1, 2, 3, 4, 5, 6}, 5),
-    "mlb": ("MLB", "Wikipedia", mlb, {3, 4, 5, 6, 7, 8, 9, 10, 11}, 5),
-    "cfb": ("College football", "Wikipedia", college, {8, 9, 10, 11, 12, 1}, 5),
-    "pwhl": ("PWHL", "Wikipedia", pwhl, {11, 12, 1, 2, 3, 4, 5}, 5),
-    "f1": ("Formula 1", "Jolpica", formula1, set(range(1, 13)), 3),
+    "nhl": ("NHL", "Wikipedia", nhl, {10, 11, 12, 1, 2, 3, 4, 5, 6}, 0),
+    "mlb": ("MLB", "Wikipedia", mlb, {3, 4, 5, 6, 7, 8, 9, 10, 11}, 0),
+    "cfb": ("College football", "Wikipedia", college, {8, 9, 10, 11, 12, 1}, 2),
+    "pwhl": ("PWHL", "Wikipedia", pwhl, {11, 12, 1, 2, 3, 4, 5}, 0),
+    "f1": ("Formula 1", "Jolpica", formula1, set(range(1, 13)), 0),
 }
 
 
