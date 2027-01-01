@@ -32,6 +32,8 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     fun looking(now: Boolean) {
         if (onScreen == now) return
         onScreen = now
+        main.removeCallbacks(goOn)
+        if (now) main.postDelayed(goOn, 60_000L)
         val shown = lastShown
         work { if (now) caughtUp.seen(shown) else caughtUp.left() }
     }
@@ -110,6 +112,18 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
             "clock" -> { runCatching { widgets.clocks.add(JSONObject(value)) }; tellWidgets() }
             "clock_gone" -> { runCatching { widgets.clocks.remove(JSONObject(value)) }; tellWidgets() }
             "league" -> { widgets.scores.turn(value); tellWidgets(); refreshWidgets(force = false) }
+            "google_scores" -> { widgets.scores.turnGoogle(value); tellWidgets() }
+            "team_find" -> work({ tell("teams", "none") }) { val found = widgets.scores.find(value); main.post { tell("teams", found ?: "none") } }
+            "team" -> { runCatching { widgets.scores.follow(JSONObject(value)) }; tellWidgets(); refreshWidgets(force = false) }
+            "team_gone" -> { widgets.scores.leave(value); tellWidgets() }
+            "team_alert" -> {
+                val how = runCatching { JSONObject(value) }.getOrNull() ?: return
+                if (!how.optBoolean("on") || Alerts.allowed(context)) work { ScoreAlerts.set(context, how.optString("id"), how.optBoolean("on")); main.post { tellWidgets() } }
+                else {
+                    Alerts.waitFor(context, ScoreAlerts.WAITS + how.optString("id"))
+                    onSetup("alerts")
+                }
+            }
             "pair", "pair_gone", "pair_turn" -> value.split('/').takeIf { it.size == 2 }?.let { (from, to) ->
                 when (what) { "pair" -> widgets.rates.add(from, to); "pair_gone" -> widgets.rates.remove(from, to); else -> widgets.rates.turn(from, to) }
                 tellWidgets()
@@ -127,7 +141,16 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     /** The widgets that ask a service each have a job of their own, so a slow one holds up neither the stories nor the others. */
     private fun refreshWidgets(force: Boolean) = widgets.jobs(force).forEach { job -> work { if (job()) main.post { tellWidgets() } } }
 
-    private fun tellWidgets() = work { val now = widgets.forPage(); main.post { tell("widgets", now) } }
+    private fun tellWidgets() = work { val now = widgets.forPage(); if (onScreen) ScoreAlerts.seen(context); main.post { tell("widgets", now) } }
+
+    /** While a game is on and the person looks at My feed, its score goes on by itself. Asked every minute, and the widget itself knows when it's time. */
+    private val goOn = object : Runnable {
+        override fun run() {
+            if (!onScreen) return
+            if (Widgets.isOn(context, Widgets.Kind.SCORES)) work { if (widgets.scores.refresh(false)) main.post { tellWidgets() } }
+            main.postDelayed(this, 60_000L)
+        }
+    }
 
     /** The feed was opened again: the calendar, and what has grown old. */
     fun lookAtWidgets() { tellWidgets(); refreshWidgets(force = false) }

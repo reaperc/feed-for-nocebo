@@ -35,7 +35,10 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Sun and air widget | Open-Meteo gets your town's place on the map |
 | Exchange rates widget | Frankfurter gets the currencies you picked |
 | Word of the day widget, once a day | Wiktionary |
-| Soccer scores widget | OpenLigaDB gets the leagues you picked |
+| Sports scores widget | SportScore gets the leagues you picked, the teams you follow there, and the name you type when you look for a team. OpenLigaDB gets the leagues it's asked for, which are some of the soccer ones. |
+| Scores for the NFL, the NHL, MLB, college football, the PWHL, and Formula 1 | GitHub, for one small file on this project's page. It's the same file for everyone, so GitHub can't tell which leagues or teams you picked. |
+| A notification with the final score, if you turn it on | The same places, in the background, around the time your team's game should be over |
+| The button for a sport like golf or the UFC | Nothing until you tap it. Then Google gets the name of that sport. |
 | Earthquakes widget | The US Geological Survey. It sends the same list to everyone, and your phone picks out the ones near you, so it never learns your town. |
 | Adding a city to World clocks | Nothing if what you typed is on your phone's own list of cities. Otherwise, Open-Meteo gets it. |
 | Reading view and Read later | The article's own site. For a story from News, Google comes first, because only Google knows where the article is. |
@@ -49,7 +52,7 @@ The app has no tracking, no analytics, and no server of its own. Your lists, not
 | Looking for a new version, once a day | GitHub |
 | Updating, when you tap **Update** | GitHub, which sends the app file |
 
-Sun and air, Exchange rates, Word of the day, Soccer scores, and Earthquakes only connect while you have them turned on. The app keeps each one's last answer on your phone, so there's something to show if the service doesn't answer.
+Sun and air, Exchange rates, Word of the day, Sports scores, and Earthquakes only connect while you have them turned on. The app keeps each one's last answer on your phone, so there's something to show if the service doesn't answer.
 
 You can turn off the card of the day, saving for offline, and the notice about new versions. With an alert on, the app also asks that website, topic, channel, or podcast every few hours in the background.
 
@@ -71,7 +74,7 @@ Your phone translates stories by itself. The translator is part of the app, and 
 
 The reading view remembers where you stopped in a story. That stays on your phone, without the story's address, and it's forgotten after 60 days. Turning off **Keep your place** forgets it right away.
 
-A backup file holds your settings, lists, folders, profiles, alerts, what you've lined up to play, highlights, notes, countdowns, clocks, currencies, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
+A backup file holds your settings, lists, folders, profiles, alerts, what you've lined up to play, highlights, notes, countdowns, clocks, currencies, leagues, teams, and town in plain text, so anyone who opens it can read them. Your Google sign-in and your calendar events aren't in it.
 
 ## What Copy diagnostics holds
 

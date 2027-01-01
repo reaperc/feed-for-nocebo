@@ -98,7 +98,7 @@ class Widgets(private val context: Context) {
                 Kind.WORD -> Kept(context, WordOfDay.KEPT).report()
                 Kind.SUN -> Kept(context, SunAir.KEPT).report()
                 Kind.QUAKES -> Kept(context, Quakes.KEPT).report()
-                Kind.SCORES -> Scores(context).chosen().size.toString() + " " + Kept(context, Scores.KEPT).report()
+                Kind.SCORES -> Scores(context).report()
                 else -> "on"
             }
         }

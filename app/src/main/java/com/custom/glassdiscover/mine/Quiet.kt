@@ -88,7 +88,7 @@ object Quiet {
 
     // ---- when it's over ------------------------------------------------------------------------
 
-    private fun untilEnd(context: Context): Long {
+    internal fun untilEnd(context: Context): Long {
         val now = Calendar.getInstance().apply { timeInMillis = Modes.clock() }
         val passed = (now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)) * 60_000L + now.get(Calendar.SECOND) * 1000L
         return (to(context) * 60_000L - passed).let { if (it <= 0) it + DAY * 60_000L else it }

@@ -452,6 +452,76 @@
     return waitingInView;
   };
 
+  // What Google draws above the stories, its banner and the search box, gets the corners of the stories. Only what can
+  // be seen as a box of its own: most of the time the logo stands on the page's own color, and then there is nothing to round
+  const roundTop = (firstCard, feedList, showTop) => {
+    const look = window.__feedLook || {}, usual = { cards: 16, outlined: 16, bubbles: 28, glass: 22 }[look.shape] || 16;
+    const own = look.corners >= 0 ? look.corners : -1, wide = document.documentElement.clientWidth;
+    const inset = !!{ cards: 1, outlined: 1, bubbles: 1, glass: 1 }[look.shape] || own !== 0;
+    const was = Array.from(document.querySelectorAll('[data-feed-top]')), now = new Map();
+    let count = 0;
+    if (!showTop && !was.length) return;
+    if (showTop && firstCard) {
+      if (window.scrollY > window.innerHeight) return;
+      const end = firstCard.getBoundingClientRect().top + window.scrollY + 2;
+      const clear = c => !c || c === 'transparent' || /,\s*0\)$/.test(c) && /^rgba/.test(c);
+      const page = window.getComputedStyle(document.body).backgroundColor, ground = look.page || '', hexOf = page + ground;
+      const hex = /^#/.test(ground) ? `rgb(${[1, 3, 5].map(i => parseInt(ground.slice(i, i + 2), 16)).join(', ')})` : ground;
+      // The stories and everything in them are passed over as a whole, since this runs often
+      const above = [], walk = at => { for (const el of at.children) if (el !== feedList && el !== firstCard && !el.matches('style, script, link, svg, [data-tweed-card], .feed-tool, [data-feed-added], [data-feed-layer], g-bottom-sheet')) { above.push(el); walk(el); } };
+      walk(document.body);
+      count = above.length;
+      // Measured again only when something up there is new, grew, or moved, and now and then for a color that came late
+      const size = el => { const r = el.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); };
+      const sign = [above.length, Math.round(end), own, look.shape, hexOf, ...was.map(size)].join();
+      if (window.__feedTopSign === sign && was.length === (window.__feedTopCount || 0) && Date.now() - window.__feedTopAt < 3000) return;
+      above.forEach(el => {
+        if (/^(INPUT|TEXTAREA)$/.test(el.tagName) || el.contains(firstCard) || el.contains(feedList)) return;
+        const r = el.getBoundingClientRect();
+        if (r.height < 36 || r.width < wide * 0.6 || r.bottom + window.scrollY > end || r.height > window.innerHeight * 0.5) return;
+        const s = window.getComputedStyle(el), c = s.backgroundColor;
+        // One that is open over the page is no part of the top any more
+        if (s.position === 'fixed' && r.height > 200) return;
+        let over = el.parentElement;
+        while (over && !now.has(over)) over = over.parentElement;
+        const seen = el.tagName === 'IMG' || !clear(c) && (over || c !== page && c !== hex) || /url\(|gradient/.test(s.backgroundImage || '') || !!s.boxShadow && /\d/.test(s.boxShadow);
+        if (!seen) return;
+        const box = el.querySelector('input:not([type=hidden]), textarea');
+        if (over) {
+          const o = over.getBoundingClientRect(), same = Math.abs(o.left - r.left) < 3 && Math.abs(o.right - r.right) < 3;
+          // Drawn right over the banner or its edge, so it must not stick out of the round corners
+          if (same && (Math.abs(o.top - r.top) < 3 && Math.abs(o.bottom - r.bottom) < 3)) return now.set(el, 'same');
+          if (same && Math.abs(o.top - r.top) < 3) return now.set(el, 'upper');
+          if (same && Math.abs(o.bottom - r.bottom) < 3) return now.set(el, 'lower');
+          if (!box || now.get(over) !== 'banner' && now.get(over) !== 'edge') return;
+        }
+        // Google's search box is round already, so it only follows when Corners is set to something
+        if (box && r.height < 90) { if (own >= 0) now.set(el, 'search'); return; }
+        if (!inset) return now.set(el, 'banner');
+        const edge = r.left <= 1 && r.right >= wide - 1 || el.getAttribute('data-feed-top') === 'edge';
+        const loose = /^(static|relative|sticky)?$/.test(s.position || '') && /^(block|flex|grid|flow-root)$/.test(s.display) && !/flex|grid/.test(window.getComputedStyle(el.parentElement).display);
+        // One that touches the first story gets the room that stories leave between each other
+        if (edge && loose && r.bottom + window.scrollY > end - 8) el.setAttribute('data-feed-top-gap', '');
+        now.set(el, edge && loose ? 'edge' : 'banner');
+      });
+    }
+    was.forEach(el => { if (!now.has(el)) el.removeAttribute('data-feed-top'); });
+    now.forEach((how, el) => { if (el.getAttribute('data-feed-top') !== how) el.setAttribute('data-feed-top', how); });
+    const round = (own < 0 ? usual : own) + 'px', css = !now.size ? '' : `
+      [data-feed-top="banner"], [data-feed-top="edge"], [data-feed-top="same"] { border-radius: ${round} !important; }
+      [data-feed-top="edge"] { margin-left: 8px !important; margin-right: 8px !important; width: auto !important; max-width: none !important; }
+      [data-feed-top="edge"][data-feed-top-gap] { margin-bottom: 10px !important; }
+      [data-feed-top="upper"] { border-radius: ${round} ${round} 0 0 !important; } [data-feed-top="lower"] { border-radius: 0 0 ${round} ${round} !important; }
+      [data-feed-top="search"] { border-radius: ${own < 0 ? '' : round} !important; }`;
+    let style = document.getElementById('feed-top-style');
+    if (!style && css) { style = document.createElement('style'); style.id = 'feed-top-style'; document.head.appendChild(style); }
+    if (style && style.textContent !== css) style.textContent = css;
+    // As it stands now, with its new edges
+    window.__feedTopCount = now.size;
+    window.__feedTopAt = Date.now();
+    window.__feedTopSign = !showTop ? '' : [count, Math.round(firstCard.getBoundingClientRect().top + window.scrollY + 2), own, look.shape, window.getComputedStyle(document.body).backgroundColor + (look.page || ''), ...Array.from(now.keys()).map(el => { const r = el.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })].join();
+  };
+
   const applyDiscoverCleanup = () => {
     // 1. Keep Google's built-in theme synced with user preference (cs=2 dark / cs=1 light)
     //    Only before the feed is first shown: later on it would reload the page under the reader
@@ -476,7 +546,8 @@
 
       const waiting = useFullWidth(feedList, (window.__feedOptions || {}).fullWidth !== false);
 
-      // With Google's logo and search box shown, everything above card #1 stays as Google made it
+      // With Google's logo and search box shown, everything above card #1 stays as Google made it, but for its corners
+      try { roundTop(firstCard, feedList, showTop); } catch (e) { console.log('[GlassDiscover] top: ' + e.message); }
       if (!showTop && window.scrollY < window.innerHeight) {
       // Collapse top spacing above card #1 without touching Google's card styles
       let anc = feedList.parentElement;

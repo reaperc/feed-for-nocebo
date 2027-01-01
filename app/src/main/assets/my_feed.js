@@ -426,7 +426,7 @@
   const away = (href, text, cls) => { const a = el('a', cls || '', text); a.href = href; a.style.textDecoration = 'none'; return a; };
   const drawnAs = {}, state = { calendar: {}, notes: {}, clocks: {}, rates: {}, word: {}, sun: {}, quakes: {}, scores: {} };
   const typing = host => { const i = document.activeElement; return !!i && i.tagName === 'INPUT' && host.contains(i) && !!i.value; };
-  const NAMES = { calendar: 'Calendar', notes: 'Notes', clocks: 'World clocks', rates: 'Exchange rates', word: 'Word of the day', sun: 'Sun and air', quakes: 'Earthquakes', scores: 'Soccer scores' };
+  const NAMES = { calendar: 'Calendar', notes: 'Notes', clocks: 'World clocks', rates: 'Exchange rates', word: 'Word of the day', sun: 'Sun and air', quakes: 'Earthquakes', scores: 'Sports scores' };
   // A box with its name on top, which folds it away
   const drawOne = (k, force) => {
     if (inHand()) return;
@@ -474,6 +474,15 @@
     s.found = found === 'none' ? [] : found;
     s.says = found === 'none' ? 'Couldn’t connect. Check your connection and try again.' : found.length ? 'Pick one:' : 'No city found with that name. Try the English spelling, or a bigger city nearby.';
     drawOne('clocks', true);
+  };
+
+  // What the search for a team found
+  const teams = found => {
+    const s = state.scores;
+    if (!s.adding) return;
+    s.found = found === 'none' ? [] : found;
+    s.says = found === 'none' ? 'Couldn’t connect. Check your connection and try again.' : found.length ? 'Pick one:' : 'No team found with that name.';
+    drawOne('scores', true);
   };
 
   const CLOCKED = { calendar: 1, clocks: 1, quakes: 1, sun: 1, rates: 1, scores: 1 }; // what they say changes as time goes by
@@ -659,60 +668,157 @@
       foot(box, w.failed || Date.now() - w.at > 2 * 36e5 ? `Last checked ${ago(w.at)}. ` : '', 'This is news, not a warning. Small ones can be missing. From the ', away('https://earthquake.usgs.gov/', 'US Geological Survey'), '.');
     },
 
-    // Volunteers write the results down, so a match that is over can be without one for a while
+    // Live where a source has it. Where volunteers write the results down, a game that is over can be without one for a while
     scores: (box, w, s, again) => {
-      const pick = s.pick || !w.chosen.length;
-      if (pick) {
-        const some = el('div', 'choices'), full = w.chosen.length >= 5;
-        box.append(el('div', 'soft', full ? 'That’s five, the most there can be.' : 'Which leagues do you want to see?'));
-        w.all.forEach(l => {
-          const on = w.chosen.includes(l.k), b = btn('pill', l.n, () => {
-            if (!on && full) return;
-            s.pick = true;
-            ask('league', l.k);
-            data.widgets.scores = { ...w, chosen: on ? w.chosen.filter(k => k !== l.k) : [...w.chosen, l.k], leagues: on ? w.leagues.filter(x => x.k !== l.k) : [...w.leagues, { ...l, waits: true }] };
-            again();
+      const now = Date.now(), teams = w.teams || [], google = w.google || [], from = new Set();
+      const change = more => { data.widgets.scores = { ...w, ...more }; again(); };
+      const on = b => { b.setAttribute('aria-pressed', true); b.style.cssText = `background:${c.accent};color:${c.onAccent};border-color:${c.accent}`; };
+      const part = text => { const t = el('div', 'wday', text); box.append(t); return t; };
+
+      // ---- picking leagues, and what only Google has
+      if (s.pick || !w.chosen.length && !teams.length && !google.length && !s.adding) {
+        const full = w.chosen.length >= w.most;
+        box.append(el('div', 'soft', full ? `That’s ${w.most}, the most there can be.` : 'Which leagues do you want to see?'));
+        [...new Set(w.all.map(l => l.g))].forEach(g => {
+          const some = el('div', 'choices');
+          part(g);
+          w.all.filter(l => l.g === g).forEach(l => {
+            const has = w.chosen.includes(l.k), b = btn('pill', l.n, () => {
+              if (!has && full) return;
+              s.pick = true;
+              ask('league', l.k);
+              change({ chosen: has ? w.chosen.filter(k => k !== l.k) : [...w.chosen, l.k], leagues: has ? w.leagues.filter(x => x.k !== l.k) : [...w.leagues, { ...l, waits: true }] });
+            });
+            b.setAttribute('aria-pressed', false);
+            if (has) on(b); else if (full) b.style.opacity = '.45';
+            some.append(b);
           });
-          b.setAttribute('aria-pressed', on);
-          if (on) b.style.cssText = `background:${c.accent};color:${c.onAccent};border-color:${c.accent}`; else if (full) b.style.opacity = '.45';
-          some.append(b);
+          box.append(some);
         });
-        box.append(some);
-        if (w.chosen.length) box.append(link0('Done', () => { s.pick = false; again(); }));
+        part('Scores on Google');
+        box.append(el('div', 'soft', 'No free source has these, so you get a button that opens Google’s scores.'));
+        const turn = name => { const has = google.find(x => x.toLowerCase() === name.toLowerCase()); if (!has && google.length >= 12) return; s.pick = true; ask('google_scores', has || name); change({ google: has ? google.filter(x => x !== has) : [...google, name] }); };
+        const some = el('div', 'choices');
+        [...new Set([...w.offers, ...google])].forEach(name => { const b = btn('pill', name, () => turn(name)); b.setAttribute('aria-pressed', false); if (google.includes(name)) on(b); some.append(b); });
+        const f = form('Another sport or league', 'Add', name => turn(name.trim().slice(0, 40)));
+        f.field.autocapitalize = 'words';
+        box.append(some, f);
+        if (w.chosen.length || teams.length || google.length) box.append(link0('Done', () => { s.pick = false; again(); }));
         return;
       }
+
+      // ---- one game
       const short = d => { const n = daysTo(new Date(d.getFullYear(), d.getMonth(), d.getDate())); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : d.toLocaleDateString(undefined, Math.abs(n) < 6 ? { weekday: 'long' } : { month: 'short', day: 'numeric' }); };
-      const match = m => {
-        const row = el('div', 'wrow'), when = el('div', 'when soft'), both = el('div', 'grow'), d = new Date(m.d), goals = m.x !== undefined, begun = m.d <= Date.now();
-        const playing = begun && !m.f && Date.now() - m.d < 125 * 6e4;
-        when.append(el('div', '', playing ? 'Playing' : short(d)), el('div', '', !begun || playing ? time(m.d) : m.f ? 'Full time' : 'No result yet'));
-        [[m.a, m.x, m.x > m.y], [m.b, m.y, m.y > m.x]].forEach(([team, n, won]) => {
+      const match = (m, credit) => {
+        from.add(credit);
+        const row = el('div', 'wrow'), when = el('div', 'when soft'), both = el('div', 'grow'), points = m.x !== undefined, begun = m.d <= now || m.f || m.l;
+        // Of some games only the day is known, and it is the day where they were played
+        const d = m.day ? dayOf(m.day) : new Date(m.d), day = m.day ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : short(d);
+        const playing = m.l || begun && !m.f && !m.off && credit === 'OpenLigaDB' && now - m.d < 125 * 6e4;
+        const state = m.off ? m.off : m.l ? m.s || 'Playing' : playing ? time(m.d) : m.f ? 'Final' : begun ? 'No result yet' : m.day ? '' : time(m.d);
+        when.append(el('div', '', playing ? m.l ? 'Live' : 'Playing' : day), el('div', '', state));
+        if (playing) { when.firstChild.style.color = c.accent; when.firstChild.style.fontWeight = '600'; }
+        [[m.a, m.x, 1], [m.b, m.y, 2]].forEach(([team, n, side]) => {
           const line = el('div', 'row'), name = el('div', 'grow', team);
           name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
           line.append(name);
-          if (goals && begun) line.append(el('div', '', String(n)));
-          if (m.f && won) line.style.fontWeight = '600'; else if (m.f && goals) line.style.color = c.soft;
+          if (points && begun) line.append(el('div', '', String(n)));
+          if (m.f && m.w === side) line.style.fontWeight = '600'; else if (m.f && points) line.style.color = c.soft;
           both.append(line);
         });
+        const small = [m.c, m.e].filter(Boolean).join(' · ');
+        if (small) both.append(el('div', 'soft', small));
         row.append(when, both);
         row.setAttribute('role', 'group');
-        row.setAttribute('aria-label', goals && begun ? `${m.a} ${m.x}, ${m.b} ${m.y}. ${short(d)}` : `${m.a} against ${m.b}. ${short(d)}, ${time(m.d)}`);
+        row.setAttribute('aria-label', (points && begun ? `${m.a} ${m.x}, ${m.b} ${m.y}. ` : `${m.a} against ${m.b}. `) + [playing ? m.l ? 'Live' : 'Playing' : day, state, small].filter(Boolean).join(', '));
         return row;
       };
+      const waits = bad => box.append(el('div', 'soft', bad ? 'Couldn’t get the scores. The app will try again soon.' : 'Loading…'));
+
+      // ---- the teams that the person follows
+      teams.forEach(t => {
+        const open = s.team === t.id, name = btn('wday', t.n, () => { s.team = open ? '' : t.id; again(); });
+        name.style.cssText = 'display:block;min-height:36px;text-align:left;width:100%';
+        name.setAttribute('aria-expanded', open);
+        name.setAttribute('aria-label', `${t.n}, ${t.of}. Options`);
+        box.append(name);
+        if (open) {
+          const line = el('div', 'row wrap'), put = more => change({ teams: teams.map(x => x === t ? { ...t, ...more } : x) });
+          line.append(btn('link', t.alert ? 'Stop final score alerts' : 'Tell me the final score', () => { ask('team_alert', JSON.stringify({ id: t.id, on: !t.alert })); s.team = ''; if (t.alert) put({ alert: false }); else again(); }),
+            btn('link', 'Unfollow', () => { ask('team_gone', t.id); s.team = ''; change({ teams: teams.filter(x => x !== t) }); }));
+          box.append(line);
+        }
+        if (t.waits) return waits(t.bad);
+        if (!t.last && !t.next) return box.append(el('div', 'soft', 'No games to show right now.'));
+        if (t.last) box.append(match(t.last, t.from));
+        if (t.next) box.append(match(t.next, t.from));
+      });
+      if (s.adding) {
+        part('Follow a team');
+        const note1 = el('div', 'soft'), close = () => Object.assign(s, { adding: false, found: [], says: '' });
+        const f = form('Team or tennis player', 'Find', name => { s.found = []; s.says = 'Searching…'; ask('team_find', name); say(note1, s.says); });
+        f.field.autocapitalize = 'words';
+        say(note1, s.says || '');
+        box.append(f, note1);
+        (s.found || []).forEach(t => {
+          const id = t.at + '/' + (t.s || t.n), pick = btn('wrow', undefined, () => { close(); ask('team', JSON.stringify(t)); if (teams.some(x => x.id === id)) again(); else change({ teams: [...teams, { id, n: t.n, of: t.of, waits: true }] }); }), words = el('div', 'grow');
+          words.append(el('div', '', t.n), el('div', 'soft', t.of));
+          pick.append(words);
+          box.append(pick);
+        });
+        box.append(link0('Cancel', () => { close(); again(); }));
+      }
+
+      // ---- the leagues
       w.leagues.forEach(l => {
         const all = s.open === l.k, done = l.done || [], next = l.next || [], a = done.slice(0, all ? 40 : 3), b = next.slice(0, all ? 40 : done.length ? 1 : 3);
-        box.append(el('div', 'wday', [l.n, (done[0] || next[0] || {}).r].filter(Boolean).join(' · ')));
-        if (l.waits) { box.append(el('div', 'soft', w.failed ? 'Couldn’t get the scores. The app will try again soon.' : 'Loading…')); return; }
-        if (!done.length && !next.length) { box.append(el('div', 'soft', 'No matches in these weeks.')); return; }
-        a.forEach(m => box.append(match(m)));
+        part([l.n, (done[0] || next[0] || {}).r].filter(Boolean).join(' · '));
+        if (l.waits) return waits(l.bad);
+        if (l.races) {
+          from.add(l.from);
+          const last = l.races.filter(r => r.f).pop(), coming = l.races.find(r => !r.f && r.d > now);
+          if (last) {
+            box.append(el('div', '', `${last.n}, ${new Date(last.d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`));
+            last.top.slice(0, all ? 10 : 3).forEach((r, i) => {
+              const row = el('div', 'wrow'), words = el('div', 'grow');
+              words.append(el('div', '', r[0]), el('div', 'soft', r[1]));
+              const place = el('div', 'soft', String(i + 1));
+              place.style.minWidth = '1.2em';
+              row.append(place, words, el('div', 'soft', r[2]));
+              box.append(row);
+            });
+          }
+          if (coming) { const d = new Date(coming.d); box.append(el('div', 'soft', `Next: ${coming.n}, ${plainDay(d)}, ${time(coming.d)}`)); }
+          if (last && last.top.length > 3) box.append(link0(all ? 'Show fewer' : 'Show the first ten', () => { s.open = all ? '' : l.k; again(); }));
+          if (!last && !coming) box.append(el('div', 'soft', 'No races to show right now.'));
+          return;
+        }
+        if (!done.length && !next.length) { box.append(el('div', 'soft', 'No games to show right now.')); return; }
+        a.forEach(m => box.append(match(m, l.from)));
         if (b.length && a.length) { const t = el('div', 'soft', 'Coming up'); t.style.marginTop = '6px'; box.append(t); }
-        b.forEach(m => box.append(match(m)));
+        b.forEach(m => box.append(match(m, l.from)));
         if (a.length + b.length < done.length + next.length || all) box.append(link0(all ? 'Show fewer' : `Show all ${done.length + next.length}`, () => { s.open = all ? '' : l.k; again(); }));
       });
-      const change = el('div');
-      change.append(link0('Change leagues', () => { s.pick = true; again(); }));
-      box.append(change);
-      foot(box, w.at && (w.failed || Date.now() - w.at > 3 * 36e5) ? `Last checked ${ago(w.at)}. ` : '', 'Volunteers add the results, so they can take a few hours. Data from ', away('https://www.openligadb.de/', 'OpenLigaDB'), ', ', away('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL'), '.');
+      if (google.length) {
+        const some = el('div', 'choices');
+        part('Scores on Google');
+        google.forEach(name => { const a = away('https://www.google.com/search?q=' + encodeURIComponent(name + ' scores'), name, 'pill'); a.style.cssText += ';display:inline-flex;align-items:center;color:inherit'; some.append(a); });
+        box.append(some);
+      }
+      const last = el('div', 'row wrap');
+      if (!s.adding) last.append(teams.length < 12 ? btn('link', 'Follow a team', () => { s.adding = true; again(); HOSTS.scores.querySelector('input').focus(); }) : '');
+      last.append(btn('link', 'Change leagues', () => { s.pick = true; s.adding = false; again(); }));
+      last.style.marginLeft = '-6px';
+      box.append(last);
+
+      // ---- whose work it is
+      const by = [], lic = (href, text) => away(href, text);
+      if (from.has('SportScore')) by.push(['Powered by ', away('https://sportscore.com/', 'SportScore'), '. ']);
+      if (from.has('OpenLigaDB')) by.push(['Soccer results from ', away('https://www.openligadb.de/', 'OpenLigaDB'), ' (', lic('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL'), '), where volunteers add them. ']);
+      if (from.has('nflverse')) by.push(['NFL from ', away('https://github.com/nflverse/nflverse-data', 'nflverse'), ' (', lic('https://creativecommons.org/licenses/by/4.0/', 'CC BY'), '), soon after each game. ']);
+      if (from.has('Wikipedia')) by.push(['Hockey, baseball, and college football from the season pages on ', away('https://en.wikipedia.org/', 'Wikipedia'), ' (', lic('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '), mostly by the next day. ']);
+      if (from.has('Jolpica')) by.push(['Formula 1 from ', away('https://github.com/jolpica/jolpica-f1', 'Jolpica'), ' (', lic('https://creativecommons.org/licenses/by-nc-sa/4.0/', 'CC BY-NC-SA'), '). ']);
+      if (by.length) foot(box, ...by.flat());
     }
   };
   // The clocks go on, and an event that ended leaves
@@ -1334,7 +1440,7 @@
   }, { passive: true });
 
   window.__mine = {
-    show, towns, podcasts, restack, cities,
+    show, towns, podcasts, restack, cities, teams,
     widgets: now => { data.widgets = keepOrder(now); if (scroller().scrollTop < 80) { place(); drawWidgets(); } else late = true; },
     // Draws down to a story by chance, so that it can be shown. Only among the newest ones
     reach: good => {

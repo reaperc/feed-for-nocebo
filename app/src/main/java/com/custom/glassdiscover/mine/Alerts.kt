@@ -109,6 +109,7 @@ object Alerts {
         val app = context.applicationContext ?: context
         val jobs = app.getSystemService(JobScheduler::class.java) ?: return
         Quiet.plan(app)
+        ScoreAlerts.plan(app)
         if (on(app).isEmpty() || !allowed(app)) return jobs.cancel(JOB)
         val every = HOURS[FeedOptions.get(app, FeedOptions.ALERTS)] * 3_600_000L
         if (jobs.getPendingJob(JOB)?.intervalMillis == every) return
@@ -120,7 +121,7 @@ object Alerts {
 
         override fun onStartJob(params: JobParameters): Boolean {
             Thread {
-                runCatching { if (params.jobId == Quiet.JOB) Quiet.tell(applicationContext) else look(applicationContext) { stopped } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
+                runCatching { when (params.jobId) { Quiet.JOB -> Quiet.tell(applicationContext); ScoreAlerts.JOB -> ScoreAlerts.look(applicationContext); else -> look(applicationContext) { stopped } } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
                 jobFinished(params, false)
             }.start()
             return true

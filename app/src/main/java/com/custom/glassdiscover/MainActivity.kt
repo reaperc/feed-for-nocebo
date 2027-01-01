@@ -31,6 +31,8 @@ import com.custom.glassdiscover.settings.Page
 import com.custom.glassdiscover.settings.Plan
 import com.custom.glassdiscover.settings.SettingsScreen
 import com.custom.glassdiscover.settings.Special
+import com.custom.glassdiscover.start.QuickStart
+import com.custom.glassdiscover.start.Tips
 import com.custom.glassdiscover.theme.Backup
 import com.custom.glassdiscover.theme.FeedOptions
 import com.custom.glassdiscover.theme.FeedSource
@@ -270,7 +272,31 @@ class MainActivity : Activity() {
 
         savedInstanceState?.getBundle("settings")?.let { settings.restore(it) }
         updateSetupStatus()
+        // Somebody who came for one thing from the feed gets that first
+        val sent = intent?.hasExtra("go") == true
         goTo(intent)
+        if (!sent && QuickStart.isDue(this)) startQuick()
+    }
+
+    private var quickStart: QuickStart? = null
+
+    private fun startQuick() {
+        quickStart?.hide(over = false)
+        // The page below is out of reach for a screen reader, too
+        setupContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        quickStart = QuickStart(
+            this, ::dialogTheme, onLook = { lookChanged() },
+            onRestore = { quickStartGone(); pick(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), PICK_RESTORE) },
+            onDone = { quickStartGone() }
+        ).also { it.show() }
+    }
+
+    private fun quickStartGone() {
+        quickStart = null
+        setupContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        ThemePreferences.noteWebChange(this)
+        while (settings.back()) Unit
+        updateSetupStatus()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -280,6 +306,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Framework back handling is enough here")
     override fun onBackPressed() {
+        if (quickStart?.back() == true) return
         when {
             webPanel.visibility != View.VISIBLE -> if (!settings.back()) {
                 @Suppress("DEPRECATION")
@@ -374,6 +401,7 @@ class MainActivity : Activity() {
         if (go == "alerts") return askForAlerts()
         if (go == "calendar") { fromFeed = true; return askForCalendar() }
         if (webPanel.visibility == View.VISIBLE) return
+        quickStart?.let { it.hide(over = false); quickStartGone() }
         when (go) {
             "backup" -> settings.open(Page.BACKUP, textBackup)
             "list" -> settings.open(Page.BACKUP, requireViewById(R.id.text_list))
@@ -435,10 +463,11 @@ class MainActivity : Activity() {
     private fun answered() {
         val id = Alerts.waiting(this) ?: return
         Alerts.doneWaiting(this)
-        val name = MySites(this).list().firstOrNull { it.id == id }?.title ?: return
+        val score = id.startsWith(com.custom.glassdiscover.mine.ScoreAlerts.WAITS)
+        val name = (if (score) com.custom.glassdiscover.mine.Scores(this).teams().firstOrNull { com.custom.glassdiscover.mine.ScoreAlerts.WAITS + it.id == id }?.name else MySites(this).list().firstOrNull { it.id == id }?.title) ?: return
         if (!Alerts.allowed(this)) return Toast.makeText(this, R.string.alerts_not_allowed, Toast.LENGTH_LONG).show()
-        Alerts.set(this, id, true)
-        Toast.makeText(this, getString(R.string.alerts_on, name), Toast.LENGTH_LONG).show()
+        if (score) com.custom.glassdiscover.mine.ScoreAlerts.set(this, id.removePrefix(com.custom.glassdiscover.mine.ScoreAlerts.WAITS), true) else Alerts.set(this, id, true)
+        Toast.makeText(this, getString(if (score) R.string.scores_on else R.string.alerts_on, name), Toast.LENGTH_LONG).show()
         ThemePreferences.noteWebChange(this)
         // Back to the feed, which waits behind this screen
         finish()
@@ -703,7 +732,7 @@ class MainActivity : Activity() {
         }
         val canDrawOverlays = Settings.canDrawOverlays(this)
         val batteryOk = OverlayDiagnostics.isBatteryUnrestricted(this)
-        val signedIn = webViewController.hasGoogleSessionCookie()
+        val signedIn = com.custom.glassdiscover.web.GoogleAccount.isIn(this)
         val serviceReady = isServiceDiscoverable(ACTION_LAUNCHER3_OVERLAY)
         val snap = OverlayDiagnostics.snapshot(this)
         var steps = if (canDrawOverlays) 0 else 1
@@ -723,7 +752,7 @@ class MainActivity : Activity() {
             if (signedIn) R.drawable.status_dot_ok else R.drawable.status_dot_warn
         )
         textGoogleStatus.text = getString(
-            if (signedIn) R.string.step_google_ok else R.string.step_google_needed
+            if (signedIn) R.string.step_google_ok else if (com.custom.glassdiscover.web.GoogleAccount.state(this) == com.custom.glassdiscover.web.GoogleAccount.State.ENDED) R.string.step_google_ended else R.string.step_google_needed
         )
         btnSignIn.visibility = if (signedIn) View.GONE else View.VISIBLE
         badgeGoogleOk.visibility = if (signedIn) View.VISIBLE else View.GONE
@@ -807,6 +836,14 @@ class MainActivity : Activity() {
             Special.VOICE_BETTER -> visit(com.custom.glassdiscover.listen.Voices.BETTER_PAGE)
             Special.VOICE_CHOOSE -> if (runCatching { startActivity(com.custom.glassdiscover.listen.Voices.settings) }.isFailure) Toast.makeText(this, R.string.voice_choose_not, Toast.LENGTH_LONG).show()
             Special.PREVIEW -> openWebPanel(WebPage.FEED)
+            Special.TIPS -> {
+                Tips.start(this)
+                Toast.makeText(this, R.string.help_tips_ready, Toast.LENGTH_LONG).show()
+            }
+            Special.QUICK_START -> {
+                QuickStart.again(this)
+                startQuick()
+            }
             Special.DIAGNOSTICS -> {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("${Launcher.APP} diagnostics", OverlayDiagnostics.buildSummary(this)))
@@ -1023,7 +1060,7 @@ class MainActivity : Activity() {
     private fun changeOption(option: FeedOptions.Option) {
         val now = FeedOptions.get(this, option)
         if (SettingsScreen.isSwitch(option)) {
-            FeedOptions.set(this, option, 1 - now)
+            if (!FeedOptions.set(this, option, 1 - now)) return Toast.makeText(this, R.string.tabs_one_stays, Toast.LENGTH_LONG).show()
             optionChanged(option)
             return
         }
@@ -1150,6 +1187,7 @@ class MainActivity : Activity() {
         if (opensNow() == source) return
         // A tab that always opens first would win over this choice, so it goes along
         FeedOptions.firstTab(this)?.let { if (!source.opensOtherApp) FeedOptions.setFirstTab(this, source) }
+        FeedOptions.showTab(this, source)
         ThemePreferences.setFeedSource(this, source)
         updateSetupStatus()
     }

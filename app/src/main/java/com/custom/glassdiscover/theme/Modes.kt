@@ -117,8 +117,7 @@ object Modes {
     /** The tab that a mode opens with, or null. My feed only counts with something in it. */
     fun tab(context: Context, mode: Mode? = now(context)): FeedSource? {
         val tab = TABS.getOrNull(FeedOptions.get(context, (mode ?: return null).tab) - 1) ?: return null
-        if (tab == FeedSource.MINE && (!FeedOptions.isOn(context, FeedOptions.MY_TAB) || MySites(context).list().isEmpty())) return null
-        if (tab == FeedSource.LATER && !FeedOptions.isOn(context, FeedOptions.LATER_TAB)) return null
+        if (!FeedOptions.shows(context, tab) || tab == FeedSource.MINE && MySites(context).list().isEmpty()) return null
         return tab
     }
 

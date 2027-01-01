@@ -140,4 +140,21 @@
     <item type="id" name="row_profile_add" />
     <item type="id" name="edit_profile" />
     <item type="id" name="quick_profiles" />
+    <item type="id" name="quick_start" />
+    <item type="id" name="quick_start_scroll" />
+    <item type="id" name="quick_start_next" />
+    <item type="id" name="quick_start_skip" />
+    <item type="id" name="quick_start_text" />
+    <item type="id" name="quick_start_backup" />
+    <item type="id" name="quick_start_edit" />
+    <item type="id" name="quick_start_add" />
+    <item type="id" name="quick_start_said" />
+    <item type="id" name="quick_start_named" />
+    <item type="id" name="quick_start_left" />
+    <item type="id" name="tips" />
+    <item type="id" name="tips_text" />
+    <item type="id" name="tips_skip" />
+    <item type="id" name="tips_next" />
+    <item type="id" name="row_tips" />
+    <item type="id" name="row_quick_start" />
 </resources>

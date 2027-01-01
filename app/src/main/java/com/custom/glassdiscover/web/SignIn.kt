@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
 import com.custom.glassdiscover.bridge.Launcher
-import com.custom.glassdiscover.diagnostics.OverlayDiagnostics
 import com.custom.glassdiscover.theme.ThemePreferences
 
 /**
@@ -28,7 +27,7 @@ object SignIn {
         if (!Launcher.OPEN_TO_DEBUGGING) return false
         if (!HOST.matches(uri.host.orEmpty().lowercase())) return false
         if (!tapped && !FORM.containsMatchIn(uri.path.orEmpty())) return false
-        if (OverlayDiagnostics.hasGoogleSession()) return false
+        if (GoogleAccount.isIn(context)) return false
         return Now.ms() - ThemePreferences.prefs(context).getLong(READ, 0) !in 0..READ_MS
     }
 

@@ -259,6 +259,8 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
         Special.VOICE_BETTER -> screen.getString(if (com.custom.glassdiscover.listen.Voices.hasBetter(screen)) R.string.voice_better_there else R.string.voice_better_says)
         Special.VOICE_CHOOSE -> com.custom.glassdiscover.listen.Voices.now(screen).let { if (it.isEmpty()) screen.getString(R.string.voice_choose_says) else screen.getString(R.string.voice_choose_now, it) }
         Special.PREVIEW -> screen.getString(R.string.preview_says)
+        Special.TIPS -> screen.getString(R.string.help_tips_says)
+        Special.QUICK_START -> screen.getString(R.string.help_start_says)
         Special.DIAGNOSTICS -> screen.getString(R.string.diagnostics_says)
         Special.RESET -> screen.getString(R.string.reset_says)
         Special.MORNING_FROM -> clock(Modes.from(screen, Modes.Mode.MORNING))
@@ -364,8 +366,7 @@ class SettingsScreen(private val screen: Activity, private val onOption: (FeedOp
             Page.TABS -> {
                 val source = ThemePreferences.getFeedSource(screen)
                 if (source.opensOtherApp) screen.getString(R.string.sum_tabs_other, screen.getString(if (source == FeedSource.GOOGLE_APP) R.string.feed_source_google_app else R.string.feed_source_browser))
-                else FeedOptions.tabOrder(screen).filterNot { (it == FeedSource.MINE && FeedOptions.get(screen, FeedOptions.MY_TAB) == 1) || (it == FeedSource.LATER && FeedOptions.get(screen, FeedOptions.LATER_TAB) == 1) }
-                    .joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
+                else FeedOptions.shownTabs(screen).joinToString(", ") { screen.getString(FeedOptions.tabName(it)) }
             }
             Page.MODES -> if (!Modes.isOn(screen)) screen.getString(R.string.option_off) else Modes.now(screen).let { now ->
                 if (now == null) screen.getString(R.string.sum_modes_on, clock(Modes.from(screen, Modes.Mode.MORNING)), clock(Modes.from(screen, Modes.Mode.NIGHT)))

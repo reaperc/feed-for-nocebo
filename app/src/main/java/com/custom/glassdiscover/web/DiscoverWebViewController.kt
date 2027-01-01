@@ -65,6 +65,8 @@ class DiscoverWebViewController(
     private val onPageStateChanged: ((url: String?, isLoading: Boolean) -> Unit)? = null,
     private val onFeedReadyChanged: ((ready: Boolean) -> Unit)? = null,
     private val onDiscoverCardCountChanged: ((count: Int) -> Unit)? = null,
+    /** Google's page has had its time, which is longer on a slow connection, and there are no stories. */
+    private val onNoStories: (() -> Unit)? = null,
     private val tabBar: TabBarRoom? = null,
     private val onWeather: (() -> Unit)? = null,
     /** The page's process ended, so its web view can't be used any more. */
@@ -404,6 +406,7 @@ class DiscoverWebViewController(
         if (!on) return readLater.remove(story.url).also { Offline.soon(context) }
         if (!readLater.add(story.title, story.url, story.source, story.image)) return
         mine().recap.count("saved")
+        com.custom.glassdiscover.start.Tips.did(com.custom.glassdiscover.start.Tips.Tip.SAVE)
         fun text(url: String) { reader()?.keepText(url) { showLater() } }
         val link = Uri.parse(story.url)
         if (!ArticleFinder.isGoogleNews(link)) return mine().episode(story.url) { found ->
@@ -658,6 +661,7 @@ class DiscoverWebViewController(
         stopJudging()
         lastKind = what
         OverlayDiagnostics.recordGoogle(context, "page", what)
+        GoogleAccount.saw(context, what)
         val now = Now.ms()
         if (what.startsWith("stories")) return pace.worked()
         when {
@@ -666,7 +670,7 @@ class DiscoverWebViewController(
             else -> pace.empty(now)
         }
         // Consent and checks are the person's to answer. The page stays when they came for it
-        if (letStand || !glassThemeEnabled || !kept.enough()) return
+        if (letStand || !glassThemeEnabled || !kept.enough()) { onNoStories?.invoke(); return }
         // Not in the middle of one of the page's own callbacks
         main.post { if (!judging) showKept() }
     }
@@ -686,14 +690,14 @@ class DiscoverWebViewController(
         val wait = pace.resting(Now.ms())
         val from = clock(kept.newestAt())
         val why = when {
-            lastKind.startsWith("signed out") -> "You've been signed out of Google. To sign in again, open the ${com.custom.glassdiscover.bridge.Launcher.APP} app and tap Setup and permissions."
+            lastKind.startsWith("signed out") -> if (GoogleAccount.state(context) == GoogleAccount.State.ENDED) "Your Google sign-in has expired." else "You're signed out of Google."
             lastKind.startsWith("consent") -> "Google needs your consent before it shows stories."
             lastKind == "check" -> "Google wants to make sure you're not a robot."
             lastKind == "code 429" || lastKind == "code 503" -> "Google is limiting requests right now."
             lastKind == "no connection" || lastKind.startsWith("code ") || lastKind.startsWith("still loading") -> "Couldn't reach Google."
             else -> "No new stories right now."
         }
-        return kept.answer(some, emptySet()).put("frame", kept.frame()).put("wait", wait).put("note", "$why These stories are from $from.").toString()
+        return kept.answer(some, emptySet()).put("frame", kept.frame()).put("wait", wait).put("signIn", lastKind.startsWith("signed out")).put("note", "$why These stories are from $from.").toString()
     }
 
     private fun clock(at: Long): String {
@@ -815,6 +819,11 @@ class DiscoverWebViewController(
                 main.removeCallbacks(spinnerTimeout)
                 swipeRefreshLayout?.isRefreshing = false
             }
+        }
+
+        @JavascriptInterface
+        fun signIn() {
+            webView.post { if (MyFeed.isKept(webView.url)) askBeforeSignIn() }
         }
 
         @JavascriptInterface
@@ -1398,7 +1407,8 @@ class DiscoverWebViewController(
         webView.loadUrl(FeedOpener.googleUrl(GOOGLE_PREFERENCES_URL), FeedOpener.languageHeaders())
     }
 
-    private fun askBeforeSignIn() {
+    /** To the sign-in page in the app's own screen. In a version that stays open to debugging, the warning comes first there. */
+    fun askBeforeSignIn() {
         onSignIn?.invoke() ?: leaveTo { from -> runCatching { from.startActivity(Intent(from, com.custom.glassdiscover.MainActivity::class.java).putExtra("go", "signin").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     }
 
@@ -1457,10 +1467,6 @@ class DiscoverWebViewController(
 
     fun flushCookies() {
         CookieManager.getInstance().flush()
-    }
-
-    fun hasGoogleSessionCookie(): Boolean {
-        return OverlayDiagnostics.hasGoogleSession()
     }
 
     fun destroy() {

@@ -48,6 +48,8 @@ enum class Special(val title: Int, val id: Int) {
     PREVIEW(R.string.action_preview_feed, R.id.btn_preview_feed),
     DIAGNOSTICS(R.string.action_copy_diagnostics, R.id.btn_copy_diagnostics),
     RESET(R.string.action_reset_options, R.id.btn_reset_options),
+    TIPS(R.string.help_tips, R.id.row_tips),
+    QUICK_START(R.string.help_start, R.id.row_quick_start),
     MORNING_FROM(R.string.option_morning_from, R.id.row_morning_from),
     MORNING_TO(R.string.option_morning_to, R.id.row_morning_to),
     MORNING_LOOK(R.string.option_morning_look, R.id.row_morning_look),
@@ -132,7 +134,7 @@ object Plan {
             Section(R.string.part_offline, listOf(on(FeedOptions.OFF_STORIES, R.string.find_offline), on(FeedOptions.OFF_EPISODES, R.string.find_offline), on(FeedOptions.OFF_SPACE, R.string.find_offline)))
         ),
         Page.TABS to listOf(
-            Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.MY_TAB), on(FeedOptions.LATER_TAB, R.string.find_save), on(FeedOptions.FOLDERS, R.string.find_folders), on(FeedOptions.LATER_CLEAN, R.string.find_later_clean))),
+            Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.DISCOVER_TAB, R.string.find_tabs), on(FeedOptions.NEWS_TAB, R.string.find_tabs), on(FeedOptions.MY_TAB, R.string.find_tabs), on(FeedOptions.LATER_TAB, R.string.find_save), on(FeedOptions.FOLDERS, R.string.find_folders), on(FeedOptions.LATER_CLEAN, R.string.find_later_clean))),
             Section(R.string.part_scrolling, listOf(on(FeedOptions.TOP_BUTTON, R.string.find_top_button))),
             Section(R.string.part_swipes, listOf(on(FeedOptions.SWIPE, R.string.find_swipe), on(FeedOptions.STORY_SWIPE, R.string.find_story_swipe), on(FeedOptions.SURPRISE, R.string.find_surprise)))
         ),
@@ -142,7 +144,7 @@ object Plan {
             Section(R.string.mode_night, listOf(to(Special.NIGHT_FROM, R.string.find_modes), to(Special.NIGHT_TO, R.string.find_modes), to(Special.NIGHT_LOOK, R.string.find_modes), on(FeedOptions.NIGHT_SHAPE, R.string.find_modes), on(FeedOptions.NIGHT_TAB, R.string.find_modes), on(FeedOptions.NIGHT_FIRST, R.string.find_modes)), needs = FeedOptions.MODES)
         ),
         Page.BACKUP to listOf(
-            Section(R.string.part_help, listOf(to(Special.PREVIEW), to(Special.DIAGNOSTICS, R.string.find_diagnostics), to(Special.RESET, R.string.find_reset)))
+            Section(R.string.part_help, listOf(to(Special.PREVIEW), to(Special.TIPS, R.string.find_tips), to(Special.QUICK_START, R.string.find_tips), to(Special.DIAGNOSTICS, R.string.find_diagnostics), to(Special.RESET, R.string.find_reset)))
         ),
         Page.ABOUT to listOf(
             Section(R.string.part_versions, listOf(on(FeedOptions.UPDATES, R.string.find_updates), to(Special.NOTES, R.string.find_updates))),

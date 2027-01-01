@@ -57,6 +57,19 @@ class LookChooser(
         rows.forEach { into.addView(it) }
     }
 
+    /** Only the feed style and the colors, for the quick start. */
+    fun drawShort() {
+        into.findViewById<HorizontalScrollView>(R.id.styles_dark)?.let { if (it.width > 0) places[true] = it.scrollX }
+        into.findViewById<HorizontalScrollView>(R.id.styles_light)?.let { if (it.width > 0) places[false] = it.scrollX }
+        into.findViewById<HorizontalScrollView>(R.id.shapes)?.let { if (it.width > 0) shapesAt = it.scrollX }
+        into.removeAllViews()
+        val look = Looks.current(screen)
+        into.addView(heading(screen.getString(R.string.quick_colors), look))
+        into.addView(gallery(look.dark, look))
+        into.addView(heading(screen.getString(R.string.option_shape), look))
+        into.addView(shapes(look))
+    }
+
     private fun heading(words: String, look: Palette) = TextView(screen).apply {
         text = words
         textSize = 13f

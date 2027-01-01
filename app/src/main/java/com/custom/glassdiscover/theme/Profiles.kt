@@ -25,7 +25,7 @@ object Profiles {
     private const val LONGEST = 24
     private val LOCK = Any()
 
-    private val OPTIONS get() = FeedOptions.STYLE + listOf(FeedOptions.TABS, FeedOptions.FIRST_TAB, FeedOptions.MY_TAB, FeedOptions.LATER_TAB)
+    private val OPTIONS get() = FeedOptions.STYLE + listOf(FeedOptions.TABS, FeedOptions.FIRST_TAB, FeedOptions.DISCOVER_TAB, FeedOptions.NEWS_TAB, FeedOptions.MY_TAB, FeedOptions.LATER_TAB)
     private const val ALERTS = "alerts"
     private const val TAB_ORDER = "tab_order"
     private val WORDS = listOf("theme_mode", "look_dark", "look_light", "look_accent", "look_own_dark", "look_own_light", TAB_ORDER, Modes.VIEW, ALERTS)
@@ -95,8 +95,7 @@ object Profiles {
             prefs(context).edit().putString(KEY, JSONArray(kept).toString()).putString(NOW, id).also { give(it, data) }.commit()
         }
         // Not on a tab that this profile doesn't have
-        val tab = ThemePreferences.getFeedSource(context)
-        if (tab == FeedSource.MINE && !FeedOptions.isOn(context, FeedOptions.MY_TAB) || tab == FeedSource.LATER && !FeedOptions.isOn(context, FeedOptions.LATER_TAB)) ThemePreferences.setFeedSource(context, FeedSource.DISCOVER)
+        FeedOptions.settle(context)
         ThemePreferences.noteWebChange(context)
         com.custom.glassdiscover.mine.Alerts.schedule(context)
         true

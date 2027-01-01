@@ -31,6 +31,8 @@ There are four tabs at the top:
 - ***My feed*** is the one you fill yourself. You can add up to 100 websites, YouTube channels, podcasts, and topics.
 - **Read later** keeps the stories you save.
 
+You don't have to keep all four. Hide the ones you never use on the **Tabs and swipes** page in the settings. Only one has to stay, and it can be any of them.
+
 A line in the feed says **You're all caught up** at the spot where you stopped last time. Everything below it was already there.
 
 <p align="center">
@@ -154,11 +156,23 @@ There are eight more, and you turn on the ones you want:
 - **Word of the day** gives you an English word and what it means, from Wiktionary.
 - **Sun and air** has the sunrise, sunset, UV, air quality, and moon for your town.
 - **Earthquakes** lists recent ones near your town, or around the world. It's news, not a warning.
-- **Soccer scores** has results and upcoming matches from the Premier League, the Champions League, and leagues in Germany and the Netherlands. Volunteers add the results, so they can take a few hours.
+- **Sports scores** has your leagues and your teams. There's more about it below.
 
 To move a widget, hold it until it lifts, then drag it up or down. You can also change the order on the **Widgets** page in the settings. That's where you can hide a widget too, or turn off dragging on *My feed*.
 
 Your events, your notes, and the monthly look back aren't sent anywhere.
+
+### Your teams, and their scores
+
+Turn on **Sports scores** and pick what you care about:
+
+- **Live:** soccer from the Premier League to MLS, the NBA and WNBA, college basketball, tennis, and cricket.
+- **Updated about once an hour:** the NFL, the NHL, MLB, college football, the PWHL, and Formula 1.
+- **One tap away:** golf, the UFC, NASCAR, rugby, and others have no free source, so you get a button that opens Google's scores.
+
+You can also follow a team or a tennis player. Their last game and their next one then come first, and if you like, you get a notification with the final score. That's off until you turn it on, and it waits until your quiet hours are over.
+
+The live scores are powered by [SportScore](https://sportscore.com/). [THIRD_PARTY.md](THIRD_PARTY.md) lists the other sources.
 
 <br>
 
@@ -186,7 +200,7 @@ The app starts out in AMOLED black, but there are 26 color styles to choose from
   <img src="docs/pictures/shapes.svg" width="100%" alt="One sample feed that changes through seven feed styles: Cards, Outlined, Bubbles, Glass, Big pictures, Compact list, and Divider lines.">
 </p>
 
-You can also change how the stories themselves look. There are seven feed styles, and they all work with every color. Right next to them, you can make the corners square, soft, or round. To switch, open the quick settings with the button at the top right of the feed. The text size is there too, from 60% to 150%.
+You can also change how the stories themselves look. There are seven feed styles, and they all work with every color. Right next to them, you can make the corners square, soft, or round. Google's banner at the top of Discover follows along. To switch, open the quick settings with the button at the top right of the feed. The text size is there too, from 60% to 150%.
 
 The status bar has a few looks of its own. With **Fully clear**, your stories fill the whole screen, right up behind the clock. A bright picture can make the clock hard to read that way, so there are also **Frosted** and **Shaded**, which keep it readable.
 
@@ -236,11 +250,11 @@ It never uses mobile data for this, and you can change how much it saves, or tur
 
 1. If you have **Nocebo Google Companion**, uninstall it. This app takes its place, and Android won't let you have both.
 2. Download the APK from [Releases](../../releases/latest) and install it.
-3. Open **Feed for Nocebo** and tap **Allow** next to "Display over other apps". The feed needs this to slide over your home screen. If Android won't let you turn it on, open the app's App info page, tap the three dots, choose **Allow restricted settings**, and try again.
+3. Open **Feed for Nocebo**. A quick start helps you pick your tabs, a few sites, and a look, and you can skip it. Then tap **Allow** next to "Display over other apps". The feed needs this to slide over your home screen. If Android won't let you turn it on, open the app's App info page, tap the three dots, choose **Allow restricted settings**, and try again.
 4. In your phone's settings, go to Apps, open **Nocebo Launcher**, and tap **Force stop**. Then press Home. This makes Nocebo forget the old companion and find this one.
 5. In Nocebo, go to Settings > Home Screen and turn on **Google Feed**. Now swipe right on your home screen, and the feed should open.
 
-You'll see Google News first. To start your own feed, tap ***My feed*** and then **Add**.
+The first time, four short tips show you around. To add more to your own feed, tap ***My feed*** and then **Add**. If you want to see the quick start or the tips again, they're on the **Backup and help** page in the settings.
 
 ### Updating
 
@@ -284,7 +298,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 - **The app keeps saying "Waiting for Nocebo".** Force stop Nocebo again, or restart your phone. Then turn Google Feed off and on again in Nocebo.
 - **The feed stops working after a while.** Your phone is probably putting the app to sleep. Set its battery use to **Unrestricted**.
-- **Discover is empty.** Google doesn't show it in every country or language. [Known limits](docs/limits.md) has a few things to try.
+- **Discover is empty.** If there's a **Sign in** button, you aren't signed in yet, or your sign-in has expired. Otherwise, Google doesn't show it in every country or language. [Known limits](docs/limits.md) has a few things to try.
 - **It's something else.** In the app's settings, open **About** and tap **Report a problem**. It can copy some technical details for you to paste into your report. They don't include your account, your sites, your notes, your calendar, or your hidden words.
 - **You want to go back.** Save a backup first if you want to keep your lists. Then uninstall this app and force stop Nocebo.
 
@@ -292,7 +306,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next. Blocking a source, the smaller text sizes, and the button that takes you back to the top work there too.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes translating a story, the full browser, a choice for each website, quiet hours, folders in Read later, giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes the newest parts: scores other than soccer, following a team, hiding Discover or News, the quick start and its tips, and the notice about an expired sign-in. It also includes translating a story, the full browser, a choice for each website, quiet hours, folders in Read later, giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 

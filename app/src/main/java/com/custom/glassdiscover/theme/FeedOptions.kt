@@ -60,6 +60,8 @@ object FeedOptions {
         intArrayOf(R.string.tabs_auto, R.string.option_hidden, R.string.tabs_always), 0
     )
     private const val TABS_NONE = 1
+    val DISCOVER_TAB = Option("opt_discover_tab", R.string.option_discover_tab, SHOWN_HIDDEN, 0)
+    val NEWS_TAB = Option("opt_news_tab", R.string.option_news_tab, SHOWN_HIDDEN, 0)
     val MY_TAB = Option("opt_my_tab", R.string.option_my_tab, SHOWN_HIDDEN, 0)
     val LATER_CLEAN = Option("opt_later_clean", R.string.option_later_clean, intArrayOf(R.string.later_stay, R.string.later_week, R.string.later_month), 0)
     val PAID = Option("opt_paid", R.string.option_paid, intArrayOf(R.string.paid_lock, R.string.paid_hide, R.string.paid_same), 0)
@@ -215,7 +217,7 @@ object FeedOptions {
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
         OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, PAID, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, FOLDERS, LATER_CLEAN, TRANSLATE, MORE, MIX, LEARN, CAUGHT_UP, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, W_SCORES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, QUIET, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
-        TABS, FIRST_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
+        TABS, FIRST_TAB, DISCOVER_TAB, NEWS_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
         READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
     )
 
@@ -235,9 +237,14 @@ object FeedOptions {
         return prefs.getInt(option.key, usual).coerceIn(0, option.labels.size - 1)
     }
 
-    fun set(context: Context, option: Option, value: Int) {
-        if (option === SHAPE && Modes.takeShape(context, value)) return
+    /** False when it can't be: one tab always stays. */
+    fun set(context: Context, option: Option, value: Int): Boolean {
+        if (option in TAB_OPTIONS && value != 0 && isLastTab(context, option)) return false
+        if (option === SHAPE && Modes.takeShape(context, value)) return true
         ThemePreferences.prefs(context).edit().putInt(option.key, value).apply()
+        // A tab that is to come first has to be there
+        if (option === FIRST_TAB) TAB_OPTIONS.getOrNull(value - 1)?.let { ThemePreferences.prefs(context).edit().putInt(it.key, 0).apply() }
+        if (option in TAB_OPTIONS) settle(context)
         // Nothing is remembered that isn't used
         if (option === SEEN && value == SEEN_SAME) ReadStories(context).clear()
         if (option === READ_PLACE && value == 1) com.custom.glassdiscover.read.Places(context).clear()
@@ -246,6 +253,7 @@ object FeedOptions {
         if (option === RECAP && value == 1) com.custom.glassdiscover.mine.Recap(context).clear()
         if (option === OFF_STORIES || option === OFF_EPISODES || option === OFF_SPACE) com.custom.glassdiscover.mine.Offline.chosen(context)
         ThemePreferences.noteWebChange(context)
+        return true
     }
 
     /** Back to the usual values. The hidden words stay, since they took work to write. */
@@ -259,8 +267,34 @@ object FeedOptions {
         ThemePreferences.noteWebChange(context)
     }
 
+    // ---- the four tabs -----------------------------------------------------------------------
+
+    /** In the order of [TAB_SOURCES]. */
+    private val TAB_OPTIONS = listOf(DISCOVER_TAB, NEWS_TAB, MY_TAB, LATER_TAB)
+
+    /** Whether the person wants this one. Of the places that aren't tabs, always. */
+    fun shows(context: Context, tab: FeedSource): Boolean = tab.opensOtherApp || tab in shownTabs(context)
+
+    /** In the person's order. Never none, whatever a backup brought. */
+    fun shownTabs(context: Context): List<FeedSource> = tabOrder(context).let { all -> all.filter { isOn(context, TAB_OPTIONS[TAB_SOURCES.indexOf(it)]) }.ifEmpty { listOf(FeedSource.MINE) } }
+
+    private fun isLastTab(context: Context, option: Option) = shownTabs(context).all { TAB_OPTIONS[TAB_SOURCES.indexOf(it)] === option }
+
+    /** Brings a tab back that the person asks for by name. */
+    fun showTab(context: Context, tab: FeedSource) { if (!tab.opensOtherApp && !shows(context, tab)) set(context, TAB_OPTIONS[TAB_SOURCES.indexOf(tab)], 0) }
+
+    /** False for the last one, which stays. */
+    fun hideTab(context: Context, tab: FeedSource): Boolean = set(context, TAB_OPTIONS[TAB_SOURCES.indexOf(tab)], 1)
+
+    /** The feed never rests on a tab that was hidden. True when it had to go to another one. */
+    fun settle(context: Context): Boolean {
+        if (shows(context, ThemePreferences.getFeedSource(context))) return false
+        ThemePreferences.setFeedSource(context, firstTab(context) ?: shownTabs(context).first())
+        return true
+    }
+
     /** The tab that the feed opens with, or null for the one used last. */
-    fun firstTab(context: Context): FeedSource? = TAB_SOURCES.getOrNull(get(context, FIRST_TAB) - 1)
+    fun firstTab(context: Context): FeedSource? = TAB_SOURCES.getOrNull(get(context, FIRST_TAB) - 1)?.takeIf { shows(context, it) }
 
     fun setFirstTab(context: Context, tab: FeedSource) = set(context, FIRST_TAB, TAB_SOURCES.indexOf(tab) + 1)
 

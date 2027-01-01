@@ -12,6 +12,7 @@
     <string name="step_google_title">Google account</string>
     <string name="step_google_ok">You\'re signed in, so your feed is personal.</string>
     <string name="step_google_needed">You need this for Discover and for personal stories. Google News also works without it.</string>
+    <string name="step_google_ended">Your Google sign-in has expired. Sign in again to see Discover.</string>
     <string name="action_sign_in">Sign in</string>
 
     <string name="step_launcher_title">Nocebo Launcher</string>
@@ -43,7 +44,10 @@
     <string name="step_feed_source_intl_note">Is Discover empty? Tap the button above and turn on “Show Discover on home page”. If you don\'t see that option, choose Google app or Browser instead.</string>
 
     <string name="no_cards_title">No Discover stories right now</string>
-    <string name="no_cards_body">Google didn\'t send any. The app will try again later when you open the feed. If it stays empty, open Google settings and turn on “Show Discover on home page”. You can also open the Feed for Nocebo app, go to Tabs and swipes, and choose Google app or Browser.</string>
+    <string name="no_cards_out_title">Sign in to see Discover</string>
+    <string name="no_cards_body">Google mostly sends Discover stories to people who are signed in. Google News and My feed work without it.</string>
+    <string name="no_cards_ended_title">Your Google sign-in has expired</string>
+    <string name="no_cards_ended_body">Sign in again to get your Discover stories back. Google News and My feed work without it.</string>
     <string name="no_cards_body_signed_in">Google didn\'t send any. The app will try again later when you open the feed. If it stays empty, open Google settings and turn on “Show Discover on home page”. You can also open the Feed for Nocebo app, go to Tabs and swipes, and choose Google app or Browser.</string>
     <string name="action_switch_to_news">Google News</string>
     <string name="action_google_settings">Google settings</string>
@@ -168,7 +172,11 @@
     <string name="refresh_60">After 1 hour</string>
     <string name="refresh_180">After 3 hours</string>
     <string name="option_tabs">Tabs at the top</string>
+    <string name="option_discover_tab">Discover tab</string>
+    <string name="option_news_tab">News tab</string>
     <string name="option_my_tab">My feed tab</string>
+    <string name="tabs_one_stays">One tab always stays. Show another one first.</string>
+    <string name="find_tabs">hide show remove tab discover google news my feed</string>
     <string name="option_weather">Weather in the top bar</string>
     <string name="weather_in">Weather in %1$s: %2$s</string>
     <string name="option_swipe">Swipe distance to open the feed</string>
@@ -604,7 +612,7 @@
     <string name="option_widget_order">Widget order</string>
     <string name="sum_widgets">%1$s, %2$s, and %3$d more</string>
     <string name="widgets_none">None</string>
-    <string name="widgets_note">Widgets stand above the stories on My feed. Tap a widget\'s title there to fold it, or hold a widget and drag it to a new place.\n\nThe calendar asks for permission to read your calendar. Your events stay on your phone and aren\'t saved in the backup. The order, your notes, your clocks, and your currencies are in the backup.\n\nSun and air, and Earthquakes, use the town you picked for the weather.\n\nSoccer scores covers the Premier League, the Champions League, and leagues in Germany and the Netherlands. Volunteers add the results, so they can take a few hours.</string>
+    <string name="widgets_note">Widgets stand above the stories on My feed. Tap a widget\'s title there to fold it, or hold a widget and drag it to a new place.\n\nThe calendar asks for permission to read your calendar. Your events stay on your phone and aren\'t saved in the backup. The order, your notes, your clocks, and your currencies are in the backup.\n\nSun and air, and Earthquakes, use the town you picked for the weather.\n\nSports scores covers soccer, basketball, tennis, and cricket live. The NFL comes soon after each game, and hockey, baseball, college football, and Formula 1 mostly by the next day. For anything else you can add a button that opens Google\'s scores. Follow a team to see its games first, and tap its name to get the final score as a notification.</string>
     <string name="find_widgets">widget weather order sort arrange top hide my feed</string>
     <string name="widget_weather">Weather</string>
     <string name="widget_calendar">Calendar</string>
@@ -633,7 +641,7 @@
     <string name="calendar_not_allowed">Without permission, the app can\'t read your calendar. You can allow it later.</string>
     <string name="calendar_in_settings">Android won\'t ask again. To use your calendar here, open this app\'s settings, tap Permissions, then Calendar, and choose Allow.</string>
     <string name="action_open_app_settings">Open settings</string>
-    <string name="licenses_data">Where the app gets its facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day, and what a word means in the reading view, from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. Soccer scores from OpenLigaDB (www.openligadb.de), under the ODbL 1.0. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
+    <string name="licenses_data">Where the app gets its facts: weather, sun, and UV from Open-Meteo (CC BY 4.0). Air quality from the Copernicus Atmosphere Monitoring Service, through Open-Meteo. Exchange rates from Frankfurter. The word of the day, and what a word means in the reading view, from Wiktionary (CC BY-SA 4.0), shortened. Earthquakes from the US Geological Survey. Live scores from SportScore (sportscore.com). Other soccer scores from OpenLigaDB (www.openligadb.de), under the ODbL 1.0. NFL scores from nflverse (CC BY 4.0). Hockey, baseball, and college football scores from Wikipedia (CC BY-SA 4.0). Formula 1 results from Jolpica (CC BY-NC-SA 4.0). All of them are shortened. The picture of the day from NASA, and On this day from Wikipedia (CC BY-SA 4.0).</string>
     <!-- Version 33 -->
     <string name="option_w_hold">Hold to move on My feed</string>
     <string name="find_w_hold">widget drag long press reorder order move hold my feed</string>
@@ -1043,6 +1051,68 @@
     <string name="paid_says">For subscribers</string>
     <string name="find_paid">paid paywall subscription subscribers lock hide articles premium</string>
     <string name="paid_opens">For subscribers, so it opens on the site</string>
-    <string name="widget_scores">Soccer scores</string>
-    <string name="find_scores">sports soccer football scores results matches league premier champions bundesliga widget</string>
+    <string name="widget_scores">Sports scores</string>
+    <string name="scores_channel">Final scores of your teams</string>
+    <string name="scores_final">Final score</string>
+    <string name="scores_on">You\'ll get the final score after %1$s plays.</string>
+    <string name="find_scores">sports scores results games matches league team follow favorite final soccer football premier champions bundesliga basketball nba wnba ncaa college nfl hockey nhl pwhl baseball mlb tennis cricket formula 1 f1 racing golf ufc widget</string>
+    <!-- The quick start, and the tips on the feed after it -->
+    <string name="start_hello">Welcome to %1$s</string>
+    <string name="start_hello_more">Pick your tabs, follow a few things, and choose a look. It takes about a minute, and you can change all of it later.</string>
+    <string name="start_go">Start</string>
+    <string name="start_next">Next</string>
+    <string name="start_skip">Skip</string>
+    <string name="start_step">Step %1$d of %2$d</string>
+    <string name="start_backup">I have a backup</string>
+    <string name="start_tabs">Which tabs do you want?</string>
+    <string name="start_tabs_more">Keep the ones you like and turn off the rest.</string>
+    <string name="start_discover">Stories Google picks for you. You sign in to Google for this one.</string>
+    <string name="start_news">Headlines and categories. No sign-in needed.</string>
+    <string name="start_mine">Only what you follow, plus weather, scores, and other widgets.</string>
+    <string name="start_later">Stories you saved, also without a connection.</string>
+    <string name="start_tab_on">%1$s, on. %2$s</string>
+    <string name="start_tab_off">%1$s, off. %2$s</string>
+    <string name="start_sites">What do you want to follow?</string>
+    <string name="start_sites_more">It all goes on My feed. You can also do this later.</string>
+    <string name="start_sites_hint">Website, channel, or topic</string>
+    <string name="start_sites_add">Add</string>
+    <string name="start_sites_looking">Looking for %1$s…</string>
+    <string name="start_sites_now">You also follow: %1$s</string>
+    <string name="start_topics">Or tap a few topics</string>
+    <string name="start_topic_wait">%1$s…</string>
+    <string-array name="start_topics">
+        <item>World news</item>
+        <item>Technology</item>
+        <item>Science</item>
+        <item>Space</item>
+        <item>Movies</item>
+        <item>Music</item>
+        <item>Video games</item>
+        <item>Food</item>
+        <item>Travel</item>
+        <item>Sports</item>
+    </string-array>
+    <string name="start_look">Pick a look</string>
+    <string name="start_look_more">There are more colors, fonts, and effects in the settings.</string>
+    <string name="start_done">You\'re all set</string>
+    <string name="start_done_more">Swipe right on your home screen to open your feed. A few short tips will show you around.</string>
+    <string name="start_left">Still to do on the next page</string>
+    <string name="start_left_overlay">Allow “Display over other apps”. The feed can\'t open without it.</string>
+    <string name="start_left_google">Sign in to Google, for the Discover tab.</string>
+    <string name="tips_at">Tip %1$d of %2$d</string>
+    <string name="tips_skip">Skip tips</string>
+    <string name="tips_done">Got it</string>
+    <string name="tip_tabs">Tap a name at the top to switch tabs.</string>
+    <string name="tip_save">Swipe a story to the right to save it.</string>
+    <string name="tip_save_hide">Swipe a story to the right to save it. Swipe further to hide it.</string>
+    <string name="tip_later">You\'ll find saved stories under Read later.</string>
+    <string name="tip_add">On My feed, tap Add to follow a website, a YouTube channel, or a topic.</string>
+    <string name="tip_settings">This button changes how your feed looks. “All settings” is at the bottom of it.</string>
+    <string name="tip_settings_app">To change anything, open the %1$s app on your phone.</string>
+    <string name="help_tips">Show the tips again</string>
+    <string name="help_tips_ready">Open your feed to see them.</string>
+    <string name="help_start">Run the quick start again</string>
+    <string name="help_tips_says">A few short ones, right on your feed.</string>
+    <string name="help_start_says">Pick your tabs, sites, and look again. Nothing is removed.</string>
+    <string name="find_tips">help tutorial walkthrough guide how to start tour welcome introduction tips</string>
 </resources>

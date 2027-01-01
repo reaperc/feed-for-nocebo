@@ -63,7 +63,7 @@ object Backup {
             .put("accent", Looks.accent(context)).put("sites", sites)
             .put("town", Weather(context).town() ?: JSONObject.NULL).put("fahrenheit", prefs.getBoolean(Weather.FAHRENHEIT, false))
             .put("later", later).put("folders", JSONArray(ReadLater(context).folders())).put("countdowns", com.custom.glassdiscover.mine.Countdowns(context).list())
-            .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save()).put("leagues", JSONArray(com.custom.glassdiscover.mine.Scores(context).chosen()))
+            .put("widgets", JSONArray(Widgets.order(context).map { it.key })).put("notes", Notes(context).list()).put("clocks", Clocks(context).list()).put("pairs", Rates(context).save()).put("leagues", JSONArray(com.custom.glassdiscover.mine.Scores(context).chosen())).put("teams", com.custom.glassdiscover.mine.Scores(context).saveTeams()).put("google_scores", JSONArray(com.custom.glassdiscover.mine.Scores(context).google()))
             .put("highlights", JSONArray(com.custom.glassdiscover.read.Highlights(context).list().map { it.json() }))
             .put("next", UpNext(context).save()).put("watch", WatchNext(context).save())
             .put("alerts", Alerts.save(context)).put("breaks", Breaks.save(context)).put("not_interested", JSONArray(Interests.removed(context))).put("ways", com.custom.glassdiscover.web.Ways.save(context)).put("translate", com.custom.glassdiscover.read.Languages.chosen(context)).put("numbers", sizes).put("profiles", Profiles.save(context))
@@ -149,6 +149,7 @@ object Backup {
             from.optJSONArray("tabs")?.let { a -> FeedOptions.setTabOrder(context, FeedOptions.orderFrom((0 until minOf(a.length(), 20)).map { a.optString(it) })) }
             ThemeMode.entries.firstOrNull { it.key == from.optString("theme") }?.let { ThemePreferences.setThemeMode(context, it) }
             FeedSource.entries.firstOrNull { it.key == from.optString("source") }?.let { ThemePreferences.setFeedSource(context, it) }
+            FeedOptions.settle(context)
             for (dark in listOf(true, false)) {
                 Looks.of(dark).firstOrNull { it.id == from.optString(if (dark) "dark" else "light") }?.let { Looks.choose(context, it) }
                 Tones.parse(from.optString(if (dark) "own_dark" else "own_light"))?.let { Looks.setOwnColor(context, dark, it) }
@@ -172,7 +173,7 @@ object Backup {
             Notes(context).merge(from.optJSONArray("notes"))
             Clocks(context).merge(from.optJSONArray("clocks"))
             Rates(context).merge(from.optJSONArray("pairs"))
-            com.custom.glassdiscover.mine.Scores(context).merge(from.optJSONArray("leagues"))
+            com.custom.glassdiscover.mine.Scores(context).run { merge(from.optJSONArray("leagues")); mergeTeams(from.optJSONArray("teams")); mergeGoogle(from.optJSONArray("google_scores")) }
             UpNext(context).merge(from.optJSONArray("next"))
             WatchNext(context).merge(from.optJSONArray("watch"))
             Breaks.merge(context, from.optJSONArray("breaks"))

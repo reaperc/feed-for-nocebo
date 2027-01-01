@@ -339,7 +339,15 @@
     note.id = 'feed-kept-note';
     note.className = 'feed-tool';
     words.textContent = data.note;
-    note.append(words, againButton());
+    const b = againButton();
+    note.append(words, b);
+    if (data.signIn && window.GlassBridge.signIn) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.textContent = 'Sign in';
+      go.addEventListener('click', e => { e.stopPropagation(); window.GlassBridge.signIn(); });
+      b.replaceWith(go);
+    }
     document.body.appendChild(note);
     let box = document.body;
     const around = data.frame.around && data.frame.around.length ? data.frame.around : [{ t: 'div', a: {} }];

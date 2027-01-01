@@ -25,7 +25,11 @@
 - **Learn my interests** works with English headlines best. It looks for names, so it can pick up one you don't care about. Remove it, and it won't come back. It learns from Discover on the web, which can show other stories than the Google app does.
 - A website can only be followed if it has a feed of its own, also when you share a story from it.
 - Alerts only come from the sites of the profile you're using.
-- The scores only cover soccer, and only some leagues in Europe. Volunteers add them, so a result can take a few hours or be wrong.
+- Live scores can be a few minutes behind. The NFL, the NHL, MLB, college football, the PWHL, and Formula 1 aren't live: their file is made about once an hour, and GitHub sometimes skips a turn. College football is only read every few hours, because it takes so many pages.
+- Volunteers write down the scores for the NHL, MLB, college football, and the PWHL, so one can come late or be wrong. When two pages don't agree on who won, the app shows no result for that game.
+- You can pick up to ten leagues and follow up to twelve teams. Golf, the UFC, and some other sports have no free source, so they only get a button that opens Google's scores.
+- A notification with the final score can come late, because Android decides when the app may look.
+- You can hide any of the four tabs, but one has to stay.
 - Translating works between English and about 60 other languages. Between two others, like from Spanish to Japanese, it goes through English, which takes two downloads and more memory. A machine does it, so some of it can be wrong.
 - While it translates, the app needs about 1 GB of free memory, or about twice that when it goes through English. If your phone doesn't have that, the app says so. How fast it is depends on your phone.
 - Only the reading view can translate. Headlines in the feed stay as they are, and so does what My radio reads. You can't look up words or highlight lines while a translation is on the page.

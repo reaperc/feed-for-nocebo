@@ -144,10 +144,15 @@ open class DiscoverOverlayService : Service() {
             ThemePreferences.getFeedSource(this) == FeedSource.DISCOVER &&
             lastObservedCardCount <= 0 && webViewController?.canStandIn() != true
         ) {
-            noCardsBody?.setText(
-                if (OverlayDiagnostics.hasGoogleSession()) R.string.no_cards_body_signed_in
-                else R.string.no_cards_body
-            )
+            val account = com.custom.glassdiscover.web.GoogleAccount.state(this)
+            val (title, body) = when (account) {
+                com.custom.glassdiscover.web.GoogleAccount.State.IN -> R.string.no_cards_title to R.string.no_cards_body_signed_in
+                com.custom.glassdiscover.web.GoogleAccount.State.ENDED -> R.string.no_cards_ended_title to R.string.no_cards_ended_body
+                else -> R.string.no_cards_out_title to R.string.no_cards_body
+            }
+            noCardsTitle?.setText(title)
+            noCardsBody?.setText(body)
+            btnGoogleSettings?.setText(if (account == com.custom.glassdiscover.web.GoogleAccount.State.IN) R.string.action_google_settings else R.string.action_sign_in)
             noCardsBanner?.let {
                 if (it.visibility != View.VISIBLE) Motion.comeIn(it, 12f)
                 it.visibility = View.VISIBLE
@@ -168,8 +173,8 @@ open class DiscoverOverlayService : Service() {
 
     /** A while after the feed has closed, so that the tab chosen to open first is ready for the next time. */
     private val goToFirstTab = Runnable {
-        val first = firstTab() ?: return@Runnable
         val now = ThemePreferences.getFeedSource(this)
+        val first = firstTab() ?: FeedOptions.shownTabs(this).first().takeIf { !FeedOptions.shows(this, now) } ?: return@Runnable
         if (currentProgress > 0f || reopenOnResume || now.opensOtherApp || now == first || webViewController == null) return@Runnable
         ThemePreferences.setFeedSource(this, first)
         lastAppliedFeedSource = first
@@ -388,7 +393,7 @@ open class DiscoverOverlayService : Service() {
             if (flags == 0) {
                 progressAnimator?.cancel()
                 applyScrollProgress(1f, notifyLauncher = true)
-                openOtherAppIfChosen()
+                opened()
             } else {
                 animateToProgress(1f)
             }
@@ -456,6 +461,7 @@ open class DiscoverOverlayService : Service() {
         setOverlayInteractive(true)
         progressAnimator?.cancel()
         applyScrollProgress(1f, notifyLauncher = true)
+        showTips()
     }
 
     /** The feed is over the screen, but the launcher never came back below it: some other app is there. */
@@ -606,6 +612,7 @@ open class DiscoverOverlayService : Service() {
         val view = rootView ?: run {
             turnMode()
             firstTab()?.let { if (!ThemePreferences.getFeedSource(this).opensOtherApp) ThemePreferences.setFeedSource(this, it) }
+            FeedOptions.settle(this)
             inflateOverlayView().also { rootView = it }
         }
 
@@ -778,7 +785,8 @@ open class DiscoverOverlayService : Service() {
                             !url.contains("consent.google.") &&
                             !url.contains("/preferences")
                         if (ThemePreferences.getFeedSource(this) == FeedSource.DISCOVER && isDiscoverUrl) {
-                            mainHandler.postDelayed(showNoCardsBannerRunnable, 2800L)
+                            // With a sign-in, stories can take a while on a slow connection: see onNoStories
+                            if (!com.custom.glassdiscover.web.GoogleAccount.isIn(this)) mainHandler.postDelayed(showNoCardsBannerRunnable, 2800L)
                         } else {
                             banner.visibility = View.GONE
                         }
@@ -799,6 +807,7 @@ open class DiscoverOverlayService : Service() {
                     }
                 }
             },
+            onNoStories = { mainHandler.post(showNoCardsBannerRunnable) },
             tabBar = object : TabBarRoom {
                 override fun height() = (if (seeThrough()) barInsets.top else 0) + (if (tabsHide() || seeThrough() && tabsShow()) tabHeight() + tabGap() else 0)
                 override fun edge() = if (seeThrough()) Edge.IDS[Looks.current(this@DiscoverOverlayService).edge] else ""
@@ -889,7 +898,7 @@ open class DiscoverOverlayService : Service() {
         googleSettingsBtn.setOnClickListener {
             mainHandler.removeCallbacks(showNoCardsBannerRunnable)
             banner.visibility = View.GONE
-            controller.loadDiscoverPreferences()
+            if (com.custom.glassdiscover.web.GoogleAccount.isIn(this)) controller.loadDiscoverPreferences() else controller.askBeforeSignIn()
         }
 
         lastAppliedFeedSource = ThemePreferences.getFeedSource(this)
@@ -906,6 +915,8 @@ open class DiscoverOverlayService : Service() {
         showFall()
         shake = if (FeedOptions.isOn(this, FeedOptions.SURPRISE)) Shake(this) { if (quick == null && game == null && currentProgress > 0.99f) surprise() } else null
         podcastRoom = 0
+        tips?.hide()
+        tips = null
         podcast = PodcastBar(
             themedContext, root, { intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom) },
             room = {
@@ -1008,6 +1019,8 @@ open class DiscoverOverlayService : Service() {
     private fun openQuick() {
         val root = rootView ?: return
         if (quick != null) return
+        com.custom.glassdiscover.start.Tips.did(com.custom.glassdiscover.start.Tips.Tip.SETTINGS)
+        tips?.hide()
         quick = QuickPanel(
             root.context, root, intArrayOf(barInsets.left, barInsets.top, barInsets.right, barInsets.bottom),
             onChange = { what ->
@@ -1029,6 +1042,7 @@ open class DiscoverOverlayService : Service() {
             onAll = { page -> openSettings(page) },
             onClosed = {
                 quick = null
+                mainHandler.post { showTips() }
                 // From dark to light or back: Google's pages only follow in a new web view
                 if (!asMade()) mainHandler.post { if (!asMade()) rebuildOverlay(closed = false) }
             },
@@ -1145,8 +1159,9 @@ open class DiscoverOverlayService : Service() {
     }
 
     private fun chooseTab(source: FeedSource) {
+        com.custom.glassdiscover.start.Tips.did(com.custom.glassdiscover.start.Tips.Tip.TABS)
         val settingsOpen = webViewController?.inGoogleSettings == true
-        if (ThemePreferences.getFeedSource(this) == source && !settingsOpen) {
+        if (ThemePreferences.getFeedSource(this) == source && (lastAppliedFeedSource ?: source) == source && !settingsOpen) {
             val now = android.os.SystemClock.uptimeMillis()
             tabTaps = if (now - lastTabTap < 700) tabTaps + 1 else 1
             lastTabTap = now
@@ -1184,11 +1199,10 @@ open class DiscoverOverlayService : Service() {
         val bar = tabBar ?: return
         val show = tabsShow()
         bar.visibility = if (show) View.VISIBLE else View.GONE
-        // Also there while it is the chosen one, so that the open tab always has its name
-        val mine = FeedOptions.isOn(this, FeedOptions.MY_TAB) || ThemePreferences.getFeedSource(this) == FeedSource.MINE
-        tabMine?.visibility = if (mine) View.VISIBLE else View.GONE
-        val later = FeedOptions.isOn(this, FeedOptions.LATER_TAB) || ThemePreferences.getFeedSource(this) == FeedSource.LATER
-        tabLater?.visibility = if (later) View.VISIBLE else View.GONE
+        // Also there while it is the chosen one, as after a tap on the weather, so that the open tab always has its name
+        val shown = FeedOptions.shownTabs(this) + ThemePreferences.getFeedSource(this)
+        listOf(tabDiscover to FeedSource.DISCOVER, tabNews to FeedSource.NEWS, tabMine to FeedSource.MINE, tabLater to FeedSource.LATER).forEach { (tab, of) -> tab?.visibility = if (of in shown) View.VISIBLE else View.GONE }
+        btnSwitchToNews?.visibility = if (FeedSource.NEWS in shown) View.VISIBLE else View.GONE
         orderTabs(bar as android.view.ViewGroup)
         val over = show && (tabsHide() || underBars) && pageHasRoom
         val height = if (show && !over) tabHeight() else 0
@@ -1468,6 +1482,7 @@ open class DiscoverOverlayService : Service() {
             applyScrollProgress(currentProgress, notifyLauncher = false)
             newView.visibility = if (currentProgress > 0.001f) View.VISIBLE else View.INVISIBLE
             webViewController?.shown(currentProgress > 0.001f)
+            showTips()
         }
     }
 
@@ -1531,7 +1546,7 @@ open class DiscoverOverlayService : Service() {
                 setOverlayInteractive(false)
                 setOverlayVisibility(false)
             } else {
-                openOtherAppIfChosen()
+                opened()
             }
             return
         }
@@ -1552,10 +1567,35 @@ open class DiscoverOverlayService : Service() {
                     setOverlayInteractive(false)
                     setOverlayVisibility(false)
                 }
-                if (value == 1f && clampedTarget == 1f) openOtherAppIfChosen()
+                if (value == 1f && clampedTarget == 1f) opened()
             }
             start()
         }
+    }
+
+    private var tips: com.custom.glassdiscover.start.Tips? = null
+
+    private fun opened() {
+        openOtherAppIfChosen()
+        showTips()
+    }
+
+    /** For somebody new, once the feed stands still and nothing lies over it. */
+    private fun showTips() {
+        val root = rootView ?: return
+        if (currentProgress < 0.99f || quick != null || next != null || game != null || ThemePreferences.getFeedSource(this).opensOtherApp || webViewController?.isReading == true || com.custom.glassdiscover.start.Tips.next(this) == null) return
+        tabBarHider?.show(atOnce = true)
+        (tips ?: com.custom.glassdiscover.start.Tips(root.context, root, targetOf = {
+            when (it) {
+                com.custom.glassdiscover.start.Tips.Tip.TABS -> tabBar
+                com.custom.glassdiscover.start.Tips.Tip.ADD -> tabMine
+                com.custom.glassdiscover.start.Tips.Tip.SETTINGS -> btnQuick
+                else -> null
+            }
+        }, bottom = {
+            // Above the note on an empty Discover, which has buttons of its own
+            noCardsBanner?.takeIf { it.visibility == View.VISIBLE && it.height > 0 }?.let { root.height - it.top } ?: (barInsets.bottom + podcastRoom)
+        }).also { tips = it }).show()
     }
 
     /** Once the cover is fully in, opens the Google app or the browser behind it. */
@@ -1588,6 +1628,7 @@ open class DiscoverOverlayService : Service() {
                 }
                 quick?.close(atOnce = true)
                 next?.close(atOnce = true)
+                tips?.hide()
                 mainHandler.postDelayed(goToFirstTab, FIRST_TAB_MS)
             }
             if (visible) tabBarHider?.show(atOnce = true) else com.custom.glassdiscover.theme.Backup.keepUp(this)
