@@ -59,7 +59,7 @@
       const head = box.querySelector('[role="heading"], h1, h2, h3, h4');
       const host = url && url.hostname;
       const title = headline(head, host) || headline(link, host);
-      return { box, url: url && url.href, host: url && url.hostname, title };
+      return { box, url: url && url.href, host: url && url.hostname, title, named: !!box.__named };
     });
   };
 
@@ -84,6 +84,8 @@
   const AGE = /^(·\s*)?(\d+\s*(m|h|d|w|mo|y|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|分|時間|日|週間|か月|ヶ月)\s*(ago|前)?|yesterday|just now|昨日|[·•])$/i;
   const sourceOf = (s) => {
     if (s.source !== undefined) return s.source;
+    // My feed knows whose story it is, also when the headline has the same name in it
+    if (s.box.__s && s.box.__s.s) return s.source = clean(s.box.__s.s);
     s.source = '';
     sourceSpot(s);
     return s.source;
@@ -256,8 +258,8 @@
     readRules();
     let u;
     try { u = new URL(x.u); } catch (_) { return false; }
-    tell(x.s || '', u.hostname);
-    const s = { box: {}, url: u.href, host: u.hostname, title: x.t, source: x.s || '', text: plain(x.t + ' ' + (x.s || '')) };
+    tell(x.s || '', x.p ? '' : u.hostname);
+    const s = { box: {}, url: u.href, host: u.hostname, title: x.t, named: !!x.p, source: x.s || '', text: plain(x.t + ' ' + (x.s || '')) };
     return matches(s) || isGone(s) || hidesPaid(s);
   };
 
@@ -297,14 +299,14 @@
     let count = 0;
     stories.forEach(s => {
       // Judge a story again only when its text or the list has changed
-      const key = rulesFor + noAds + noSmall + noSeen + s.box.textContent.length + (s.url || '') + isGone(s) + hidesPaid(s);
+      const key = rulesFor + noAds + noSmall + noSeen + s.box.textContent.length + (s.box.__also || '').length + (s.url || '') + isGone(s) + hidesPaid(s);
       const known = s.box.__feedJudged;
       if (known && known.key === key && !(noSmall && s.box.__feedSmall === undefined)) {
         if (known.ad) ads++; else if (known.hide) count++;
         setHidden(s.box, known.hide);
         return;
       }
-      s.text = plain(s.box.textContent + ' ' + s.title);
+      s.text = plain(s.box.textContent + ' ' + s.title + ' ' + (s.box.__also || ''));
       const ad = noAds && isAd(s);
       if (ad) ads++;
       const hide = ad || isGone(s) || matches(s) || (noSmall && isSmall(s)) || (noSeen && wasSeen(s)) || hidesPaid(s);
@@ -353,7 +355,7 @@
     const name = sourceOf(s) || '';
     if (!name && !s.host) return;
     s.box.__feedTold = true;
-    tell(name, s.host);
+    tell(name, s.named ? '' : s.host);
   });
 
   // ---- Learn my interests -----------------------------------------------------------------
@@ -550,7 +552,9 @@
     // One line down the whole feed: every menu has its middle there, Google's and ours, and the buttons stand beside it
     const right = discover ? area.width - (L && L.center || 24) - SIZE / 2 : menu ? menu.left - area.left : area.width - 8;
     const same = s.box.querySelector('.same'), under = same ? same.offsetHeight : 0; // the list in a card of several sites
-    const y = menu ? menu.top + menu.height / 2 - SIZE / 2 - area.top : (news ? 0 : area.height - under - SIZE / 2 - (usual ? usual.middle : 26));
+    // On the app's own pages each story has a line with its site and its age, and the buttons stand exactly in that line
+    const line = ownPage && !menu ? s.box.querySelector('.meta') : null, room = line && window.getComputedStyle(line), at = line && line.getBoundingClientRect();
+    const y = line && at.height ? (at.top + (parseFloat(room.paddingTop) || 0) + at.bottom - (parseFloat(room.paddingBottom) || 0)) / 2 - SIZE / 2 - area.top - (s.box.clientTop || 0) : menu ? menu.top + menu.height / 2 - SIZE / 2 - area.top : (news ? 0 : area.height - under - SIZE / 2 - (usual ? usual.middle : 26));
     // Each has a place of its own, which stays free when a story can't have that button
     const rows = [opts().share !== false && 'share', opts().hideButton !== false && 'hide', opts().save && 'save', (opts().queue === 'all' || opts().queue && ownPage) && 'queue', 'folder'].filter(Boolean);
     return () => wanted.forEach(kind => place(have[kind], right - SIZE * (rows.indexOf(kind) + 1), y));
@@ -581,7 +585,8 @@
   const entriesOf = (s) => {
     const name = sourceOf(s), entries = [];
     // YouTube is one address for every channel, so there only the channel's name counts
-    if (s.host && !(name && /(^|\.)(youtube\.com|youtu\.be)$/.test(s.host))) entries.push(s.host.replace(/^(www|m|amp)\./, ''));
+    // So are Bluesky, Mastodon, and GitHub for everybody there
+    if (s.host && !(name && s.named) && !(name && /(^|\.)(youtube\.com|youtu\.be)$/.test(s.host))) entries.push(s.host.replace(/^(www|m|amp)\./, ''));
     if (name) entries.push('site:' + name);
     return entries;
   };
@@ -842,6 +847,47 @@
     window.__feedReads = true;
     document.addEventListener('click', e => window.__feedRead && window.__feedRead(e), true);
   }
+  // Two taps on a story save it, if the person wants that. Only then does one tap wait a moment to see whether another
+  // comes, and then it does what it always does. Without that choice nothing here looks at a tap at all
+  const PAIR = 250;
+  const held = window.__feedHeld = window.__feedHeld || { at: 0, go: 0, box: null, pass: null };
+  const doubles = () => opts().doubleTap === true && !later && !!(window.GlassBridge && window.GlassBridge.saveLater);
+  const waits = (e, a, s) => {
+    if (held.pass === e || !doubles()) return false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    clearTimeout(held.go);
+    const now = Date.now(), second = held.box === s.box && now - held.at < PAIR + 50;
+    held.box = second ? null : s.box;
+    held.at = now;
+    if (second) { toggleSaved(s); pop(s, e); return true; }
+    held.go = setTimeout(() => {
+      held.box = null;
+      const again = new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY });
+      held.pass = again;
+      // The feed may have been drawn again in between. The link still leads to the same story
+      (e.target.isConnected ? e.target : a).dispatchEvent(again);
+      held.pass = null;
+    }, PAIR);
+    return true;
+  };
+  // A bookmark shows for a moment where the finger was
+  const pop = (s, e) => {
+    const old = document.getElementById('feed-pop');
+    if (old) old.remove();
+    const it = document.createElement('div'), c = window.__feedShared.colors(dark()), still = opts().animate === false;
+    it.id = 'feed-pop';
+    it.className = 'feed-tool';
+    it.setAttribute('aria-hidden', 'true');
+    it.style.cssText = `position:fixed;z-index:9997;width:72px;height:72px;box-sizing:border-box;padding:16px;border-radius:50%;pointer-events:none;line-height:0;background:${c.card};color:${c.accent};left:${Math.max(8, Math.min(document.documentElement.clientWidth - 80, e.clientX - 36))}px;top:${Math.max(8, e.clientY - 36)}px`;
+    const mark = icon('save');
+    mark.setAttribute('width', '40'); mark.setAttribute('height', '40');
+    if (isSaved(s)) mark.firstChild.setAttribute('fill', 'currentColor');
+    it.append(mark);
+    document.body.append(it);
+    if (!still && it.animate) it.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .35 }, { transform: 'scale(1)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 0 }], { duration: 620, easing: 'ease-out' });
+    setTimeout(() => it.remove(), 600);
+  };
   window.__feedRead = (e) => {
     const a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.target.closest('.feed-tool, button, [role="button"]') ) return;
@@ -849,6 +895,7 @@
     if (!s) return;
     if (a.hasAttribute('data-mark')) { e.preventDefault(); e.stopImmediatePropagation(); bridge('openMark', a.getAttribute('data-mark')); return; }
     if (news ? !a.matches(READ) : !(window.__feedShared.articleUrl(a.getAttribute('href')))) return;
+    if (waits(e, a, s)) return;
     bridge('counted', a.hasAttribute('data-sound') ? 'episode' : /^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) ? 'video' : 'story', sourceOf(s) || '');
     teachOpened(s);
     markOpened(s);
@@ -858,6 +905,8 @@
       bridge('episode', s.url);
       return;
     }
+    // A post has no article behind it
+    if (a.hasAttribute('data-post')) return;
     const way = wayOf(s);
     if (!(way === null ? later || opts().read : way === 1) || !(window.GlassBridge && window.GlassBridge.read)) return;
     e.preventDefault();
@@ -943,7 +992,7 @@
   // ---- the story beside the one in the reading view ------------------------------------------
 
   // Only what the reading view can show. A video or an episode in between is passed over
-  const readable = s => s.url && s.title && !/^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) && !s.box.querySelector('a[data-sound], .pic.whole');
+  const readable = s => s.url && s.title && !/^https?:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(s.url) && !s.box.querySelector('a[data-sound], a[data-post], .pic.whole');
   window.__feedBeside = (from, step, go) => {
     run();
     const key = u => window.__feedShared.storyKey(u) + (/youtube\.com\/watch/.test(u) ? u : ''), k = key(from);

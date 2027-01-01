@@ -176,6 +176,9 @@ object Languages {
 
     /** Told on the main thread about every step. Only the open article listens. */
     var onChange: (() -> Unit)? = null
+    /** The same for the headlines on My feed. */
+    var onHeadlines: (() -> Unit)? = null
+    private fun tell() { onChange?.invoke(); onHeadlines?.invoke() }
 
     fun isLoading(pairs: List<String>) = state == State.LOADING && pairs.any { it in loading }
 
@@ -192,14 +195,14 @@ object Languages {
         got = 0
         all = size(app, wanted)
         state = State.LOADING
-        onChange?.invoke()
+        tell()
         jobs.execute {
             val end = runCatching { if (wanted.all { fetch(app, it) }) State.NONE else State.FAILED }.getOrDefault(State.FAILED)
             val room = folder(app).let { it.mkdirs(); it.usableSpace }
             main.post {
                 state = if (stopped) State.NONE else if (end == State.FAILED && room < 60_000_000) State.NO_ROOM else end
                 loading = emptyList()
-                onChange?.invoke()
+                tell()
             }
         }
     }
@@ -221,7 +224,7 @@ object Languages {
                 var told = 0L
                 val saved = saver(FROM + p.path, packed, p.size) { now ->
                     got = before + now
-                    if (now - told > 400_000) { told = now; main.post { if (state == State.LOADING) onChange?.invoke() } }
+                    if (now - told > 400_000) { told = now; main.post { if (state == State.LOADING) tell() } }
                     stopped
                 }
                 if (saved != Net.Saved.OK || packed.length() != p.size || md5(packed) != p.md5) return false

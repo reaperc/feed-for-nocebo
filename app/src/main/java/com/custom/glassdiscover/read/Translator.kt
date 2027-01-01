@@ -41,9 +41,13 @@ class Translator(private val context: Context) {
         return !now.lowMemory && (now.availMem == 0L || now.availMem > if (steps > 1) 1_300_000_000L else 750_000_000L)
     }
 
-    /** [parts]: the number and the runs of each block, as in the article. */
-    fun start(way: List<String>, from: String, to: String, parts: List<Pair<Int, JSONArray>>, ears: Ears) {
+    /** [parts]: the number and the runs of each block, as in the article. [polite]: another one that works goes first. */
+    @JvmOverloads
+    fun start(way: List<String>, from: String, to: String, parts: List<Pair<Int, JSONArray>>, ears: Ears, polite: Boolean = false) {
         stop()
+        // Two of them at once would take more memory than most phones can spare
+        holder?.takeIf { it !== this }?.let { if (polite && it.isBusy) return ears.fault(GAVE_WAY) else it.fail(GAVE_WAY) }
+        holder = this
         if (!hasMemory(way.size)) return ears.fault(MEMORY)
         val now = ++turn
         this.ears = ears
@@ -100,6 +104,7 @@ class Translator(private val context: Context) {
         main.removeCallbacks(rest)
         web?.let { it.stopLoading(); it.removeJavascriptInterface(NAME); it.destroy() }
         web = null
+        if (holder === this) holder = null
     }
 
     private inner class Bridge {
@@ -156,6 +161,9 @@ class Translator(private val context: Context) {
     companion object {
         private const val NAME = "Translating"
         const val MEMORY = "memory"
+        const val GAVE_WAY = "gave way"
+        /** The one that has the engine right now. */
+        private var holder: Translator? = null
         const val PAGE = "https://${MyFeed.HOST}/translate/"
         /** Nothing but its own files. The engine is built from bytes, which counts as "eval" for a browser. */
         const val RULES = "default-src 'none'; script-src ${PAGE}page.js blob: 'unsafe-eval'; worker-src blob:; connect-src $PAGE; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"

@@ -461,6 +461,8 @@ class QuickStart(
             MySites.Added.TOO_MANY -> R.string.share_full
             MySites.Added.NO_ANSWER -> R.string.share_no_answer
             MySites.Added.NO_NEWS -> R.string.share_no_news
+            MySites.Added.NO_PERSON -> R.string.share_no_person
+            MySites.Added.NO_PROJECT -> R.string.share_no_project
             else -> R.string.share_no_feed
         }
     }

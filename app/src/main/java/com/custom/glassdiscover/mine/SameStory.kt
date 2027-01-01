@@ -24,8 +24,8 @@ object SameStory {
         at.forEachIndexed { i, n -> if (found[i] >= 0) stories[n].put("k", found[i]) }
     }
 
-    /** Only stories to read. A video or an episode is its maker's own, and a comic is no news. */
-    private fun canStack(s: JSONObject) = !s.has("a") && !s.optBoolean("w") && !YouTube.isVideo(s.optString("u"))
+    /** Only stories to read. A video, an episode, or a post is its maker's own, and a comic is no news. */
+    private fun canStack(s: JSONObject) = !s.has("a") && !s.has("p") && !s.optBoolean("w") && !YouTube.isVideo(s.optString("u"))
 
     // The page asks again and again for the same stories
     private var lastKey = 0L

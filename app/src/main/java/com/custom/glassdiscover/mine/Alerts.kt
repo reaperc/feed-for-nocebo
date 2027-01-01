@@ -110,6 +110,7 @@ object Alerts {
         val jobs = app.getSystemService(JobScheduler::class.java) ?: return
         Quiet.plan(app)
         ScoreAlerts.plan(app)
+        Shows.plan(app)
         if (on(app).isEmpty() || !allowed(app)) return jobs.cancel(JOB)
         val every = HOURS[FeedOptions.get(app, FeedOptions.ALERTS)] * 3_600_000L
         if (jobs.getPendingJob(JOB)?.intervalMillis == every) return
@@ -121,7 +122,7 @@ object Alerts {
 
         override fun onStartJob(params: JobParameters): Boolean {
             Thread {
-                runCatching { when (params.jobId) { Quiet.JOB -> Quiet.tell(applicationContext); ScoreAlerts.JOB -> ScoreAlerts.look(applicationContext); else -> look(applicationContext) { stopped } } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
+                runCatching { when (params.jobId) { Quiet.JOB -> Quiet.tell(applicationContext); ScoreAlerts.JOB -> ScoreAlerts.look(applicationContext); Shows.JOB -> Shows.look(applicationContext); else -> look(applicationContext) { stopped } } }.onFailure { OverlayDiagnostics.recordAlerts(applicationContext, "error ${it.javaClass.simpleName}") }
                 jobFinished(params, false)
             }.start()
             return true
@@ -183,7 +184,7 @@ object Alerts {
             PendingIntent.getActivity(context, site.id.hashCode(), open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val more = if (new.size > 1) context.resources.getQuantityString(R.plurals.alerts_more, new.size - 1, new.size - 1) else ""
-        val words = first.optString("t") + (if (first.has("by")) " \u00b7 " + first.optString("by") else "") + more
+        val words = first.optString("t").replace('\n', ' ') + (if (first.has("by")) " \u00b7 " + first.optString("by") else "") + more
         manager.notify(site.id, 1, Notification.Builder(context, channel).setSmallIcon(if (sound != null) R.drawable.ic_podcast else if (story) R.drawable.ic_set_stories else R.drawable.ic_play)
             .setContentTitle(site.title).setContentText(words).setStyle(Notification.BigTextStyle().bigText(words))
             .setWhen(first.optLong("d")).setShowWhen(true).setAutoCancel(true).setContentIntent(press)

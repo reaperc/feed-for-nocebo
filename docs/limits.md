@@ -30,9 +30,16 @@
 - You can pick up to ten leagues and follow up to twelve teams. Golf, the UFC, and some other sports have no free source, so they only get a button that opens Google's scores.
 - A notification with the final score can come late, because Android decides when the app may look.
 - You can hide any of the four tabs, but one has to stay.
+- You can only follow public profiles on Bluesky and Mastodon. Bluesky's feed has no pictures and no reposts, and it only says that a post has something attached. Some Mastodon servers turn these feeds off. Mastodon has no list of everybody, so you need the whole name there.
+- GitHub only lists releases. A project that never makes one has nothing to show.
+- TVmaze is written by volunteers, so a date can be missing or change. Streaming services usually only give a day, so a notification for those comes at 9 in the morning. You can follow up to 40 shows.
+- With double tap on, a single tap takes about a quarter of a second longer to open a story, because the app waits to see if you tap again.
+- The e-book leaves out stories for subscribers, stories from sites that ask for no copies, videos, and podcast episodes. It has up to 20 pictures for each story.
 - Translating works between English and about 60 other languages. Between two others, like from Spanish to Japanese, it goes through English, which takes two downloads and more memory. A machine does it, so some of it can be wrong.
 - While it translates, the app needs about 1 GB of free memory, or about twice that when it goes through English. If your phone doesn't have that, the app says so. How fast it is depends on your phone.
-- Only the reading view can translate. Headlines in the feed stay as they are, and so does what My radio reads. You can't look up words or highlight lines while a translation is on the page.
+- Headlines are only translated on *My feed*, and only into English. Discover, News, the home screen widget's first look at a new story, and what My radio reads stay as they are. A machine does it, so a name or a joke can come out wrong.
+- Headlines take a moment after they show up, and they need about 1 GB of free memory while the phone works on them. It does one language at a time.
+- You can't look up words or highlight lines while a translation is on the page.
 - The app tells a story's language from its text. If it gets that wrong, the **Translate** button can be missing.
 - My radio skips those articles too, and any in a language your phone has no voice for. If six in a row won't play, it stops.
 - The briefing speaks English, so it skips headlines in other alphabets. It also skips videos, episodes, and comics.

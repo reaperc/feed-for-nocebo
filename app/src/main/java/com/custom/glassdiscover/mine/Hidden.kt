@@ -21,7 +21,7 @@ class Hidden(words: List<String>) {
     fun has(story: JSONObject): Boolean = rules.any { it(story) }
 
     private fun host(s: JSONObject) = runCatching { URI(s.optString("u")).host }.getOrNull().orEmpty().lowercase().removePrefix("www.").let { if (it == GOOGLE_NEWS) "" else it }
-    private fun all(s: JSONObject) = plain(s.optString("t") + " " + s.optString("s"))
+    private fun all(s: JSONObject) = plain(s.optString("t") + " " + s.optString("o") + " " + s.optString("s"))
 
     companion object {
         private val SITE = Regex("[^.\\s]+(\\.[^.\\s]+)*\\.[a-z]{2,}")

@@ -236,7 +236,7 @@ class HomeWidget : AppWidgetProvider() {
             val rows = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
             stories.forEach { s ->
                 val row = RemoteViews(context.packageName, if (clear) R.layout.widget_story_clear else R.layout.widget_story)
-                row.setTextViewText(R.id.widget_story_title, s.optString("t"))
+                row.setTextViewText(R.id.widget_story_title, s.optString("t").replace('\n', ' '))
                 color(row, R.id.widget_story_title, ::ink)
                 val kind = if (s.has("a")) context.getString(R.string.widget_episode) else if (YouTube.isVideo(s.optString("u"))) context.getString(R.string.widget_video) else ""
                 row.setTextViewText(R.id.widget_story_by, listOf(s.optString("s"), kind, if (s.optBoolean("dated", true)) clock(context, s.optLong("d")) else "").filter { it.isNotEmpty() }.joinToString(" \u00B7 "))

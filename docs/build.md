@@ -2,7 +2,7 @@
 
 [Back to the main page](../README.md)
 
-The code here is version 4.8's. If Releases has a newer version, its code may not be here yet.
+The code here is version 4.9's. If Releases has a newer version, its code may not be here yet.
 
 There is no Gradle project. `build.sh` builds the APK with Ubuntu's Android tools and the Kotlin compiler, and the top of the file lists what it needs.
 

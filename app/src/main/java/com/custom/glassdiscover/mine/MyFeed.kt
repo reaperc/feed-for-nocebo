@@ -25,6 +25,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     private val widgets = Widgets(context)
     private val interests = Interests(context)
     private val caughtUp = CaughtUp(context)
+    private val headlines by lazy { com.custom.glassdiscover.read.Headlines(context, { job -> work { job() } }, ::tell) }
     @Volatile private var onScreen = false
     @Volatile private var lastShown: List<JSONObject> = emptyList()
 
@@ -34,6 +35,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         onScreen = now
         main.removeCallbacks(goOn)
         if (now) main.postDelayed(goOn, 60_000L)
+        headlines.looking(now)
         val shown = lastShown
         work { if (now) caughtUp.seen(shown) else caughtUp.left() }
     }
@@ -50,6 +52,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
 
     /** The page is there: show what was read last time at once, then look for news. */
     fun opened() {
+        headlines.fresh()
         show(first = true)
         refresh(force = false)
     }
@@ -89,6 +92,24 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
                     if (new != null) show { tell("arrived", new.id) }
                 }
             }
+            "person", "project" -> work({ tell("followed", JSONObject().put("w", what).put("how", "BROKE")) }) {
+                val feed = if (what == "person") People.person(value) else People.project(value)
+                if (feed != null) follow(what, feed)
+                else {
+                    val found = if (what == "person") People.named(value) else People.projects(value)
+                    main.post { tell("people", JSONObject().put("w", what).put("found", found ?: JSONObject.NULL)) }
+                }
+            }
+            "follow" -> {
+                val how = runCatching { JSONObject(value) }.getOrNull() ?: return
+                if (People.kind(how.optString("u")).isNotEmpty() && Net.allowed(how.optString("u"))) work({ tell("followed", how.put("how", "BROKE")) }) { follow(how.optString("w"), how.optString("u")) }
+            }
+            "english" -> {
+                val links = runCatching { org.json.JSONArray(value) }.getOrNull() ?: return
+                val now = lastShown
+                work { val said = sites.languages(); main.post { headlines.want((0 until minOf(links.length(), 200)).map { links.optString(it) }, now.associateBy { it.optString("u") }, said) } }
+            }
+            "language" -> runCatching { JSONObject(value) }.getOrNull()?.let { headlines.pressed(it.optString("do"), it.optString("l")) }
             "remove" -> work { leaveOut(context, sites, value); main.post { show() } }
             "town" -> work { val found = weather.find(value); main.post { tell("towns", found ?: "none") } }
             "place" -> {
@@ -124,11 +145,32 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
                     onSetup("alerts")
                 }
             }
+            "show_find" -> work({ tell("shows", "none") }) { val found = widgets.shows.find(value); main.post { tell("shows", found ?: "none") } }
+            "show" -> { runCatching { widgets.shows.follow(JSONObject(value)) }; tellWidgets(); refreshWidgets(force = false) }
+            "show_gone" -> { value.toIntOrNull()?.let(widgets.shows::leave); tellWidgets() }
+            "show_alert" -> {
+                val how = runCatching { JSONObject(value) }.getOrNull() ?: return
+                if (!how.optBoolean("on") || Alerts.allowed(context)) work { widgets.shows.alert(how.optInt("id"), how.optBoolean("on")); main.post { tellWidgets() } }
+                else {
+                    Alerts.waitFor(context, Shows.WAITS + how.optInt("id"))
+                    onSetup("alerts")
+                }
+            }
             "pair", "pair_gone", "pair_turn" -> value.split('/').takeIf { it.size == 2 }?.let { (from, to) ->
                 when (what) { "pair" -> widgets.rates.add(from, to); "pair_gone" -> widgets.rates.remove(from, to); else -> widgets.rates.turn(from, to) }
                 tellWidgets()
                 if (what == "pair") refreshWidgets(force = false)
             }
+        }
+    }
+
+    /** Away from the screen's own thread. */
+    private fun follow(what: String, feed: String) {
+        val how = sites.follow(feed)
+        val new = if (how == MySites.Added.OK) sites.list().lastOrNull() else null
+        main.post {
+            tell("followed", JSONObject().put("w", what).put("how", how.name))
+            if (new != null) show { tell("arrived", new.id) }
         }
     }
 
@@ -170,7 +212,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         if (sites.list().isEmpty()) return then("[]")
         work {
             val all = sites.stories()
-            val some = org.json.JSONArray((0 until minOf(all.length(), 80)).map { all.getJSONObject(it) }).toString()
+            val some = org.json.JSONArray((0 until all.length()).map { all.getJSONObject(it) }.filter { !it.has("p") }.take(80)).toString()
             main.post { then(some) }
             sites.list().forEach { site -> runCatching { sites.refresh(site, force = false) } }
         }
@@ -181,7 +223,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
         if (sites.list().isEmpty()) return then("[]")
         work {
             val all = sites.stories(mixed = true)
-            val some = (0 until all.length()).map { all.getJSONObject(it) }.filter { !it.has("a") && !it.optBoolean("w") && System.currentTimeMillis() - it.optLong("d") < MIX_MS }
+            val some = (0 until all.length()).map { all.getJSONObject(it) }.filter { !it.has("a") && !it.has("p") && !it.optBoolean("w") && System.currentTimeMillis() - it.optLong("d") < MIX_MS }
             SameStory.mark(some)
             val told = HashSet<Int>()
             val out = org.json.JSONArray(some.filter { !it.has("k") || told.add(it.optInt("k")) }.take(80)).toString()
@@ -318,6 +360,7 @@ class MyFeed(private val context: Context, private val runInPage: (String) -> Un
     }
 
     fun stop() {
+        headlines.destroy()
         jobs.shutdownNow()
         readers.shutdownNow()
         main.removeCallbacksAndMessages(null)

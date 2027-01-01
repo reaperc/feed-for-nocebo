@@ -114,8 +114,6 @@ class Offline(context: Context) {
         return all
     }
 
-    private fun canRead(link: String) = Net.allowed(link.replaceFirst("http://", "https://")) && !ArticleFinder.isGoogleNews(Uri.parse(link)) && YouTube.video(Uri.parse(link)) == null
-
     private fun saveStories(sites: MySites, later: ReadLater, many: Int, keep: MutableSet<String>, stop: () -> Boolean): Boolean {
         val tried = tried()
         val now = JSONObject()
@@ -146,7 +144,7 @@ class Offline(context: Context) {
             picturesOf(article(item.url, later.text(item.url)) { later.keepText(item.url, it) })
         }
         val fresh = if (many == 0) emptyList() else sites.stories().let { s -> (0 until s.length()).map { s.getJSONObject(it) } }
-            .filter { s -> !s.has("a") && (s.optBoolean("w") || canRead(s.optString("u"))) && !hidden.has(s) }.take(many)
+            .filter { s -> !s.has("a") && !s.has("p") && (s.optBoolean("w") || canRead(s.optString("u"))) && !hidden.has(s) }.take(many)
         fresh.forEach { s ->
             val link = s.optString("u")
             if (s.optString("i").isNotEmpty()) pictures.add(s.optString("i"))
@@ -237,6 +235,9 @@ class Offline(context: Context) {
         private val MANY = intArrayOf(30, 100)
         private val EACH = intArrayOf(1, 3)
         private val SPACE = longArrayOf(250, 500, 1_000, 3_000)
+
+        /** A page with words to read: no video, and not an address that only leads to one. */
+        fun canRead(link: String) = Net.allowed(link.replaceFirst("http://", "https://")) && !ArticleFinder.isGoogleNews(Uri.parse(link)) && YouTube.video(Uri.parse(link)) == null
 
         /** Gets one article, away from the main thread. Replaced in tests. */
         @JvmField

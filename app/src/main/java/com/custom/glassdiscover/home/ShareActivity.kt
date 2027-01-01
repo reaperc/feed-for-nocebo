@@ -168,6 +168,8 @@ class ShareActivity : Activity() {
         MySites.Added.REDDIT -> R.string.share_reddit
         MySites.Added.TOO_MANY -> R.string.share_full
         MySites.Added.NO_FEED, MySites.Added.NO_CHANNEL, MySites.Added.CHANNEL_UNREADABLE, MySites.Added.NOT_AN_ADDRESS -> R.string.share_no_feed
+        MySites.Added.NO_PERSON -> R.string.share_no_person
+        MySites.Added.NO_PROJECT -> R.string.share_no_project
         MySites.Added.NO_ANSWER -> R.string.share_no_answer
         MySites.Added.NO_NEWS -> R.string.share_no_news
     })

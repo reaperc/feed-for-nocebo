@@ -106,7 +106,7 @@ object Plan {
         ),
         Page.MINE to listOf(
             Section(R.string.part_interests, listOf(to(Special.INTERESTS, R.string.find_interests))),
-            Section(R.string.part_mine_stories, listOf(on(FeedOptions.ORDER, R.string.find_order), on(FeedOptions.ONE_CARD, R.string.find_one_card)))
+            Section(R.string.part_mine_stories, listOf(on(FeedOptions.ORDER, R.string.find_order), on(FeedOptions.ONE_CARD, R.string.find_one_card), on(FeedOptions.HEADLINES, R.string.find_headlines)))
         ),
         Page.INTERESTS to listOf(
             Section(R.string.part_interests, listOf(on(FeedOptions.LEARN, R.string.find_interests)))
@@ -116,7 +116,7 @@ object Plan {
             Section(R.string.part_widgets, listOf(
                 on(FeedOptions.W_WEATHER, R.string.find_widgets), on(FeedOptions.COUNTDOWNS, R.string.find_countdowns), on(FeedOptions.RECAP, R.string.find_recap), on(FeedOptions.DAILY, R.string.find_daily),
                 on(FeedOptions.W_CALENDAR, R.string.find_calendar), on(FeedOptions.W_NOTES, R.string.find_notes), on(FeedOptions.W_CLOCKS, R.string.find_clocks), on(FeedOptions.W_RATES, R.string.find_rates),
-                on(FeedOptions.W_WORD, R.string.find_word), on(FeedOptions.W_SUN, R.string.find_sun), on(FeedOptions.W_QUAKES, R.string.find_quakes), on(FeedOptions.W_SCORES, R.string.find_scores)
+                on(FeedOptions.W_WORD, R.string.find_word), on(FeedOptions.W_SUN, R.string.find_sun), on(FeedOptions.W_QUAKES, R.string.find_quakes), on(FeedOptions.W_SCORES, R.string.find_scores), on(FeedOptions.W_SHOWS, R.string.find_shows)
             )),
             Section(R.string.widget_calendar, listOf(on(FeedOptions.CAL_DAYS, R.string.find_calendar)), needs = FeedOptions.W_CALENDAR),
             Section(R.string.widget_quakes, listOf(on(FeedOptions.QUAKES_NEAR, R.string.find_quakes)), needs = FeedOptions.W_QUAKES),
@@ -134,9 +134,9 @@ object Plan {
             Section(R.string.part_offline, listOf(on(FeedOptions.OFF_STORIES, R.string.find_offline), on(FeedOptions.OFF_EPISODES, R.string.find_offline), on(FeedOptions.OFF_SPACE, R.string.find_offline)))
         ),
         Page.TABS to listOf(
-            Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.DISCOVER_TAB, R.string.find_tabs), on(FeedOptions.NEWS_TAB, R.string.find_tabs), on(FeedOptions.MY_TAB, R.string.find_tabs), on(FeedOptions.LATER_TAB, R.string.find_save), on(FeedOptions.FOLDERS, R.string.find_folders), on(FeedOptions.LATER_CLEAN, R.string.find_later_clean))),
+            Section(R.string.part_tabs, listOf(on(FeedOptions.FIRST_TAB, R.string.find_first), to(Special.TAB_ORDER, R.string.find_first), on(FeedOptions.TABS), on(FeedOptions.DISCOVER_TAB, R.string.find_tabs), on(FeedOptions.NEWS_TAB, R.string.find_tabs), on(FeedOptions.MY_TAB, R.string.find_tabs), on(FeedOptions.LATER_TAB, R.string.find_save), on(FeedOptions.FOLDERS, R.string.find_folders), on(FeedOptions.LATER_CLEAN, R.string.find_later_clean), on(FeedOptions.LATER_BOOK, R.string.find_later_book))),
             Section(R.string.part_scrolling, listOf(on(FeedOptions.TOP_BUTTON, R.string.find_top_button))),
-            Section(R.string.part_swipes, listOf(on(FeedOptions.SWIPE, R.string.find_swipe), on(FeedOptions.STORY_SWIPE, R.string.find_story_swipe), on(FeedOptions.SURPRISE, R.string.find_surprise)))
+            Section(R.string.part_swipes, listOf(on(FeedOptions.SWIPE, R.string.find_swipe), on(FeedOptions.STORY_SWIPE, R.string.find_story_swipe), on(FeedOptions.DOUBLE_TAP, R.string.find_double_tap), on(FeedOptions.SURPRISE, R.string.find_surprise)))
         ),
         Page.MODES to listOf(
             Section(R.string.part_modes, listOf(on(FeedOptions.MODES, R.string.find_modes))),

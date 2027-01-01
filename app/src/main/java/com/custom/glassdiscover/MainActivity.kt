@@ -464,10 +464,12 @@ class MainActivity : Activity() {
         val id = Alerts.waiting(this) ?: return
         Alerts.doneWaiting(this)
         val score = id.startsWith(com.custom.glassdiscover.mine.ScoreAlerts.WAITS)
-        val name = (if (score) com.custom.glassdiscover.mine.Scores(this).teams().firstOrNull { com.custom.glassdiscover.mine.ScoreAlerts.WAITS + it.id == id }?.name else MySites(this).list().firstOrNull { it.id == id }?.title) ?: return
+        val show = if (id.startsWith(com.custom.glassdiscover.mine.Shows.WAITS)) id.removePrefix(com.custom.glassdiscover.mine.Shows.WAITS).toIntOrNull() else null
+        val shows = com.custom.glassdiscover.mine.Shows(this)
+        val name = (if (show != null) shows.list().firstOrNull { it.id == show }?.name else if (score) com.custom.glassdiscover.mine.Scores(this).teams().firstOrNull { com.custom.glassdiscover.mine.ScoreAlerts.WAITS + it.id == id }?.name else MySites(this).list().firstOrNull { it.id == id }?.title) ?: return
         if (!Alerts.allowed(this)) return Toast.makeText(this, R.string.alerts_not_allowed, Toast.LENGTH_LONG).show()
-        if (score) com.custom.glassdiscover.mine.ScoreAlerts.set(this, id.removePrefix(com.custom.glassdiscover.mine.ScoreAlerts.WAITS), true) else Alerts.set(this, id, true)
-        Toast.makeText(this, getString(if (score) R.string.scores_on else R.string.alerts_on, name), Toast.LENGTH_LONG).show()
+        if (show != null) shows.alert(show, true) else if (score) com.custom.glassdiscover.mine.ScoreAlerts.set(this, id.removePrefix(com.custom.glassdiscover.mine.ScoreAlerts.WAITS), true) else Alerts.set(this, id, true)
+        Toast.makeText(this, getString(if (show != null) R.string.shows_on else if (score) R.string.scores_on else R.string.alerts_on, name), Toast.LENGTH_LONG).show()
         ThemePreferences.noteWebChange(this)
         // Back to the feed, which waits behind this screen
         finish()

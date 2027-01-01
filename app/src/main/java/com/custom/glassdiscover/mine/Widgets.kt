@@ -23,7 +23,8 @@ class Widgets(private val context: Context) {
         WORD("word", R.string.widget_word, FeedOptions.W_WORD),
         SUN("sun", R.string.widget_sun, FeedOptions.W_SUN),
         QUAKES("quakes", R.string.widget_quakes, FeedOptions.W_QUAKES),
-        SCORES("scores", R.string.widget_scores, FeedOptions.W_SCORES)
+        SCORES("scores", R.string.widget_scores, FeedOptions.W_SCORES),
+        SHOWS("shows", R.string.widget_shows, FeedOptions.W_SHOWS)
     }
 
     private val agenda = Agenda(context)
@@ -34,6 +35,7 @@ class Widgets(private val context: Context) {
     private val sun = SunAir(context)
     private val quakes = Quakes(context)
     val scores = Scores(context)
+    val shows = Shows(context)
 
     /** What the page draws. A widget that breaks is left out, and the others still show. */
     fun forPage(): JSONObject {
@@ -48,13 +50,15 @@ class Widgets(private val context: Context) {
         add(Kind.SUN) { sun.forPage() }
         add(Kind.QUAKES) { quakes.forPage() }
         add(Kind.SCORES) { scores.forPage() }
+        add(Kind.SHOWS) { shows.forPage() }
         return out
     }
 
     /** One job for each widget that asks a service and is on. True from a job means there's something new to show. */
     fun jobs(force: Boolean): List<() -> Boolean> = listOf(
         Kind.RATES to { rates.refresh(force) }, Kind.WORD to { word.refresh(force) },
-        Kind.SUN to { sun.refresh(force) }, Kind.QUAKES to { quakes.refresh(force) }, Kind.SCORES to { scores.refresh(force) }
+        Kind.SUN to { sun.refresh(force) }, Kind.QUAKES to { quakes.refresh(force) }, Kind.SCORES to { scores.refresh(force) },
+        Kind.SHOWS to { shows.refresh(force) }
     ).filter { isOn(context, it.first) }.map { it.second }
 
     companion object {
@@ -99,6 +103,7 @@ class Widgets(private val context: Context) {
                 Kind.SUN -> Kept(context, SunAir.KEPT).report()
                 Kind.QUAKES -> Kept(context, Quakes.KEPT).report()
                 Kind.SCORES -> Scores(context).report()
+                Kind.SHOWS -> Shows(context).report()
                 else -> "on"
             }
         }

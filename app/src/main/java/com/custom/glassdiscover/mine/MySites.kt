@@ -23,7 +23,7 @@ class MySites(private val context: Context, private val openPage: (String) -> St
     class Feed @JvmOverloads constructor(val feed: String, val title: String, val group: String = "", val auto: Boolean = false)
 
     /** Why a site could not be added. The page has the words for each. */
-    enum class Added { OK, ALREADY, REDDIT, NO_FEED, NO_ANSWER, NO_CHANNEL, CHANNEL_UNREADABLE, NOT_AN_ADDRESS, TOO_MANY, NO_NEWS }
+    enum class Added { OK, ALREADY, REDDIT, NO_FEED, NO_ANSWER, NO_CHANNEL, CHANNEL_UNREADABLE, NOT_AN_ADDRESS, TOO_MANY, NO_NEWS, NO_PERSON, NO_PROJECT }
 
     private val folder = File(context.filesDir, "my_feed").apply { mkdirs() }
 
@@ -91,6 +91,7 @@ class MySites(private val context: Context, private val openPage: (String) -> St
     /** Finds the feed behind what the person typed: a site, a channel, or the feed's own address. */
     fun add(typed: String): Added {
         var text = typed.trim().take(500)
+        People.address(text)?.let { return follow(it) }
         YouTube.address(text)?.let { return addChannel(it) }
         if (text.matches(Regex("/?(r|u|user)/[\\w-]+/?", RegexOption.IGNORE_CASE))) return Added.REDDIT
         text = text.replaceFirst(Regex("^(feed:(//)?|http://)", RegexOption.IGNORE_CASE), "https://")
@@ -119,6 +120,25 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         }
         note("site ok stories=${feed.stories.size}")
         return Added.OK
+    }
+
+    /** A person or a project, by the feed that [People] found for them. One that hasn't said anything yet can be followed, too. */
+    fun follow(address: String): Added {
+        if (list().size >= MAX_SITES) return Added.TOO_MANY
+        if (list().any { it.feed.equals(address, ignoreCase = true) }) return Added.ALREADY
+        val nobody = if (People.kind(address) == People.RELEASE) Added.NO_PROJECT else Added.NO_PERSON
+        var answer = runCatching { Net.get(address) }.getOrNull()
+        var at = address
+        if (answer?.code != 200) People.elsewhere(address)?.let { other -> answer = runCatching { Net.get(other) }.getOrNull(); at = other }
+        val feed = answer?.takeIf { it.code == 200 }?.let { FeedParser.parse(it.body, it.type, it.url) }
+        note("${if (nobody == Added.NO_PROJECT) "project" else "person"} answer=${answer?.code ?: "none"} stories=${feed?.stories?.size ?: 0}")
+        val got = answer ?: return Added.NO_ANSWER
+        if (feed == null) return if (got.code in 500..599) Added.NO_ANSWER else nobody
+        return synchronized(LOCK) {
+            if (list().any { it.feed.equals(at, ignoreCase = true) }) return Added.ALREADY
+            put(Site(newId(), at, People.title(at, feed.title).ifEmpty { URL(at).host }), got, feed)
+            Added.OK
+        }
     }
 
     /**
@@ -305,11 +325,12 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         val stories = JSONArray()
         if (!everHeard() && feed.stories.any { it.sound.isNotEmpty() }) prefs().edit().putBoolean(HAS_SOUND, true).apply()
         val topic = Topics.of(site.feed) != null
-        val now0 = if (topic) feed.stories.mapNotNull(Topics::story) else feed.stories
+        val kind = People.kind(site.feed)
+        val now0 = if (topic) feed.stories.mapNotNull(Topics::story) else if (kind.isNotEmpty()) feed.stories.map { People.story(site.feed, it) } else feed.stories
         now0.distinctBy { it.link }.take(PER_SITE).forEachIndexed { i, s ->
             // Without a date of its own, a story counts from when it was first read here
             val at = if (s.rough && s.link in before) before.getValue(s.link) else if (s.time > 0) minOf(s.time, now) else before[s.link] ?: (now - i * 60_000L)
-            stories.put(JSONObject().put("t", s.title).put("u", s.link).put("d", at).put("dated", s.time > 0).put("i", s.image ?: "").apply { if (s.sound.isNotEmpty()) put("a", s.sound).put("len", s.seconds); if (s.whole) put("w", true).put("cap", s.caption) }.apply { if (topic && s.source.isNotEmpty()) put("by", s.source) })
+            stories.put(JSONObject().put("t", s.title).put("u", s.link).put("d", at).put("dated", s.time > 0).put("i", s.image ?: "").apply { if (s.sound.isNotEmpty()) put("a", s.sound).put("len", s.seconds); if (s.whole) put("w", true).put("cap", s.caption) }.apply { if (topic && s.source.isNotEmpty()) put("by", s.source); if (kind.isNotEmpty()) put("p", kind); if (kind == People.RELEASE) put("cap", s.caption) })
         }
         // A topic only gives its few best stories each time, so the ones from before stay a while
         if (topic) {
@@ -319,7 +340,7 @@ class MySites(private val context: Context, private val openPage: (String) -> St
                 if (stories.length() < PER_SITE && s.optLong("d") > now - TOPIC_KEEP_MS && here.add(s.optString("u"))) stories.put(s)
             }
         }
-        write(site.id, JSONObject().put("read", now).put("etag", answer.etag ?: "").put("modified", answer.modified ?: "").put("stories", stories))
+        write(site.id, JSONObject().put("read", now).put("etag", answer.etag ?: "").put("modified", answer.modified ?: "").put("lang", feed.language).put("stories", stories))
     }
 
     private fun write(id: String, what: JSONObject) {
@@ -349,10 +370,11 @@ class MySites(private val context: Context, private val openPage: (String) -> St
             val stories = kept(site.id)?.optJSONArray("stories") ?: return@forEach
             for (i in 0 until stories.length()) {
                 val s = stories.optJSONObject(i) ?: continue
-                if (links.add(s.optString("u"))) all.add(s.put("s", s.optString("by").ifEmpty { site.title }).put("id", site.id).apply { if (has("by")) put("about", site.title) })
+                if (links.add(s.optString("u"))) all.add(s.apply { if (optString("p") == People.POST) put("on", People.service(site.feed)) }.put("s", s.optString("by").ifEmpty { site.title }).put("id", site.id).apply { if (has("by")) put("about", site.title) })
             }
         }
         all.sortByDescending { it.optLong("d") }
+        com.custom.glassdiscover.read.Headlines.dress(context, all)
         return all
     }
 
@@ -381,6 +403,9 @@ class MySites(private val context: Context, private val openPage: (String) -> St
         return stories.length() to ((0 until stories.length()).maxOfOrNull { stories.optJSONObject(it)?.optLong("d") ?: 0L } ?: 0L)
     }
 
+    /** The language that each site says it writes in, by its id. */
+    fun languages(): Map<String, String> = list().associate { it.id to kept(it.id)?.optString("lang").orEmpty() }
+
     /** The stories kept for one site, newest first. */
     fun of(id: String): List<JSONObject> {
         val stories = kept(id)?.optJSONArray("stories") ?: return emptyList()
@@ -398,7 +423,7 @@ class MySites(private val context: Context, private val openPage: (String) -> St
     /** Without Android's permission no alert can come, so then none shows as on, and a tap asks for it. */
     fun forPage(): JSONArray = alertsOn(if (Alerts.allowed(context)) Alerts.on(context) else emptySet())
 
-    private fun alertsOn(alerts: Set<String>): JSONArray = JSONArray(list().map { val (count, newest) = holds(it.id); val sound = hasSound(it.id); JSONObject().put("sound", sound).put("alert", it.id in alerts).put("canAlert", true).put("topic", Topics.of(it.feed) != null).put("auto", it.auto).put("group", it.group).put("count", count).put("newest", newest).put("id", it.id).put("title", it.title).put("host", runCatching { URL(it.feed).host.removePrefix("www.") }.getOrDefault("")) })
+    private fun alertsOn(alerts: Set<String>): JSONArray = JSONArray(list().map { val (count, newest) = holds(it.id); val sound = hasSound(it.id); JSONObject().put("sound", sound).put("alert", it.id in alerts).put("canAlert", true).put("topic", Topics.of(it.feed) != null).put("kind", People.kind(it.feed)).put("auto", it.auto).put("group", it.group).put("count", count).put("newest", newest).put("id", it.id).put("title", it.title).put("host", runCatching { URL(it.feed).host.removePrefix("www.") }.getOrDefault("")) })
 
     companion object {
         fun episode(story: JSONObject, show: String) = com.custom.glassdiscover.listen.Podcast.Episode(story.optString("a"), story.optString("t"), show, story.optString("i"), story.optString("u"))

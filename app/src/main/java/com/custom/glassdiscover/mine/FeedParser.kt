@@ -10,9 +10,11 @@ import java.time.OffsetDateTime
 import java.util.Locale
 
 /** [rough]: the time comes from words like "3 days ago". [sound]: the episode itself, when it is a podcast.
- * [whole]: the picture is all there is, like in a web comic, and [caption] is what its site shows when you point at it. */
-class Story(val title: String, val link: String, val image: String?, val time: Long, val rough: Boolean = false, val source: String = "", val sound: String = "", val seconds: Int = 0, val whole: Boolean = false, val caption: String = "")
-class ParsedFeed(val title: String, val stories: List<Story>)
+ * [whole]: the picture is all there is, like in a web comic, and [caption] is what its site shows when you point at it.
+ * [words]: what the feed says besides the headline, as it came, for [People]. */
+class Story(val title: String, val link: String, val image: String?, val time: Long, val rough: Boolean = false, val source: String = "", val sound: String = "", val seconds: Int = 0, val whole: Boolean = false, val caption: String = "", val words: String = "")
+/** [language]: what the feed says that it's written in. */
+class ParsedFeed(val title: String, val stories: List<Story>, val language: String = "")
 
 /** Reads RSS, RDF and Atom. Everything in a feed is only text, links and picture addresses to us. */
 object FeedParser {
@@ -56,6 +58,7 @@ object FeedParser {
     private fun read(xml: XmlPullParser, address: String): ParsedFeed? {
         var feedTitle = ""
         var feedImage = ""
+        var language = ""
         var isFeed = false
         val stories = mutableListOf<Story>()
         // A feed that breaks off or goes wrong halfway still gives the stories before that
@@ -63,7 +66,8 @@ object FeedParser {
             while (xml.next() != XmlPullParser.END_DOCUMENT && stories.size < MAX_STORIES) {
                 if (xml.eventType != XmlPullParser.START_TAG) continue
                 when (xml.name.lowercase()) {
-                    "rss", "rdf", "feed" -> isFeed = true
+                    "rss", "rdf", "feed" -> { isFeed = true; language = xml.getAttributeValue("http://www.w3.org/XML/1998/namespace", "lang").orEmpty() }
+                    "language" -> if (isFeed) language = text(xml).trim()
                     "html" -> return null
                     "image" -> {
                         xml.getAttributeValue(null, "href")?.let { feedImage = it }
@@ -79,7 +83,7 @@ object FeedParser {
         if (!isFeed) return null
         // Many shows have one picture for all their episodes
         val usual = secure(web(feedImage, address).takeIf { feedImage.isNotEmpty() })
-        return ParsedFeed(feedTitle.take(80), stories.map { if (it.sound.isEmpty() || it.image != null || usual == null) it else Story(it.title, it.link, usual, it.time, it.rough, it.source, it.sound, it.seconds) })
+        return ParsedFeed(feedTitle.take(80), stories.map { if (it.sound.isEmpty() || it.image != null || usual == null) it else Story(it.title, it.link, usual, it.time, it.rough, it.source, it.sound, it.seconds, words = it.words) }, language.take(12))
     }
 
     private fun story(xml: XmlPullParser, address: String): Story? {
@@ -93,6 +97,7 @@ object FeedParser {
         var source = ""
         var sound = ""
         var seconds = 0
+        var adult = false
         while (!(xml.next() == XmlPullParser.END_TAG && xml.depth == depth)) {
             if (xml.eventType == XmlPullParser.END_DOCUMENT) return null
             if (xml.eventType != XmlPullParser.START_TAG) continue
@@ -124,7 +129,9 @@ object FeedParser {
                         if (url != null && kind.startsWith("image")) image = image ?: url
                     } else html += text(xml)
                 }
-                "encoded", "description", "summary" -> if (html.length < 200_000) html += text(xml)
+                // What is said about a picture isn't what the story says
+                "encoded", "description", "summary" -> text(xml).let { if (!media && html.length < 200_000) html += it }
+                "rating" -> if (media && text(xml).trim() == "adult") adult = true
                 "duration" -> seconds = seconds(text(xml))
                 "enclosure" -> if (sound.isEmpty() && isSound(xml.getAttributeValue(null, "type").orEmpty(), xml.getAttributeValue(null, "url").orEmpty())) sound = xml.getAttributeValue(null, "url").orEmpty().trim()
                     else if (xml.getAttributeValue(null, "type").orEmpty().startsWith("image/")) image = image ?: xml.getAttributeValue(null, "url")
@@ -132,14 +139,14 @@ object FeedParser {
         }
         val heard = if (sound.isEmpty()) "" else secure(web(sound, address)).orEmpty().takeIf(Net::allowed).orEmpty()
         val target = web(link.ifEmpty { guid }, address)?.takeIf { link.isNotEmpty() || guid.startsWith("http") } ?: heard.ifEmpty { null } ?: return null
-        val picture = image ?: PICTURE.findAll(html).firstOrNull { !TINY.containsMatchIn(it.value) }?.groupValues?.get(1)
+        val picture = if (adult) null else image ?: PICTURE.findAll(html).firstOrNull { !TINY.containsMatchIn(it.value) }?.groupValues?.get(1)
         val name = plain(title).ifEmpty { plain(html).take(120) }
         if (name.isEmpty()) return null
         // Nothing but one picture: that is the story, so it is never cut to fit
         val drawn = if (heard.isEmpty() && html.length < 4_000) ANY_PICTURE.findAll(html).toList().singleOrNull()?.value else null
         val whole = drawn != null && picture != null && plain(html.replace(ANY_PICTURE, " ")).isEmpty()
         val caption = if (whole) TITLE.find(drawn!!)?.let { plain(it.groupValues[2]) }.orEmpty() else ""
-        return Story(name.take(300), target, picture?.let { secure(web(plain(it), address)) }, time, source = source, sound = heard, seconds = seconds, whole = whole, caption = caption.take(600))
+        return Story(name.take(300), target, picture?.let { secure(web(plain(it), address)) }, time, source = source, sound = heard, seconds = seconds, whole = whole, caption = caption.take(600), words = html.take(6_000))
     }
 
     private fun isSound(type: String, url: String) = type.startsWith("audio/") || type.isEmpty() && Regex("\\.(mp3|m4a|aac|ogg|opus)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)
@@ -178,7 +185,7 @@ object FeedParser {
 
     private val PATTERNS = listOf(
         "EEE, d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss zzz", "EEE, d MMM yyyy HH:mm Z", "EEE, d MMM yyyy HH:mm zzz",
-        "d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd HH:mm:ss Z", "yyyy-MM-dd"
+        "d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss zzz", "d MMM yyyy HH:mm Z", "yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd HH:mm:ss Z", "yyyy-MM-dd"
     )
 
     fun date(text: String): Long {

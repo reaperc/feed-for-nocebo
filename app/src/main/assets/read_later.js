@@ -35,7 +35,7 @@
     #later-sheet h2{margin:0 0 4px;font-size:17px;line-height:1.35;font-weight:600}#later-sheet p{margin:0 0 12px;color:${c.soft};font-size:13px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
     #later-sheet .all{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}#later-sheet .line{display:flex;gap:8px;align-items:center}
     #later-sheet input{flex:1;min-width:0;min-height:44px;box-sizing:border-box;padding:0 12px;border:1px solid ${c.soft};border-radius:12px;background:transparent;color:inherit;font:inherit;outline:none}#later-sheet input:focus{border-color:${c.accent}}#later-sheet input::placeholder{color:${c.soft};opacity:1}
-    #later-sheet .low{display:flex;justify-content:flex-end;margin:8px 0 -6px}#later-sheet .why{color:${c.ink};margin:8px 0 0}
+    #later-sheet .low{display:flex;justify-content:flex-end;margin:8px 0 -6px}#later-sheet .why{color:${c.ink};margin:8px 0 0}#later-sheet .why+.all{margin-top:14px}
     ${window.__feedShared.shapeCss(c)}
     .card.poster a{display:block}.card.poster .pic{overflow:hidden}.card.poster .pic img{display:block;width:100%;height:100%;margin:0;border-radius:0}
     ${c.tone ? `.card img{filter:${c.tone === 'grey' ? 'grayscale(1)' : 'brightness(.78)'}}` : ''}
@@ -68,7 +68,9 @@
   note.id = 'later-note';
   const marks = opts().marks && window.GlassBridge && window.GlassBridge.marks ? el('button', '', 'Highlights') : null;
   if (marks) { marks.type = 'button'; marks.addEventListener('click', () => window.GlassBridge.marks()); }
-  top.append(count, clear, ...(opts().radio && window.GlassBridge && window.GlassBridge.radio ? [radio] : []), ...(marks ? [marks] : []), look);
+  const maker = opts().book ? el('button', '', 'E-book') : null;
+  if (maker) { maker.type = 'button'; maker.addEventListener('click', () => bookBox()); }
+  top.append(count, clear, ...(opts().radio && window.GlassBridge && window.GlassBridge.radio ? [radio] : []), ...(marks ? [marks] : []), ...(maker ? [maker] : []), look);
   const chips = el('div');
   chips.id = 'later-folders';
   document.body.append(top, finder, chips, note, list, end);
@@ -146,6 +148,67 @@
       low(it);
     });
   };
+  // ---- an e-book of them ------------------------------------------------------------------
+
+  // Which ones, and whether their pictures come along, stays as it was picked until the page is made again
+  let fresh = false, pics = true, making = false;
+  const many = (n, one, more) => n === 1 ? '1 ' + one : n + ' ' + more;
+  const bookBox = () => {
+    if (making) return;
+    const all = mine().length, unread = mine().filter(s => !s.opened).length;
+    if (!all) return;
+    if (!unread || unread === all) fresh = false;
+    box(at === null ? 'Make an e-book' : `Make an e-book of “${at}”`, '', it => {
+      it.append(el('div', 'why', 'One EPUB file for an e-reader or a book app. Stories for subscribers, and stories from sites that ask for no copies, are left out.'));
+      const which = el('div', 'all'), with_ = el('div', 'all');
+      const choice = (into, text, on, act) => { const b = press(text, 'choice', () => { act(); bookBox(); }); b.setAttribute('aria-pressed', on); into.append(b); };
+      if (unread && unread !== all) { choice(which, `All ${all}`, !fresh, () => { fresh = false; }); choice(which, `Only the ${unread} unread`, fresh, () => { fresh = true; }); it.append(which); }
+      choice(with_, 'With pictures', pics, () => { pics = true; }); choice(with_, 'Only words', !pics, () => { pics = false; });
+      it.append(with_);
+      const l = el('div', 'low');
+      l.append(press('Cancel', '', shut), press('Make it', '', () => {
+        making = true;
+        bookStep({ step: 'go', n: 0, of: fresh ? unread : all });
+        ask('book', JSON.stringify({ ...(at === null ? {} : { f: at }), new: fresh, pics }));
+      }));
+      it.append(l);
+    });
+  };
+  const leftOut = o => {
+    if (!o) return '';
+    const parts = [o.paid && `${o.paid} for subscribers`, o.closed && `${o.closed} from sites that ask for no copies`, o.sound && many(o.sound, 'video or podcast', 'videos or podcasts'), o.lost && `${o.lost} that couldn’t be opened`].filter(Boolean);
+    const n = o.paid + o.closed + o.sound + o.lost;
+    return n ? `${n} left out: ${parts.join(', ')}.` : '';
+  };
+  const bookStep = b => {
+    if (b.step === 'go') {
+      if (!making) return;
+      // Only the words change while it works
+      const now = document.getElementById('later-book'), words = b.n ? `Story ${b.n} of ${b.of}…` : 'Starting…';
+      if (now) { now.textContent = words; return; }
+      return box('Making your e-book', '', it => {
+        const at = el('div', 'why', words), l = el('div', 'low');
+        at.id = 'later-book';
+        at.setAttribute('role', 'status');
+        l.append(press('Stop', '', () => { making = false; ask('bookStop'); shut(); }));
+        it.append(at, l);
+      });
+    }
+    making = false;
+    if (b.step === 'stopped') return shut();
+    const out = leftOut(b.out), l = el('div', 'low');
+    if (b.step === 'done') {
+      return box('Your e-book is ready', '', it => {
+        it.append(el('div', 'why', `“${b.name}” is in your Downloads, with ${many(b.n, 'story', 'stories')}.`));
+        if (out) it.append(el('div', 'why', out));
+        l.append(press('Close', '', shut), press('Open', '', () => { shut(); ask('bookOpen'); }), press('Share', '', () => { shut(); ask('bookSend'); }));
+        it.append(l);
+      });
+    }
+    const says = { none: ['Nothing to put in a book', out || 'None of these stories could be used.'], noapp: ['No app for e-books', 'Your phone has no app that opens EPUB files. The file is in your Downloads.'] }[b.step] || ['That didn’t work', 'The e-book couldn’t be saved. Check that your phone has room, and try again.'];
+    box(says[0], '', it => { it.append(el('div', 'why', says[1])); l.append(press('Close', '', shut)); it.append(l); });
+  };
+
   const drawChips = () => {
     if (at !== null && !folders.includes(at)) at = null;
     chips.textContent = '';
@@ -199,6 +262,7 @@
     const left = mine().length - gone;
     count.textContent = left ? `${left} saved` : '';
     clear.style.display = mine().some(s => s.opened) ? '' : 'none';
+    if (maker) maker.style.display = left ? '' : 'none';
     note.style.display = opts().laterClean && !found && mine().some(s => s.opened) ? '' : 'none';
     end.textContent = left ? '' : at !== null ? 'This folder is empty. Tap the folder button on a saved story to move it here.' : 'Nothing saved yet. Tap the bookmark on any story to save it here.';
     end.style.display = left || found ? 'none' : '';
@@ -243,5 +307,5 @@
     const page = document.scrollingElement || document.documentElement;
     if (page.scrollTop + window.innerHeight * 4 > page.scrollHeight) more();
   }, { passive: true });
-  window.__later = { show, pick, folderOf: url => { const s = storyOf(url); return s && s.f || ''; }, changed: by => { gone = Math.max(0, gone - by); words(); } };
+  window.__later = { show, pick, book: bookStep, folderOf: url => { const s = storyOf(url); return s && s.f || ''; }, changed: by => { gone = Math.max(0, gone - by); words(); } };
 })();

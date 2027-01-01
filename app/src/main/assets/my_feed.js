@@ -69,6 +69,8 @@
     .meta span:first-child{overflow:hidden;text-overflow:ellipsis}
     .pic.sound{position:relative}.pic.sound::after{content:'';position:absolute;right:6px;bottom:6px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.66) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M9 6.5v11l9-5.5z'/%3E%3C/svg%3E") center/22px no-repeat}
     .pic.whole{background:#fff;aspect-ratio:auto;height:52vw}.pic.whole img{object-fit:contain}.cap{padding:6px 16px 0;color:${c.soft};font-size:14px}
+    .words{flex:1;min-width:0}.card.little .words h3{flex:none}.card.small .pic{flex-basis:64px}
+    .meta .turn{flex:0 0 auto;position:relative;height:20px;padding:0 6px;border:1px solid currentColor;border-radius:${c.corners < 0 ? 6 : Math.min(c.corners, 10)}px;box-sizing:border-box;font-size:11px;line-height:18px;font-weight:700;letter-spacing:.3px;color:inherit}.meta .turn::before{content:'';position:absolute;inset:-12px -8px}
     .site.many{flex-wrap:wrap}.site.many>button:first-child{flex-basis:100%}
     .card.little a{display:flex;flex-direction:row-reverse;align-items:flex-start}
     .card.little .pic{flex:0 0 104px;aspect-ratio:1;border-radius:12px;margin:12px 16px 0 0}
@@ -83,6 +85,8 @@
     #mine-new{position:fixed;left:50%;bottom:calc(20px + var(--feed-low,0px));transform:translateX(-50%);z-index:9;background:${c.accent};color:${c.onAccent};border-radius:999px;padding:0 20px;min-height:44px;font-weight:600;font-size:14px}
     ${c.corners < 0 ? '' : `.card:not(.little) .pic{border-radius:${c.box === 'filled' ? 0 : c.corners}px}.card.little .pic{border-radius:${Math.min(c.corners, 16)}px}`}
     ${window.__feedShared.shapeCss(c)}
+    .card.post:not(.poster) h3{font-size:16px;line-height:1.4;font-weight:400}.card.post h3{white-space:pre-line;overflow-wrap:anywhere}.card.post:not(.poster) h3 span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:12;overflow:hidden}
+    @keyframes mine-turn{from{opacity:.15}}.card.turned h3 span,.same.turned b{animation:mine-turn .35s ease-out both}
     ${c.tone ? `.pic img{filter:${c.tone === 'grey' ? 'grayscale(1)' : 'brightness(.78)'}}` : ''}
     .wait{display:flex;align-items:center;gap:14px;width:100%;text-align:left;min-height:48px}.wait+.wait{border-top:1px solid ${c.line}}.wait b{font-size:24px;min-width:52px;text-align:center;color:${c.accent};font-weight:600}
     .month{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin:6px 0;text-align:center}.month button{min-height:40px;border-radius:999px}.month .on{background:${c.accent};color:${c.onAccent}}.month .now{outline:1px solid ${c.soft};font-size:inherit;line-height:inherit}
@@ -119,7 +123,7 @@
   const top = el('div'); top.id = 'mine-top';
   const sky = el('div'), day = el('div'), counts = el('div'), recap = el('div'), HOSTS = { weather: sky, counts, recap, daily: day }, tools = el('div'), list = el('div'), end = el('div', 'soft');
   list.id = 'mine-list'; end.id = 'mine-end';
-  ['calendar', 'notes', 'clocks', 'rates', 'word', 'sun', 'quakes', 'scores'].forEach(k => { HOSTS[k] = el('div'); });
+  ['calendar', 'notes', 'clocks', 'rates', 'word', 'sun', 'quakes', 'scores', 'shows'].forEach(k => { HOSTS[k] = el('div'); });
   Object.values(HOSTS).forEach(h => { h.className = 'whost'; });
   top.append(sky, counts, recap, day, tools);
   document.body.append(top, list, end);
@@ -424,9 +428,9 @@
   const ago = ms => { const m = Math.max(0, Math.floor((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} ${m < 2880 ? 'day' : 'days'} ago`; };
   const plainDay = d => { const n = daysTo(d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); };
   const away = (href, text, cls) => { const a = el('a', cls || '', text); a.href = href; a.style.textDecoration = 'none'; return a; };
-  const drawnAs = {}, state = { calendar: {}, notes: {}, clocks: {}, rates: {}, word: {}, sun: {}, quakes: {}, scores: {} };
+  const drawnAs = {}, state = { calendar: {}, notes: {}, clocks: {}, rates: {}, word: {}, sun: {}, quakes: {}, scores: {}, shows: {} };
   const typing = host => { const i = document.activeElement; return !!i && i.tagName === 'INPUT' && host.contains(i) && !!i.value; };
-  const NAMES = { calendar: 'Calendar', notes: 'Notes', clocks: 'World clocks', rates: 'Exchange rates', word: 'Word of the day', sun: 'Sun and air', quakes: 'Earthquakes', scores: 'Sports scores' };
+  const NAMES = { calendar: 'Calendar', notes: 'Notes', clocks: 'World clocks', rates: 'Exchange rates', word: 'Word of the day', sun: 'Sun and air', quakes: 'Earthquakes', scores: 'Sports scores', shows: 'TV shows' };
   // A box with its name on top, which folds it away
   const drawOne = (k, force) => {
     if (inHand()) return;
@@ -485,7 +489,16 @@
     drawOne('scores', true);
   };
 
-  const CLOCKED = { calendar: 1, clocks: 1, quakes: 1, sun: 1, rates: 1, scores: 1 }; // what they say changes as time goes by
+  // What the search for a show found
+  const shows0 = found => {
+    const s = state.shows;
+    if (!s.adding && (wd().shows && wd().shows.list || []).length) return;
+    s.found = found === 'none' ? [] : found;
+    s.says = found === 'none' ? 'Couldn’t connect. Check your connection and try again.' : found.length ? 'Pick one:' : 'No show found with that name.';
+    drawOne('shows', true);
+  };
+
+  const CLOCKED = { calendar: 1, clocks: 1, quakes: 1, sun: 1, rates: 1, scores: 1, shows: 1 }; // what they say changes as time goes by
   const DRAW = {
     calendar: (box, w, s, again) => {
       if (!w.allowed) {
@@ -788,7 +801,7 @@
               box.append(row);
             });
           }
-          if (coming) { const d = new Date(coming.d); box.append(el('div', 'soft', `Next: ${coming.n}, ${plainDay(d)}, ${time(coming.d)}`)); }
+          if (coming) { const d = new Date(new Date(coming.d).setHours(0, 0, 0, 0)); box.append(el('div', 'soft', `Next: ${coming.n}, ${plainDay(d)}, ${time(coming.d)}`)); }
           if (last && last.top.length > 3) box.append(link0(all ? 'Show fewer' : 'Show the first ten', () => { s.open = all ? '' : l.k; again(); }));
           if (!last && !coming) box.append(el('div', 'soft', 'No races to show right now.'));
           return;
@@ -819,6 +832,73 @@
       if (from.has('Wikipedia')) by.push(['Hockey, baseball, and college football from the season pages on ', away('https://en.wikipedia.org/', 'Wikipedia'), ' (', lic('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '), mostly by the next day. ']);
       if (from.has('Jolpica')) by.push(['Formula 1 from ', away('https://github.com/jolpica/jolpica-f1', 'Jolpica'), ' (', lic('https://creativecommons.org/licenses/by-nc-sa/4.0/', 'CC BY-NC-SA'), '). ']);
       if (by.length) foot(box, ...by.flat());
+    },
+
+    // The next episode of each show, in the phone's own time. Streaming services only name the day
+    shows: (box, w, s, again) => {
+      const now = Date.now(), change = list => { data.widgets.shows = { ...w, list }; again(); };
+      const poster = t => {
+        const frame = el('span');
+        frame.style.cssText = `flex:0 0 40px;height:56px;border-radius:${c.corners < 0 ? 6 : Math.min(c.corners, 8)}px;overflow:hidden;background:${c.page}`;
+        if (t.i && opts().pictures !== false) {
+          const img = el('img');
+          img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+          img.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover';
+          img.addEventListener('error', () => img.remove());
+          img.src = t.i;
+          frame.append(img);
+        }
+        return frame;
+      };
+      const long = e => (e.min || 30) * 6e4, which = e => (e.no ? `S${e.s} E${e.no}` : 'Special') + (e.e ? ` · ${e.e}` : '');
+      const dayOn = e => plainDay(e.day ? dayOf(e.day) : new Date(new Date(e.d).setHours(0, 0, 0, 0)));
+      const when = e => e.day ? dayOn(e) : e.d <= now && now - e.d < long(e) ? 'On now' : `${dayOn(e)}, ${time(e.d)}`;
+      const out = e => e.day ? daysTo(dayOf(e.day)) < 0 : now - e.d >= long(e);
+      w.list.slice(0, s.more ? 99 : 5).forEach(t => {
+        const open = s.open === t.id, row = btn('wrow', undefined, () => { s.open = open ? 0 : t.id; again(); }), words = el('div', 'grow');
+        const next = t.next && !out(t.next) ? t.next : null, last = t.next && out(t.next) ? t.next : t.last;
+        words.append(el('div', '', t.n));
+        if (t.waits) words.append(el('div', 'soft', t.bad ? 'Couldn’t get the dates. The app will try again soon.' : 'Loading…'));
+        else if (next) {
+          const at = el('div', '', when(next));
+          at.style.cssText = `font-size:14px;font-weight:600;color:${c.accent}`;
+          words.append(at, el('div', 'soft', which(next) + (t.on ? ` · ${t.on}` : '')));
+        } else words.append(el('div', 'soft', t.over ? 'This show has ended.' : last ? `Last one: ${which(last)}, ${dayOn(last).replace(/^(To|Yes)/, x => x.toLowerCase())}. No new date yet.` : 'No date for the next episode yet.'));
+        row.style.alignItems = 'flex-start';
+        row.append(poster(t), words);
+        row.setAttribute('aria-expanded', open);
+        box.append(row);
+        if (!open) return;
+        const line = el('div', 'row wrap');
+        if (!t.over || t.alert) line.append(btn('link', t.alert ? 'Stop alerts' : 'Tell me when it’s on', () => { ask('show_alert', JSON.stringify({ id: t.id, on: !t.alert })); s.open = 0; if (t.alert) change(w.list.map(x => x === t ? { ...t, alert: false } : x)); else again(); }));
+        line.append(btn('link', 'Remove', () => { s.open = 0; ask('show_gone', String(t.id)); change(w.list.filter(x => x !== t)); }));
+        const page = away(next && next.u || t.u || 'https://www.tvmaze.com/shows/' + t.id, 'More on TVmaze', 'link');
+        page.style.cssText += ';display:inline-flex;align-items:center';
+        line.append(page);
+        box.append(line);
+      });
+      const last = el('div', 'row wrap');
+      last.style.marginLeft = '-6px';
+      if (w.list.length > 5) last.append(btn('link', s.more ? 'Show fewer' : `Show all ${w.list.length}`, () => { s.more = !s.more; again(); }));
+      if (!s.adding && w.list.length) {
+        if (w.list.length < w.most) last.append(btn('link', '+ Add a show', () => { s.adding = true; again(); HOSTS.shows.querySelector('input').focus(); }));
+      } else {
+        const note1 = el('div', 'soft'), close = () => Object.assign(s, { adding: false, found: [], says: '' });
+        if (!w.list.length) box.append(el('div', 'soft', 'Which shows do you watch? You’ll see here when the next episode comes.'));
+        const f = form('Show name', 'Find', name => { s.found = []; s.says = 'Searching…'; ask('show_find', name); say(note1, s.says); });
+        f.field.autocapitalize = 'words';
+        say(note1, s.says || '');
+        box.append(f, note1);
+        (s.found || []).forEach(t => {
+          const pick = btn('wrow', undefined, () => { close(); ask('show', JSON.stringify(t)); if (w.list.some(x => x.id === t.id)) again(); else change([...w.list, { ...t, waits: true }]); }), words = el('div', 'grow');
+          words.append(el('div', '', t.n), el('div', 'soft', t.of));
+          pick.append(poster(t), words);
+          box.append(pick);
+        });
+        if (w.list.length) last.append(btn('link', 'Cancel', () => { close(); again(); }));
+      }
+      if (last.firstChild) box.append(last);
+      foot(box, 'Dates from ', away('https://www.tvmaze.com/', 'TVmaze'), ' (', away('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '). ');
     }
   };
   // The clocks go on, and an event that ended leaves
@@ -944,6 +1024,8 @@
     NO_ANSWER: 'Couldn’t reach that site. Check the address and your connection.',
     NOT_AN_ADDRESS: 'Enter a site like example.com, or a YouTube channel like @name.', TOO_MANY: 'Your list is full. Remove a site first.',
     NO_NEWS: 'No news found for that. Try different words.',
+    NO_PERSON: 'Couldn’t find that person. Check the name, like @name.bsky.social or @name@mastodon.social.',
+    NO_PROJECT: 'Couldn’t find that project. Check the name, like owner/project.',
     BROKE: 'Something went wrong. If it keeps happening, copy the diagnostics under Backup and help.'
   };
   const note = el('div', 'soft'), adder = el('div', 'box'), bar = el('div'), alone = el('div', 'row'), names = el('div'), views = el('div');
@@ -974,7 +1056,7 @@
   window.addEventListener('resize', fitBar, { passive: true });
   let adding = false, listing = false, moving = null;
   // Everything, only videos, or one of the person's groups. The choice is kept for the next time
-  const VIDEOS = '*videos', PODCASTS = '*podcasts', PHONE = '*phone';
+  const VIDEOS = '*videos', PODCASTS = '*podcasts', PHONE = '*phone', PEOPLE = '*people';
   let phone = new Set(), off = false; // what can be read or heard without a connection, and whether there's none now
   const isVideo = u => /^https?:\/\/((www\.|m\.)?youtube\.com\/(watch\?|shorts\/|live\/)|youtu\.be\/)/.test(u);
   const groups = () => [...new Set(data.sites.map(s => s.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -993,6 +1075,8 @@
     if (videos && videos < data.stories.length) all.push([VIDEOS, 'Videos']);
     const heard = data.stories.filter(s => s.a).length;
     if (heard && heard < data.stories.length) all.push([PODCASTS, 'Podcasts']);
+    const posts = data.stories.filter(s => s.p === 'post').length;
+    if (posts && posts < data.stories.length) all.push([PEOPLE, 'People']);
     if (phone.size && data.stories.some(s => phone.has(s.u))) all.push([PHONE, 'On phone']);
     groups().forEach(g => all.push([g, g]));
     if (view && !all.some(([v]) => v === view)) view = '';
@@ -1041,6 +1125,37 @@
       shows.append(row);
     });
   };
+  // A person or a project: by its full name at once, and otherwise from a list of those that fit
+  const LOOKS = {};
+  const lookFor = (kind, title, about, hint, none) => {
+    const head = el('div', '', title), it = { note: el('div', 'soft'), list: el('div'), none };
+    head.style.marginTop = '14px';
+    it.form = form(hint, 'Find', v => { it.list.textContent = ''; say(it.note, 'Searching…'); ask(kind, v); });
+    adder.append(head, el('div', 'soft', about), it.form, it.note, it.list);
+    say(it.note, '');
+    LOOKS[kind] = it;
+  };
+  lookFor('person', 'Or follow a person', 'Their posts on Bluesky or Mastodon show up here. You don’t need an account.', 'Name, or @name@mastodon.social', 'Nobody on Bluesky has that name. For Mastodon, type the whole name, like @name@mastodon.social.');
+  lookFor('project', 'Or follow an app or project on GitHub', 'Every new release shows up here.', 'Name, or owner/project', 'No project found with that name.');
+  const people = ({ w, found }) => {
+    const it = LOOKS[w];
+    if (!it) return;
+    it.list.textContent = '';
+    if (!found) { say(it.note, 'Couldn’t connect. Check your connection and try again.'); return; }
+    say(it.note, found.length ? 'Pick one:' : it.none);
+    found.forEach(p => {
+      const row = el('div', 'site'), pick = btn('', undefined, () => { it.list.textContent = ''; say(it.note, `Adding ${p.t}…`); ask('follow', JSON.stringify({ w, u: p.feed })); });
+      pick.append(el('div', '', p.t), el('div', 'soft', p.by));
+      row.append(pick);
+      it.list.append(row);
+    });
+  };
+  const followed = ({ w, how }) => {
+    const it = LOOKS[w];
+    if (!it) return;
+    say(it.note, how === 'OK' ? '' : WORDS[how] || WORDS.BROKE);
+    if (how === 'OK') { it.form.field.value = ''; adding = false; drawTools(); }
+  };
   // Only on an empty page. Nothing is followed without a tap
   const ideas = el('div'), chips = el('div'), older = btn('link', '', () => ask('backup'));
   chips.id = 'mine-ideas';
@@ -1064,8 +1179,10 @@
   const trouble = el('div', 'soft');
   say(trouble, '');
   tools.append(trouble);
+  const talkAt = el('div');
+  tools.append(talkAt);
   // Says at a glance whether a site gives anything, and how long ago it last did
-  const holds = (s) => s.count === undefined ? s.host : !s.count ? 'No stories yet' : `${s.count} ${s.host === 'youtube.com' ? 'video' : s.sound ? 'episode' : s.count === 1 ? 'story' : 'storie'}${s.count === 1 ? '' : 's'}, newest ${age({ d: s.newest }) || 'today'}`;
+  const holds = (s) => s.count === undefined ? s.host : !s.count ? 'No stories yet' : `${s.count} ${s.kind === 'post' ? 'post' : s.kind === 'release' ? 'release' : s.host === 'youtube.com' ? 'video' : s.sound ? 'episode' : s.count === 1 ? 'story' : 'storie'}${s.count === 1 ? '' : 's'}, newest ${age({ d: s.newest }) || 'today'}`;
   // Right after adding a site: only its stories, and how many came in
   const arrived = (id) => {
     const site = data.sites.find(s => s.id === id);
@@ -1153,7 +1270,7 @@
   // The app finds them by their headlines. The first one is the card, and the others are listed inside it
 
   const also = new Map(); // a story, and the others that tell the same
-  const hides = s => !!window.__feedHides && window.__feedHides({ t: s.t, s: s.s, u: s.u });
+  const hides = s => !!window.__feedHides && window.__feedHides({ t: s.o ? s.t + ' ' + s.o : s.t, s: s.s, u: s.u, p: s.p });
   const fold = all => {
     also.clear();
     const first = new Map();
@@ -1178,6 +1295,7 @@
         a.href = s.u;
         a.setAttribute('data-same', '');
         a.__story = { t: s.t, s: s.s };
+        a.__s = s;
         a.append(el('b', '', s.t), el('span', 'soft', old ? `${s.s} · ${old}` : s.s));
         box.append(a);
       });
@@ -1211,6 +1329,9 @@
     const box = el('article', 'card'), a = el('a');
     a.href = s.u;
     if (s.a) { a.setAttribute('data-sound', ''); box.classList.add('little'); }
+    if (s.p) box.__named = true;
+    if (s.p === 'post') { a.setAttribute('data-post', ''); box.classList.add('post'); }
+    if (s.p === 'release') box.classList.add('little', 'small');
     // A video's player covers its picture, and a comic is all picture, so words never lie over those
     const video = opts().videos && isVideo(s.u), poster = c.shape === 'big' && !s.a && !s.w && !s.cap && !video;
     if (c.shape === 'tight' && !s.w) box.classList.add('little');
@@ -1240,11 +1361,14 @@
     }
     const name = el('h3');
     name.append(el('span', '', s.t));
-    a.append(name);
+    // What is new in a release stands beside its picture, under the name
+    const inside = s.p === 'release' ? el('div', 'words') : a;
+    if (inside !== a) a.append(inside);
+    inside.append(name);
     window.__search.dress(a, name.firstChild, s);
-    if (s.cap) a.append(el('div', 'cap', s.cap));
+    if (s.cap) inside.append(el('div', 'cap', s.cap));
     const meta = el('div', 'meta'), old = age(s);
-    meta.append(el('span', '', s.q ? `${s.s}${s.s ? ' · ' : ''}Highlight` : s.saved ? `${s.s || 'Read later'}${s.s ? ' · Read later' : ''}` : s.about ? `${s.s} · ${s.about}` : s.s));
+    meta.append(el('span', '', s.q ? `${s.s}${s.s ? ' · ' : ''}Highlight` : s.saved ? `${s.s || 'Read later'}${s.s ? ' · Read later' : ''}` : s.about ? `${s.s} · ${s.about}` : s.on ? `${s.s} · ${s.on}` : s.s));
     if (old) meta.append(el('span', '', old));
     if (s.a) meta.append(el('span', '', lasts(s)));
     const others = also.get(s);
@@ -1256,11 +1380,71 @@
       box.__stack = [s, ...others];
       box.__stackKey = false + others.map(o => o.u).join(' ');
     } else box.append(a, meta);
+    box.__s = s;
+    if (s.o) turner(box);
     box.__link = s.u;
     box.__sound = !!s.a;
     mark(box);
     return box;
   };
+  // ---- headlines from other languages -------------------------------------------------------
+  // The app translates them while they show. A small button with two letters goes to the site's own words and back
+
+  const turner = box => {
+    const s = box.__s, words = box.querySelector('h3 span');
+    const b = btn('turn', '', () => { s.raw = !s.raw; put(); });
+    const put = () => {
+      const now = s.raw ? s.o : s.t;
+      // A search has marked some of its words
+      if (words.textContent !== now) words.textContent = now;
+      b.textContent = s.raw ? 'EN' : s.c || '…';
+      b.setAttribute('aria-label', s.raw ? 'Show it in English' : `Translated from ${s.l}. Show the original`);
+    };
+    box.__also = s.t + ' ' + s.o;
+    box.querySelector('.meta').append(b);
+    put();
+  };
+  const english = now => {
+    const put = s => { const e = !s.o && now[s.t]; if (!e || !e.e) return false; s.o = s.t; s.t = e.e; s.l = e.l; s.c = e.c; return true; };
+    const all = new Set(data.stories.filter(put));
+    if (found) found.forEach(s => { if (put(s)) all.add(s); });
+    if (!all.size) return;
+    const soft = e => { if (opts().animate === false) return; e.classList.add('turned'); setTimeout(() => e.classList.remove('turned'), 500); };
+    list.querySelectorAll('.card').forEach(box => { if (all.has(box.__s) && !box.querySelector('.turn')) { turner(box); soft(box); } });
+    list.querySelectorAll('.same a').forEach(a => { if (!all.has(a.__s)) return; a.querySelector('b').textContent = a.__s.t; a.__story = { t: a.__s.t, s: a.__s.s }; soft(a.parentElement); });
+    if (window.__feedToolsRun) window.__feedToolsRun();
+  };
+  // Each is asked for once, a little before it comes into view
+  let wanted = new Set();
+  const wantEnglish = all => {
+    if (!opts().english) return;
+    const some = all.slice(Math.max(0, drawn - 20), drawn + 20).flatMap(s => [s, ...(also.get(s) || [])]).filter(s => !s.o && !s.q && !s.saved && !wanted.has(s.u));
+    if (!some.length) return;
+    some.forEach(s => wanted.add(s.u));
+    ask('english', JSON.stringify(some.map(s => s.u)));
+  };
+  const talk = el('div', 'box');
+  talk.style.display = 'none';
+  const language = now => {
+    talk.textContent = '';
+    talk.style.display = now.is ? '' : 'none';
+    if (!now.is) return;
+    const line = el('div', 'row wrap'), press = (text, what) => line.append(btn('link', text, () => ask('language', JSON.stringify({ do: what, l: now.l }))));
+    const words = {
+      ask: `Some headlines here are in ${now.n}. Your phone can turn them into English by itself. It first needs to download the language from Mozilla, the makers of Firefox: ${now.mb} MB, just this once.${now.metered ? ' You’re on mobile data right now.' : ''}`,
+      loading: `Downloading ${now.n}: ${now.got} of ${now.all} MB`,
+      download: `${now.n || 'The language'} couldn’t be downloaded. Check your connection and try again.`,
+      room: 'Your phone doesn’t have enough free space for this language.',
+      memory: 'Your phone doesn’t have enough free memory to translate headlines right now. Close a few other apps and try again.',
+      fault: 'The headlines couldn’t be translated. If that keeps happening, update “Android System WebView” in the Play Store.'
+    };
+    talk.append(el('div', '', words[now.is]));
+    if (now.is === 'ask') { press('Download', 'load'); press(`Leave ${now.n} as it is`, 'skip'); }
+    else if (now.is === 'loading') press('Stop', 'stop');
+    else press('Try again', 'again');
+    talk.append(line);
+  };
+
   // A small arrow into a tray: this one opens without a connection. While there is one, only episodes show it, where
   // it saves data to know. On every story it would only be noise
   const mark = box => {
@@ -1330,6 +1514,7 @@
     if (!view) return all;
     if (view === VIDEOS) return all.filter(s => isVideo(s.u));
     if (view === PODCASTS) return all.filter(s => s.a);
+    if (view === PEOPLE) return all.filter(s => s.p === 'post');
     if (view === PHONE) return all.filter(s => phone.has(s.u));
     const ids = new Set(data.sites.filter(s => s.group === view).map(s => s.id));
     return all.filter(s => ids.has(s.id));
@@ -1359,6 +1544,7 @@
     drawn += next.length;
     list.append(part);
     drawEnd();
+    wantEnglish(all);
   };
   const drawEnd = () => {
     const all = chosen();
@@ -1380,6 +1566,7 @@
   const finder = el('div');
   finder.style.margin = '0 -16px';
   tools.append(finder);
+  talkAt.append(talk);
   window.__search.into(finder, stories => { found = stories; draw(); });
 
   let busy = false, ready = false;
@@ -1440,7 +1627,7 @@
   }, { passive: true });
 
   window.__mine = {
-    show, towns, podcasts, restack, cities, teams,
+    show, towns, podcasts, restack, cities, teams, shows: shows0, people, followed, english, language,
     widgets: now => { data.widgets = keepOrder(now); if (scroller().scrollTop < 80) { place(); drawWidgets(); } else late = true; },
     // Draws down to a story by chance, so that it can be shown. Only among the newest ones
     reach: good => {

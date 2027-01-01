@@ -389,6 +389,23 @@ class DiscoverWebViewController(
         return com.custom.glassdiscover.listen.Podcast.episode?.url == e.url || com.custom.glassdiscover.listen.Heard(context).all()[e.url]?.let { !it.done && it.at > 0 } == true
     }
 
+    private var book: com.custom.glassdiscover.read.Book? = null
+
+    /** Read later as an e-book. The page asks, and hears how far it is. */
+    private fun makeBook(what: String, told: org.json.JSONObject) {
+        val it = book ?: com.custom.glassdiscover.read.Book(context).also { b -> book = b }
+        fun say(how: org.json.JSONObject) { if (isLater() && MyFeed.isLater(webView.url)) webView.evaluateJavascript("window.__later && window.__later.book($how)", null) }
+        fun go(to: Intent?) {
+            if (to != null) leaveTo { from -> runCatching { from.startActivity(to) }.onFailure { say(org.json.JSONObject().put("step", "noapp")) }.isSuccess }
+        }
+        when (what) {
+            "book" -> it.make(if (told.has("f")) told.optString("f") else null, told.optBoolean("new"), told.optBoolean("pics"), ::say)
+            "bookStop" -> it.stop()
+            "bookSend" -> go(it.sharing())
+            "bookOpen" -> go(it.opening())
+        }
+    }
+
     private fun showLater() {
         if (!isLater() || !MyFeed.isLater(webView.url)) return
         readLater.cleanUp(context, ::heardInPart)
@@ -1012,6 +1029,7 @@ class DiscoverWebViewController(
                     "addFolder" -> readLater.addFolder(folder)
                     "renameFolder" -> readLater.renameFolder(folder, told.optString("n"))
                     "removeFolder" -> readLater.removeFolder(folder)
+                    "book", "bookStop", "bookSend", "bookOpen" -> return@post makeBook(what, told)
                 }
                 showLater()
             }
@@ -1478,6 +1496,7 @@ class DiscoverWebViewController(
         sharer.stop()
         saveFinder.stop()
         readFinder.stop()
+        book?.stop()
         panel?.stop()
         video?.close()
         inline?.destroy()

@@ -474,7 +474,7 @@
     <string name="find_google">sign in login log in discover</string>
     <string name="find_shape">cards glass blur frosted transparent bubbles rounded big pictures compact list magazine layout shape story background filled outline material tight lines between strength</string>
     <string name="find_style">theme dark light black amoled color palette mode night accent</string>
-    <string name="find_sites">add website youtube channel podcast rss group remove</string>
+    <string name="find_sites">add website youtube channel podcast rss group remove follow person people post bluesky mastodon github project release</string>
     <string name="find_source">feed source discover news google app browser brave</string>
     <string name="find_backup">save restore export import file</string>
     <string name="find_list">opml import export rss move bring in reader</string>
@@ -612,7 +612,7 @@
     <string name="option_widget_order">Widget order</string>
     <string name="sum_widgets">%1$s, %2$s, and %3$d more</string>
     <string name="widgets_none">None</string>
-    <string name="widgets_note">Widgets stand above the stories on My feed. Tap a widget\'s title there to fold it, or hold a widget and drag it to a new place.\n\nThe calendar asks for permission to read your calendar. Your events stay on your phone and aren\'t saved in the backup. The order, your notes, your clocks, and your currencies are in the backup.\n\nSun and air, and Earthquakes, use the town you picked for the weather.\n\nSports scores covers soccer, basketball, tennis, and cricket live. The NFL comes soon after each game, and hockey, baseball, college football, and Formula 1 mostly by the next day. For anything else you can add a button that opens Google\'s scores. Follow a team to see its games first, and tap its name to get the final score as a notification.</string>
+    <string name="widgets_note">Widgets stand above the stories on My feed. Tap a widget\'s title there to fold it, or hold a widget and drag it to a new place.\n\nThe calendar asks for permission to read your calendar. Your events stay on your phone and aren\'t saved in the backup. The order, your notes, your clocks, and your currencies are in the backup.\n\nSun and air, and Earthquakes, use the town you picked for the weather.\n\nSports scores covers soccer, basketball, tennis, and cricket live. The NFL comes soon after each game, and hockey, baseball, college football, and Formula 1 mostly by the next day. For anything else you can add a button that opens Google\'s scores. Follow a team to see its games first, and tap its name to get the final score as a notification.\n\nTV shows tells you when the next episode of each show comes, in your own time. Tap a show there to get a notification when it does. The dates come from TVmaze.</string>
     <string name="find_widgets">widget weather order sort arrange top hide my feed</string>
     <string name="widget_weather">Weather</string>
     <string name="widget_calendar">Calendar</string>
@@ -1056,6 +1056,25 @@
     <string name="scores_final">Final score</string>
     <string name="scores_on">You\'ll get the final score after %1$s plays.</string>
     <string name="find_scores">sports scores results games matches league team follow favorite final soccer football premier champions bundesliga basketball nba wnba ncaa college nfl hockey nhl pwhl baseball mlb tennis cricket formula 1 f1 racing golf ufc widget</string>
+    <!-- New in 4.9 -->
+    <string name="option_headlines">Headlines in English</string>
+    <string name="find_headlines">translate translation headlines titles language foreign english japanese spanish german french korean chinese any</string>
+    <string name="mine_note">With Headlines in English on, My feed turns headlines from other languages into English, right on your phone. Each language downloads once, and the app asks you first. The small button under a headline shows the original. A machine does this, so some of it can be wrong.\n\nMy feed also takes people on Bluesky and Mastodon, and projects on GitHub. Tap Add there and look for their names.</string>
+    <string name="option_later_book">E-book button on Read later</string>
+    <string name="find_later_book">ebook epub kindle kobo reader export book file download saved stories</string>
+    <string name="option_double_tap">Double tap a story to save it</string>
+    <string name="find_double_tap">gesture double tap twice save read later bookmark</string>
+    <string name="tabs_note">With double tap on, a story takes a moment longer to open, because the app first waits to see if you tap again.</string>
+    <string name="widget_shows">TV shows</string>
+    <string name="find_shows">tv shows series episode episodes next air date calendar television streaming tvmaze alert widget</string>
+    <string name="shows_channel">New episodes of your shows</string>
+    <string name="shows_on">You\'ll get a notification when the next episode of %1$s comes.</string>
+    <string name="shows_episode">season %1$d, episode %2$d</string>
+    <string name="shows_special">a special</string>
+    <string name="shows_now">On now: %1$s</string>
+    <string name="shows_today">Out today: %1$s</string>
+    <string name="share_no_person">Couldn\'t find that person. Check the spelling.</string>
+    <string name="share_no_project">Couldn\'t find that project on GitHub. Check the spelling.</string>
     <!-- The quick start, and the tips on the feed after it -->
     <string name="start_hello">Welcome to %1$s</string>
     <string name="start_hello_more">Pick your tabs, follow a few things, and choose a look. It takes about a minute, and you can change all of it later.</string>
@@ -1073,7 +1092,7 @@
     <string name="start_tab_on">%1$s, on. %2$s</string>
     <string name="start_tab_off">%1$s, off. %2$s</string>
     <string name="start_sites">What do you want to follow?</string>
-    <string name="start_sites_more">It all goes on My feed. You can also do this later.</string>
+    <string name="start_sites_more">It all goes on My feed. You can also follow people on Bluesky and Mastodon, with a name like @name@mastodon.social. There\'s time for all of this later, too.</string>
     <string name="start_sites_hint">Website, channel, or topic</string>
     <string name="start_sites_add">Add</string>
     <string name="start_sites_looking">Looking for %1$s…</string>

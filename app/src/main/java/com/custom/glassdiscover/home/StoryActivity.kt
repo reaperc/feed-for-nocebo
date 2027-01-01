@@ -52,8 +52,10 @@ class StoryActivity : Activity() {
             MySites.episode(s, s.optString("s"))?.let { Podcast.play(this, it) }
             return finish()
         }
-        if (YouTube.isVideo(s.optString("u")) || com.custom.glassdiscover.web.Ways.forStory(this, link, s.optString("s")) != com.custom.glassdiscover.web.Ways.READER) {
-            if (YouTube.isVideo(s.optString("u"))) PageOpener.open(this, link) else PageOpener.byWay(this, link, s.optString("s"))
+        // A post has no article behind it, and its page only works in a browser
+        val whole = YouTube.isVideo(s.optString("u")) || s.optString("p") == com.custom.glassdiscover.mine.People.POST
+        if (whole || com.custom.glassdiscover.web.Ways.forStory(this, link, s.optString("s")) != com.custom.glassdiscover.web.Ways.READER) {
+            if (whole) PageOpener.open(this, link) else PageOpener.byWay(this, link, s.optString("s"))
             return finish()
         }
         read(ReaderPanel.Story(s.optString("t"), s.optString("u"), s.optString("s"), s.optString("i")), link)
@@ -148,7 +150,7 @@ class StoryActivity : Activity() {
         fun open(context: Context, s: JSONObject): Intent = fill(s).setClass(context, StoryActivity::class.java).setData(Uri.parse(s.optString("u")))
 
         /** What a row of the widget adds to the tap. */
-        fun fill(s: JSONObject): Intent = Intent().putExtra(STORY, JSONObject().apply { for (k in listOf("t", "u", "s", "i", "a", "d")) if (s.has(k)) put(k, s.get(k)) }.toString())
+        fun fill(s: JSONObject): Intent = Intent().putExtra(STORY, JSONObject().apply { for (k in listOf("t", "u", "s", "i", "a", "d", "p")) if (s.has(k)) put(k, s.get(k)) }.toString())
 
         /** The same number that the feed's page makes from an address, so that the story counts as opened there too. */
         fun number(url: String): Int = if (Regex("youtube\\.com/watch").containsMatchIn(url)) url.hashCode() else runCatching {

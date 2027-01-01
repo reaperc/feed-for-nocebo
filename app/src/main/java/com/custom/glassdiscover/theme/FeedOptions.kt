@@ -68,6 +68,8 @@ object FeedOptions {
     val LATER_TAB = Option("opt_later_tab", R.string.option_later_tab, SHOWN_HIDDEN, 0)
     /** The button of the translator: see [com.custom.glassdiscover.read.Translator]. */
     val TRANSLATE = Option("opt_translate", R.string.option_translate, SHOWN_HIDDEN, 0)
+    /** Headlines of other languages in English on My feed: see [com.custom.glassdiscover.read.Headlines]. Off until the person wants it. */
+    val HEADLINES = Option("opt_headlines", R.string.option_headlines, ON_OFF, 1)
     /** Lists of the person's own on the Read later tab: see [com.custom.glassdiscover.mine.ReadLater.folders]. */
     val FOLDERS = Option("opt_folders", R.string.option_folders, SHOWN_HIDDEN, 0)
     val SAVE = Option("opt_save", R.string.option_save_button, SHOWN_HIDDEN, 0)
@@ -92,6 +94,9 @@ object FeedOptions {
     val WEATHER = Option("opt_weather", R.string.option_weather, SHOWN_HIDDEN, 0)
     /** What a swipe to the right on a story does. To the left closes the feed. */
     val STORY_SWIPE = Option("opt_story_swipe", R.string.option_story_swipe, intArrayOf(R.string.story_swipe_both, R.string.story_swipe_save, R.string.option_off), 0)
+    /** Two taps on a story save it. Off at first, because one tap then has to wait for the second. */
+    val LATER_BOOK = Option("opt_later_book", R.string.option_later_book, ON_OFF, 0)
+    val DOUBLE_TAP = Option("opt_double_tap", R.string.option_double_tap, ON_OFF, 1)
     val FIRST_TAB = Option(
         "opt_first_tab", R.string.option_first_tab,
         intArrayOf(R.string.first_last, R.string.tab_discover, R.string.feed_source_news, R.string.tab_mine, R.string.tab_later), 0
@@ -116,6 +121,7 @@ object FeedOptions {
     val W_SUN = Option("opt_w_sun", R.string.widget_sun, ON_OFF, 1)
     val W_QUAKES = Option("opt_w_quakes", R.string.widget_quakes, ON_OFF, 1)
     val W_SCORES = Option("opt_w_scores", R.string.widget_scores, ON_OFF, 1)
+    val W_SHOWS = Option("opt_w_shows", R.string.widget_shows, ON_OFF, 1)
     /** Hold a widget on My feed to move it. */
     val W_HOLD = Option("opt_w_hold", R.string.option_w_hold, ON_OFF, 0)
     val QUAKES_NEAR = Option("opt_quakes_near", R.string.option_quakes_near, intArrayOf(R.string.near_100, R.string.near_300, R.string.near_1000, R.string.near_all), 1)
@@ -215,9 +221,9 @@ object FeedOptions {
     /** Every option once. The settings say in Plan which page each one is on. */
     val ALL = STYLE + listOf(
         TEXT_SIZE, PICTURES, SPACING, FULL_WIDTH, GOOGLE_TOP,
-        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, PAID, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, FOLDERS, LATER_CLEAN, TRANSLATE, MORE, MIX, LEARN, CAUGHT_UP, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, W_SCORES, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, QUIET, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
+        OPEN, VIDEOS, AUTOPLAY, SEEN, ADS, PAID, SMALL, SHARE, HIDE_BUTTON, BREAKS, SAVE, FOLDERS, LATER_CLEAN, LATER_BOOK, TRANSLATE, HEADLINES, MORE, MIX, LEARN, CAUGHT_UP, FILL, REFRESH, ORDER, DAILY, COUNTDOWNS, RECAP, W_WEATHER, W_CALENDAR, CAL_DAYS, W_NOTES, W_CLOCKS, W_RATES, W_WORD, W_SUN, W_QUAKES, W_SCORES, W_SHOWS, QUAKES_NEAR, W_HOLD, RADIO, RADIO_PLAYS, RADIO_DATA, RADIO_SLEEP, PLAY_NEXT, VIDEO_NEXT, BRIEF, BRIEF_WEATHER, BRIEF_CALENDAR, BRIEF_NEWS, HOME_BACK, HOME_PICTURES, HOME_EVERY, ALERTS, QUIET, OFF_STORIES, OFF_EPISODES, OFF_SPACE, ONE_CARD,
         MODES, MORNING_SHAPE, MORNING_TAB, MORNING_FIRST, NIGHT_SHAPE, NIGHT_TAB, NIGHT_FIRST,
-        TABS, FIRST_TAB, DISCOVER_TAB, NEWS_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, ANIMATIONS, UPDATES,
+        TABS, FIRST_TAB, DISCOVER_TAB, NEWS_TAB, MY_TAB, LATER_TAB, TOP_BUTTON, WEATHER, FALL, SURPRISE, SWIPE, STORY_SWIPE, DOUBLE_TAP, ANIMATIONS, UPDATES,
         READ_STYLE, READ_HIDE, READ_BAR, READ_LINE, READ_PLACE, READ_PICTURES, READ_WORDS, READ_MARKS, MARK_COLOR, READ_FOLLOW, READ_SWIPE
     )
 
@@ -250,6 +256,8 @@ object FeedOptions {
         if (option === READ_PLACE && value == 1) com.custom.glassdiscover.read.Places(context).clear()
         if (option === CAUGHT_UP && value == 1) com.custom.glassdiscover.mine.CaughtUp(context).clear()
         if (option === LEARN && value == 1) com.custom.glassdiscover.mine.Interests(context).forget()
+        // Turned off and on again, every language is asked about anew
+        if (option === HEADLINES && value == 1) com.custom.glassdiscover.read.Headlines.run { forget(context); skipNone(context) }
         if (option === RECAP && value == 1) com.custom.glassdiscover.mine.Recap(context).clear()
         if (option === OFF_STORIES || option === OFF_EPISODES || option === OFF_SPACE) com.custom.glassdiscover.mine.Offline.chosen(context)
         ThemePreferences.noteWebChange(context)
@@ -376,6 +384,9 @@ object FeedOptions {
         .put("shareLabel", context.getString(R.string.share_story))
         .put("animate", animate(context))
         .put("hold", isOn(context, W_HOLD))
+        .put("english", isOn(context, HEADLINES))
+        .put("book", isOn(context, LATER_BOOK))
+        .put("doubleTap", isOn(context, DOUBLE_TAP))
         .put("radio", isOn(context, RADIO))
         .put("queue", arrayOf("mine", "all", "")[get(context, PLAY_NEXT)])
         .put("queueVideos", queuesVideos(context))

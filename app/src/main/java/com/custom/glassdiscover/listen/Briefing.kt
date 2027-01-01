@@ -169,12 +169,12 @@ object Briefing {
 
     /**
      * What several sites report comes first, and then the first story of each site, in the order of My feed. Videos,
-     * episodes, and comics have no headline to read out, and an English voice can't read some letters at all.
+     * episodes, posts, and comics have no headline to read out, and an English voice can't read some letters at all.
      */
     fun top(stories: List<JSONObject>, hidden: Hidden, many: Int, now: Long): List<JSONObject> {
         val can = stories.filter { s ->
             val title = s.optString("t").trim()
-            title.isNotEmpty() && now - s.optLong("d") < NEWS_MS && !s.has("a") && !s.optBoolean("w") && !YouTube.isVideo(s.optString("u")) && readable(title) && !hidden.has(s)
+            title.isNotEmpty() && now - s.optLong("d") < NEWS_MS && !s.has("a") && s.optString("p") != com.custom.glassdiscover.mine.People.POST && !s.optBoolean("w") && !YouTube.isVideo(s.optString("u")) && readable(title) && !hidden.has(s)
         }.map { JSONObject(it.toString()) }
         SameStory.mark(can)
         val groups = can.filter { it.has("k") }.groupBy { it.optInt("k") }.values.sortedWith(compareByDescending<List<JSONObject>> { it.size }.thenByDescending { g -> g.maxOf { it.optLong("d") } })

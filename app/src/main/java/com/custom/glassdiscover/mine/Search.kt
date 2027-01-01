@@ -44,7 +44,7 @@ object Search {
         }
         all.forEach { s ->
             if (s.optString("u") in seen) return@forEach
-            val top = plain("${s.optString("t")} ${s.optString("s")} ${s.optString("about")}")
+            val top = plain("${s.optString("t")} ${s.optString("o")} ${s.optString("s")} ${s.optString("about")}")
             s.put("mine", true)
             if (words.all { it in top }) head.add(s) else inText(s, offline.text(s.optString("u")), top)
         }

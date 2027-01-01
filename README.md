@@ -28,7 +28,7 @@ There are four tabs at the top:
 
 - **Discover** has the stories Google picks for you. It's the only tab that needs you to sign in to Google.
 - **News** is Google News.
-- ***My feed*** is the one you fill yourself. You can add up to 100 websites, YouTube channels, podcasts, and topics.
+- ***My feed*** is the one you fill yourself. You can add up to 100 websites, YouTube channels, podcasts, and topics. People on Bluesky and Mastodon count too, and so do projects on GitHub.
 - **Read later** keeps the stories you save.
 
 You don't have to keep all four. Hide the ones you never use on the **Tabs and swipes** page in the settings. Only one has to stay, and it can be any of them.
@@ -43,7 +43,9 @@ Tap a story and its web page opens in a small browser window over the feed. You 
 
 You can also pick for each website. If one site is nicer in the full browser and another in the reading view, open **Stories** in the settings and tap **Choose for each website**.
 
-To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead. In Read later, you can sort your stories into folders of your own. If you like, the ones you've read leave by themselves after a week or a month.
+To save a story for later, swipe it to the right. If you keep swiping, it gets hidden instead. You can also turn on **Double tap a story to save it**, under **Tabs and swipes**. In Read later, you can sort your stories into folders of your own. If you like, the ones you've read leave by themselves after a week or a month.
+
+Want to read them on an e-reader? Tap **E-book** in Read later, and the app puts your saved stories into one EPUB file in your Downloads, with or without pictures. Stories for subscribers, and stories from sites that ask for no copies, stay out.
 
 Found a story in the Google app, your browser, or somewhere else? Tap **Share** there and pick **Save or follow**. You can save it to Read later, or follow its website or its topic on *My feed*.
 
@@ -56,6 +58,12 @@ When several of your sites cover the same news, *My feed* shows it on one card. 
 Looking for something you saw earlier? **Search**, on *My feed* and in Read later, also finds words inside the stories saved on your phone, and in your highlights.
 
 Discover doesn't have to be all Google's picks, either. After every five stories, it has one from *My feed*. You can make that more or fewer, or turn it off, on the **Stories** page in the settings.
+
+### People and projects
+
+You can follow someone on Bluesky or Mastodon without an account. Tap **Add** on *My feed* and look for their name on Bluesky, or type the whole name for Mastodon, like `@name@mastodon.social`. Their posts show up between your other stories, and **People** above the stories shows only those.
+
+It works for apps and projects on GitHub, too. Follow one, and every new release shows up with what's new in it.
 
 ### A feed that learns what you like
 
@@ -93,11 +101,13 @@ Tap a picture to see it full screen, and pinch to zoom in. If you stop halfway t
 
 Each of these has its own switch on the **Reading view** page in the settings.
 
-### Stories in other languages
+### Stories and headlines in other languages
 
 If a story is in another language, tap **Translate** under its title. Your phone does the translating itself, with the same open source translator that Firefox uses. The story never leaves your phone, and you don't need an account.
 
 The first time you translate from a language, the app downloads it from Mozilla, about 15 to 40 MB. It always asks before it does that. After that, it works without a connection. You choose your own language on the **Reading view** page in the settings, and you can delete downloaded languages there too.
+
+*My feed* can do the same with headlines. Turn on **Headlines in English** under **My feed** in the settings, and headlines from sites in other languages show up in English. A small button under each one goes back to the original. It asks before it downloads a language, and you can tell it to leave a language alone.
 
 <br>
 
@@ -147,7 +157,7 @@ It's made by Maxwell Warren, not by me, and the code is [on GitHub](https://gith
 
 *My feed* has widgets above the stories. The weather is there once you add your town, and you can count down to a birthday or a trip, see NASA's picture of the day, and look back at what you read each month.
 
-There are eight more, and you turn on the ones you want:
+There are nine more, and you turn on the ones you want:
 
 - **Calendar** shows your next events. Tap one to open it in your calendar app.
 - **Notes** is a short to-do list.
@@ -157,6 +167,7 @@ There are eight more, and you turn on the ones you want:
 - **Sun and air** has the sunrise, sunset, UV, air quality, and moon for your town.
 - **Earthquakes** lists recent ones near your town, or around the world. It's news, not a warning.
 - **Sports scores** has your leagues and your teams. There's more about it below.
+- **TV shows** has the next episode of each show you watch, in your own time zone. You can get a notification when one comes on. That's off until you turn it on, and it waits until your quiet hours are over. The dates are from [TVmaze](https://www.tvmaze.com/).
 
 To move a widget, hold it until it lifts, then drag it up or down. You can also change the order on the **Widgets** page in the settings. That's where you can hide a widget too, or turn off dragging on *My feed*.
 
@@ -306,7 +317,7 @@ If you'd rather not sign in here, you can still use Discover. In the app's setti
 
 So far, the app has been confirmed on one phone, a Samsung. Swiping, Discover, the tabs, the menus on News stories, the weather, *My feed* and its row of icons, YouTube videos, My radio with the screen off, dragging widgets, style codes, the reading view, and the Update button all work there. So do hiding the status bar while you read, looking up a word, highlights, and Play next. Blocking a source, the smaller text sizes, and the button that takes you back to the top work there too.
 
-The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes the newest parts: scores other than soccer, following a team, hiding Discover or News, the quick start and its tips, and the notice about an expired sign-in. It also includes translating a story, the full browser, a choice for each website, quiet hours, folders in Read later, giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
+The rest passes its tests in a simulated Android, but nobody has confirmed it on a real phone yet. That includes the newest parts: headlines in English, people on Bluesky and Mastodon, GitHub releases, TV shows, double tap, and Read later as an e-book. It also includes scores other than soccer, following a team, hiding Discover or News, the quick start and its tips, the notice about an expired sign-in, translating a story, the full browser, a choice for each website, quiet hours, folders in Read later, giving a source a break, lining up videos, alerts for websites and topics, what's new in the backup, searching inside saved stories, the briefing, following along with the voice, the home screen widget, *My feed* stories in Discover, having articles read aloud, podcasts, alerts, swiping stories, backups, the feed styles, the status bar looks, saving for offline, one card for the same news, the morning and night modes, My radio's buttons on the lock screen, and what the widgets show, apart from the weather. There's more on the [tests page](docs/testing.md).
 
 If you try it on another phone, please open an [issue](../../issues) and say how it went, even if everything worked.
 
@@ -320,4 +331,4 @@ If you try it on another phone, please open an [issue](../../issues) and say how
 
 The app is under the MIT license, and the original copyright notice is in [LICENSE](LICENSE). It also contains the Kotlin standard library and the Bergamot translator, which have their own licenses. [THIRD_PARTY.md](THIRD_PARTY.md) has the details, along with the services the app gets its data from.
 
-Nocebo, Nova, Google, Discover, Google News, YouTube, Chrome, Android, Mozilla, Firefox, Bing, Apple Podcasts, NASA, Wikipedia, and the other names on this page belong to their owners. They're only here to say what the app works with.
+Nocebo, Nova, Google, Discover, Google News, YouTube, Chrome, Android, Mozilla, Firefox, Bluesky, Mastodon, GitHub, TVmaze, Bing, Apple Podcasts, NASA, Wikipedia, and the other names on this page belong to their owners. They're only here to say what the app works with.
