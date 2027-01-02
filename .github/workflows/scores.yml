@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Read the results
         env:
           ALL: ${{ inputs.all && 'all' || '' }}
@@ -45,9 +45,10 @@ jobs:
           cd ../out
           [ -f scores.json ] || { echo "Nothing new to save"; exit 0; }
           cp "$GITHUB_WORKSPACE/shared-scores/README-for-the-branch.md" README.md
-          git init -q -b scores
+          # A commit without a past. Git still sends only what differs from the last one, because that one is here too
+          export GIT_DIR="$GITHUB_WORKSPACE/.git" GIT_WORK_TREE="$PWD" GIT_INDEX_FILE="$PWD/../index"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scores.json pages.json README.md
-          git commit -qm "Scores of $(date -u '+%Y-%m-%d %H:%M') UTC"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" scores
+          git add -f scores.json pages.json README.md
+          new=$(git commit-tree "$(git write-tree)" -m "Scores of $(date -u '+%Y-%m-%d %H:%M') UTC")
+          git push -qf origin "$new:refs/heads/scores"
