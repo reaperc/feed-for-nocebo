@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://buymeacoffee.com/reaperc"><img src="docs/pictures/coffee-banner.webp" width="640" alt="Buy me a coffee"></a>
+  <a href="https://buymeacoffee.com/reaperc"><img src="docs/pictures/reaper-coffee.webp" width="640" alt="Buy me a coffee"></a>
 </p>
 
 > [!IMPORTANT]
