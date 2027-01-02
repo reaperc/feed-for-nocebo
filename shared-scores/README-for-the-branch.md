@@ -1,6 +1,6 @@
 # Scores
 
-`scores.json` has the latest results and the next games of the NFL, the NHL, MLB, college football, the PWHL, and Formula 1. Feed for Nocebo and Feed for Nova read it. A small job makes it again every hour, and this branch only ever keeps the newest one.
+`scores.json` has the latest results and the next games of the NFL, the NHL, MLB, college football, the PWHL, and Formula 1. Feed for Nocebo and Feed for Nova read it. A small job looks for new results every 10 minutes, as often as GitHub lets it start, and this branch only ever keeps the newest ones. `pages.json` is the job's own memory of what stood on each page, so that it only reads the pages that changed. The apps don't use it.
 
 The results belong to those who wrote them down:
 

@@ -2,7 +2,15 @@
 """Makes scores.json, the small file with results that Feed for Nocebo and Feed for Nova read.
 
 It covers the sports that no free live source covers: the NFL, the NHL, MLB, college football, the PWHL, and Formula 1.
-It needs Python and nothing else. Run it as: make_scores.py OLD.json NEW.json
+It needs Python and nothing else. Run it as: make_scores.py OLD NEW [all]
+OLD and NEW are folders. OLD has the scores.json and pages.json of the last time, and NEW gets the next ones, but only
+when there is something worth saving. With "all" nothing is taken from the last time.
+
+It runs every 10 minutes, so it asks for as little as it can:
+  - Wikipedia says in one answer which of 50 pages were edited, and only those are read. pages.json has what stood on
+    the others. Now and then a few are read anyway, because a part of a page can change without an edit to the page.
+  - nflverse is asked once an hour, and every time while a game that should be over has no result.
+  - Jolpica is asked twice a day, and every half an hour after a race until its result is there.
 
 Where the results come from, and what each source asks for:
   NFL              nflverse-data on GitHub, CC BY 4.0
@@ -10,19 +18,20 @@ Where the results come from, and what each source asks for:
   college football
   Formula 1        Jolpica, CC BY-NC-SA 4.0
 """
-import csv, gzip, html.parser, io, json, re, sys, time, unicodedata, urllib.parse, urllib.request
+import csv, gzip, html.parser, io, json, os, re, sys, time, unicodedata, urllib.parse, urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-AGENT = "FeedScores/1.0 (https://github.com/reaperc/feed-for-nocebo; reads results once an hour)"
+AGENT = "FeedScores/1.0 (https://github.com/reaperc/feed-for-nocebo; reads the pages that changed, every 10 minutes)"
 EAST = ZoneInfo("America/New_York")
 ZONES = {"central": "America/Chicago", "mountain": "America/Denver", "pacific": "America/Los_Angeles", "hawaii": "Pacific/Honolulu", "arizona": "America/Phoenix"}
 WIKI = "https://en.wikipedia.org/w/api.php?"
 NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"
 F1 = "https://api.jolpi.ca/ergast/f1/"
 BACK, AHEAD, TEAM_BACK = 9, 12, 45  # days
-WAY = 3  # one more when this file reads better than before, and then every league is read again at once
+HOUR = 3_600_000
+WAY = 4  # one more when this file reads better than before, and then every league is read again at once
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 NFL = dict(zip("ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LA LAC LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS".split(),
@@ -44,7 +53,8 @@ def get(url):
         except urllib.error.HTTPError as e:
             if e.code in (400, 404, 410):
                 return None
-            wait = min(int(e.headers.get("Retry-After") or 0) or 5 * (turn + 1), 60)
+            said = re.match(r"\d+", e.headers.get("Retry-After") or "")
+            wait = min(int(said[0]) + 1 if said else 5 * (turn + 1), 60)
         except OSError:
             wait = 5 * (turn + 1)
         time.sleep(wait)
@@ -65,8 +75,61 @@ def wiki(**what):
 
 
 def page(title):
-    answer = wiki(action="parse", page=title, prop="text", disablelimitreport=1, disableeditsection=1)
-    return answer and answer["parse"]["text"]
+    """What stands on it, and the number of its last edit."""
+    answer = wiki(action="parse", page=title, prop="text|revid", disablelimitreport=1, disableeditsection=1)
+    return (answer["parse"]["text"], answer["parse"]["revid"]) if answer else ("", 0)
+
+
+def edits(titles):
+    """The number of the last edit of each page, 50 pages with one question. 0 is a page that doesn't exist."""
+    out = {}
+    for i in range(0, len(titles), 50):
+        some = titles[i:i + 50]
+        answer = wiki(action="query", titles="|".join(some), prop="info")["query"]
+        last = {p["title"]: p.get("lastrevid", 0) for p in answer.get("pages", [])}
+        moved = {x["from"]: x["to"] for kind in ("normalized", "redirects") for x in answer.get(kind, [])}
+        for title in some:
+            at = title
+            for _ in range(3):
+                at = moved.get(at, at)
+            out[title] = last.get(at, 0)
+    return out
+
+
+def season_pages(book, titles, read, now, whole=False):
+    """What read(title, text) found on each page. Only the pages that were edited are asked for, and the rest is in the book."""
+    ms = int(now.timestamp() * 1000)
+    has = book.setdefault("pages", {})
+    last = edits(titles)
+    for gone in set(has) - set(titles):
+        del has[gone]
+    changed = [t for t in titles if has.get(t, {}).get("r") != last[t]]
+    # Within 12 hours every page gets its turn, a few each hour
+    some = []
+    if ms - book.get("turn", 0) > HOUR - 600_000:
+        book["turn"] = ms
+        old = sorted((t for t in has if last[t] and t not in changed and ms - has[t]["t"] > 12 * HOUR), key=lambda t: has[t]["t"])
+        some = old[:len(titles) // 12 + 2]
+    missed = 0
+    for title in changed + some:
+        try:
+            text, number = page(title) if last[title] else ("", 0)
+        except OSError:
+            missed += 1
+            if title not in has or missed > 2:
+                raise
+            continue  # what stood there before still counts, and next time it is asked for again
+        has[title] = {"r": number, "t": ms, "g": list(read(title, text)) if whole else near(read(title, text), ms)}
+    if changed or some:
+        print(f"  read {len(changed)} changed pages and {len(some)} others of {len(titles)}")
+    return {t: has[t]["g"] for t in titles}
+
+
+def near(found, ms):
+    """What trim() can need of a page until it is read again."""
+    found = list(found)
+    after = min((g["d"] for g in found if g["d"] > ms + (AHEAD + 8) * 24 * HOUR), default=0)
+    return [g for g in found if -(TEAM_BACK + 3) * 24 * HOUR < g["d"] - ms <= (AHEAD + 8) * 24 * HOUR or g["d"] == after]
 
 
 # ---- reading tables ---------------------------------------------------------------------------
@@ -333,66 +396,90 @@ def own_page(text, own, year, month, name):
         yield {**found, "sure": True} if s and s[0] else found
 
 
-def nhl(now):
+def nhl(now, book):
     year = now.year - (now.month < 8)
-    pages = []
-    for team in NHL:
-        text = page(f"{year}\u2013{(year + 1) % 100:02d}_{team}_season")
-        if text:
-            # The games before the season stand in tables of the same kind, and don't count
-            text = re.split(r'id="Regular[ _]season"', text, maxsplit=1)[-1]
-            pages.append((team, list(two_teams(text, year, 8, lambda c: full(c[0], NHL), team))))
-    return merge(pages), NHL
+
+    def read(title, text):
+        # The games before the season stand in tables of the same kind, and don't count
+        text = re.split(r'id="Regular[ _]season"', text, maxsplit=1)[-1]
+        return two_teams(text, year, 8, lambda c: full(c[0], NHL), teams[title])
+
+    teams = {f"{year}\u2013{(year + 1) % 100:02d} {team} season": team for team in NHL}
+    pages = season_pages(book, list(teams), read, now)
+    return merge([(teams[t], g) for t, g in pages.items()]), NHL
 
 
-def mlb(now):
-    pages = []
-    for team in MLB:
-        text = page(f"{now.year}_{team}_season")
-        if text:
-            text = re.split(r'id="Game[ _]log"|id="Regular[ _]season[ _]game[ _]log"', text, maxsplit=1)[-1]
-            pages.append((team, list(own_page(text, team, now.year, 1, lambda c: full(c[0], MLB)))))
-    return merge(pages), MLB
+def mlb(now, book):
+    def read(title, text):
+        text = re.split(r'id="Game[ _]log"|id="Regular[ _]season[ _]game[ _]log"', text, maxsplit=1)[-1]
+        return own_page(text, teams[title], now.year, 1, lambda c: full(c[0], MLB))
+
+    teams = {f"{now.year} {team} season": team for team in MLB}
+    pages = season_pages(book, list(teams), read, now)
+    return merge([(teams[t], g) for t, g in pages.items()]), MLB
 
 
-def pwhl(now):
+def pwhl(now, book):
     year = now.year - (now.month < 8)
-    text = page(f"{year}\u2013{(year + 1) % 100:02d}_PWHL_season")
-    text = text and re.split(r'id="Regular[ _]season"', text, maxsplit=1)[-1]
-    found = merge([("", list(two_teams(text or "", year, 8, lambda c: c[0])))])
+
+    def read(title, text):
+        return two_teams(re.split(r'id="Regular[ _]season"', text, maxsplit=1)[-1], year, 8, lambda c: c[0])
+
+    pages = season_pages(book, [f"{year}\u2013{(year + 1) % 100:02d} PWHL season"], read, now)
+    found = merge([("", g) for g in pages.values()])
     return found, sorted({t for g in found for t in (g["a"], g["b"])})
 
 
-def college(now):
-    year = now.year - (now.month < 7)
-    titles = set()
-    for conference in CONFERENCES:
-        more = {}
-        while True:
-            answer = wiki(action="query", titles=f"{year}_{conference}_football_season", prop="links", pllimit="max", plnamespace=0, **more)
-            for p in (answer or {}).get("query", {}).get("pages", []):
-                titles.update(l["title"] for l in p.get("links", []) if re.fullmatch(rf"{year} (?!All-).+ football team", l["title"]))
-            more = (answer or {}).get("continue")
+def college_titles(year, book):
+    """The pages of the teams, from the links on the pages of their conferences."""
+    has = book.setdefault("conferences", {})
+    for title, number in edits([f"{year} {c.replace('_', ' ')} football season" for c in CONFERENCES]).items():
+        if has.get(title, {}).get("r") == number:
+            continue
+        links, more = set(), {}
+        while number:
+            answer = wiki(action="query", titles=title, prop="links", pllimit="max", plnamespace=0, **more) or {}
+            for p in answer.get("query", {}).get("pages", []):
+                links.update(l["title"] for l in p.get("links", []) if re.fullmatch(rf"{year} (?!All-).+ football team", l["title"]))
+            more = answer.get("continue")
             if not more:
                 break
+        has[title] = {"r": number, "links": sorted(links)}
+    return sorted({l for title, one in has.items() if title.startswith(f"{year} ") for l in one["links"]})
+
+
+def college(now, book):
+    year = now.year - (now.month < 7)
     # Some pages link a team by another way of writing its title
-    titles = {plain(t): t for t in sorted(titles)}
-    texts = {t: page(titles[t]) for t in sorted(titles)[:300]}
+    titles = {plain(t): t for t in college_titles(year, book)}
+    titles = {t: titles[t] for t in sorted(titles)[:300]}
+
+    def read(title, text):
+        # The names are settled later, with all pages at hand. Here the team itself is "=", and another one its link and its name
+        return own_page(text, "=", year, 7, lambda c: c[0] and plain(c[1]) + "|" + c[0])
+
+    found = season_pages(book, list(titles.values()), read, now, whole=True)  # the names come from all games
+    texts = {t: found[title] for t, title in titles.items()}
     # A team is called what the other pages call it
     calls = {}
-    for text in filter(None, texts.values()):
-        for row in games(text):
-            if "other" in row and plain(row["other"][1]) in titles and opponent(row["other"][0])[0]:
-                calls.setdefault(plain(row["other"][1]), Counter())[opponent(row["other"][0])[0]] += 1
+    for g in (g for page_ in texts.values() for g in page_):
+        link, name = next(x for x in (g["a"], g["b"]) if x != "=").split("|", 1)
+        if link in titles:
+            calls.setdefault(link, Counter())[name] += 1
     short = {t: calls[t].most_common(1)[0][0] if t in calls else re.sub(r"^\d+ | football team$", "", titles[t]) for t in titles}
-    pages = [(short[t], list(own_page(text, short[t], year, 7, lambda c: c[0] and (short.get(plain(c[1])) or c[0])))) for t, text in texts.items() if text]
-    found = merge(pages)
+
+    def named(own, x):
+        link, name = ("", own) if x == "=" else x.split("|", 1)
+        return short.get(link) or name
+
+    pages = [(short[t], [{**g, "a": named(short[t], g["a"]), "b": named(short[t], g["b"])} for g in page_]) for t, page_ in texts.items()]
+    merged = merge([(own, [g for g in page_ if g["a"] != g["b"]]) for own, page_ in pages])
     # The apps take 250 names, so the ones with the fewest games here go first
-    most = Counter(t for g in found for t in (g["a"], g["b"]))
-    return found, sorted(sorted(set(short[t] for t, text in texts.items() if text), key=lambda t: (-most[t], t))[:250])
+    most = Counter(t for g in merged for t in (g["a"], g["b"]))
+    return merged, sorted(sorted({short[t] for t, title in titles.items() if book["pages"][title]["r"]}, key=lambda t: (-most[t], t))[:250])
 
 
-def nfl(now):
+def nfl(now, book):
     year = now.year - (now.month < 3)
     found = []
     names = {"WC": "Wild card", "DIV": "Divisional round", "CON": "Conference championship", "SB": "Super Bowl"}
@@ -408,7 +495,7 @@ def nfl(now):
     return found, sorted(NFL.values())
 
 
-def formula1(now):
+def formula1(now, book):
     def races(path):
         return json.loads(get(F1 + path) or b"{}").get("MRData", {}).get("RaceTable", {}).get("Races", [])
 
@@ -420,10 +507,13 @@ def formula1(now):
         last = races(f"{year}/last/results.json")
         if last and last[0].get("Results"):
             r = last[0]
+            book["shown"] = begins(r)
             out.append({"n": r["raceName"], "d": begins(r), "f": True, "y": int(r["season"]),
                         "top": [[f"{x['Driver']['givenName']} {x['Driver']['familyName']}", x["Constructor"]["name"], (x.get("Time") or {}).get("time") or x.get("status", "")] for x in r["Results"][:10]]})
             break
-    coming = [r for year in (now.year, now.year + 1) for r in races(f"{year}/races.json?limit=40") if begins(r) > now.timestamp() * 1000]
+    all_ = [r for year in (now.year, now.year + 1) for r in races(f"{year}/races.json?limit=40")]
+    book["starts"] = [begins(r) for r in all_]
+    coming = [r for r in all_ if begins(r) > now.timestamp() * 1000]
     out += [{"n": r["raceName"], "d": begins(r), "y": int(r["season"])} for r in coming[:3]]
     return out
 
@@ -443,31 +533,47 @@ def trim(found, now):
     return [found[i] for i in sorted(keep | set(last.values()) | set(following.values()))]
 
 
-# What to read, in which months, and after how many hours again
+def nfl_due(had, book, now):
+    """About once an hour, and every time while a game that should be over has no result."""
+    ms = now.timestamp() * 1000
+    return ms - had["at"] > HOUR - 600_000 or any("x" not in g and 2.5 * HOUR < ms - g["d"] < 14 * HOUR for g in had.get("m", []))
+
+
+def f1_due(had, book, now):
+    """Twice a day, and after a race every half an hour until its result is there, for two days at most."""
+    ms = now.timestamp() * 1000
+    raced = max((s for s in book.get("starts", []) if s < ms), default=0)
+    waits = raced > book.get("shown", 0) and 1.3 * HOUR < ms - raced < 48 * HOUR
+    return ms - had["at"] > (HOUR / 2 if waits else 12 * HOUR) - 600_000
+
+
+# What to read, in which months, and whether it's time to. Wikipedia is looked at every time, because that is one question or a few
 LEAGUES = {
-    "nfl": ("NFL", "nflverse", nfl, {9, 10, 11, 12, 1, 2}, 0),
-    "nhl": ("NHL", "Wikipedia", nhl, {10, 11, 12, 1, 2, 3, 4, 5, 6}, 0),
-    "mlb": ("MLB", "Wikipedia", mlb, {3, 4, 5, 6, 7, 8, 9, 10, 11}, 0),
-    "cfb": ("College football", "Wikipedia", college, {8, 9, 10, 11, 12, 1}, 2),
-    "pwhl": ("PWHL", "Wikipedia", pwhl, {11, 12, 1, 2, 3, 4, 5}, 0),
-    "f1": ("Formula 1", "Jolpica", formula1, set(range(1, 13)), 0),
+    "nfl": ("NFL", "nflverse", nfl, {9, 10, 11, 12, 1, 2}, nfl_due),
+    "nhl": ("NHL", "Wikipedia", nhl, {10, 11, 12, 1, 2, 3, 4, 5, 6}, None),
+    "mlb": ("MLB", "Wikipedia", mlb, {3, 4, 5, 6, 7, 8, 9, 10, 11}, None),
+    "cfb": ("College football", "Wikipedia", college, {8, 9, 10, 11, 12, 1}, None),
+    "pwhl": ("PWHL", "Wikipedia", pwhl, {11, 12, 1, 2, 3, 4, 5}, None),
+    "f1": ("Formula 1", "Jolpica", formula1, set(range(1, 13)), f1_due),
 }
 
 
-def make(old, now, only=None):
-    """Each league by itself: when one can't be read, what was there stays, with its age."""
+def make(old, book, now, only=None):
+    """Each league by itself: when one can't be read, what was there stays, with its age. Gives the scores, the book, and how many had trouble."""
     ms = int(now.timestamp() * 1000)
+    book = json.loads(json.dumps(book)) if book.get("way") == WAY else {"way": WAY, "leagues": {}}
     out, troubles = {"v": 1, "way": WAY, "at": ms, "leagues": {}}, 0
-    for key, (name, source, read, months, hours) in LEAGUES.items():
+    for key, (name, source, read, months, due) in LEAGUES.items():
         had = old.get("leagues", {}).get(key)
         list_ = "races" if key == "f1" else "m"
+        own = book["leagues"].setdefault(key, {})
         new = None
-        if (only is None or key in only) and now.month in months and not (had and old.get("way") == WAY and ms - had.get("at", 0) < hours * 3_600_000 - 600_000):
+        if (only is None or key in only) and now.month in months and (not had or not due or old.get("way") != WAY or due(had, own, now)):
             try:
                 if key == "f1":
-                    new = {"n": name, "from": source, "at": ms, "races": read(now)}
+                    new = {"n": name, "from": source, "at": ms, "races": read(now, own)}
                 else:
-                    found, teams = read(now)
+                    found, teams = read(now, own)
                     new = {"n": name, "from": source, "at": ms, "m": trim(found, now), "teams": teams}
                 results = lambda l: sum("x" in g or "top" in g for g in l.get(list_, []))
                 print(f"{key}: {len(new[list_])} to show, {results(new)} with a result")
@@ -483,18 +589,40 @@ def make(old, now, only=None):
             new = had if key == "f1" else {**had, "m": trim(had.get("m", []), now)}
         if new:
             out["leagues"][key] = new
-    return out, troubles
+    return out, book, troubles
+
+
+def worth_saving(old, old_book, new, book):
+    """Not when only the minute is another one. But the times in the file stay true to an hour, and a service that is asked seldom isn't asked again too soon."""
+    def content(scores):
+        return {k: {**l, "at": 0} for k, l in scores.get("leagues", {}).items()}
+
+    def waited(key):
+        return new["leagues"][key]["at"] - old["leagues"][key]["at"]
+
+    return old_book != book or content(old) != content(new) or any(waited(k) > (0 if k == "f1" else HOUR - 600_000) for k in new["leagues"])
+
+
+def last_time(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
 
 
 if __name__ == "__main__":
-    try:
-        with open(sys.argv[1]) as f:
-            before = json.load(f)
-    except (OSError, ValueError):
-        before = {}
-    result, bad = make(before, datetime.now(timezone.utc).astimezone(EAST))
-    with open(sys.argv[2], "w") as f:
-        json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
+    fresh = "all" in sys.argv[3:]
+    before, known = ({} if fresh else last_time(os.path.join(sys.argv[1], name)) for name in ("scores.json", "pages.json"))
+    start = datetime.now(timezone.utc).astimezone(EAST)
+    result, learned, bad = make(before, known, start)
     print("troubles:", bad)
-    # Red only when nothing at all came, so that a mail from GitHub means something
-    sys.exit(1 if bad and not any(l.get("at") == result["at"] for l in result["leagues"].values()) else 0)
+    if worth_saving(before, known, result, learned):
+        for name, what in {"scores.json": result, "pages.json": learned}.items():
+            with open(os.path.join(sys.argv[2], name), "w") as f:
+                json.dump(what, f, ensure_ascii=False, separators=(",", ":"))
+    else:
+        print("nothing new")
+    # Red only when nothing at all came for three hours, so that a mail from GitHub means something
+    newest = max((l["at"] for l in result["leagues"].values()), default=0)
+    sys.exit(1 if bad and start.timestamp() * 1000 - newest > 3 * HOUR else 0)

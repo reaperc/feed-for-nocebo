@@ -21,7 +21,7 @@ Each one runs the same way and ends with "all passed", apart from `discover-clea
 
 `test/FeedTest.java` holds the Android tests, written for JUnit 4 and Robolectric. `test/DownloadTest.java` is a small program of its own that checks how the app downloads files. There's no script for running either of them yet.
 
-`shared-scores` holds the small program that makes the file with scores. A GitHub job runs it every hour and puts the file on the `scores` branch, where both apps read it.
+`shared-scores` holds the small program that makes the file with scores. A GitHub job runs it every 10 minutes, or as often as GitHub lets it start, and puts the file on the `scores` branch, where both apps read it.
 
 A build signed with your own key can't install over the APK from Releases. Uninstall that one first.
 

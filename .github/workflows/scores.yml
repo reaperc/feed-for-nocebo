@@ -1,32 +1,53 @@
 # Makes the small file with results that the two apps read: shared-scores/make_scores.py.
 # It stands alone on the branch "scores", which always has one commit, so that the history stays readable.
+# Most runs take seconds: they ask what changed, read only that, and save nothing when nothing did.
 name: Scores
 on:
   schedule:
-    - cron: "23 * * * *"
+    # Every 10 minutes, and never at the full hour, when GitHub is busiest. GitHub can still start a run late or leave one out.
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
+    inputs:
+      all:
+        description: "Read every page again"
+        type: boolean
+        default: false
 permissions:
   contents: write
-concurrency: scores
+# One at a time. A run that is going on is never stopped by the next one.
+concurrency:
+  group: scores
+  cancel-in-progress: false
 jobs:
   scores:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Read the results
+        env:
+          ALL: ${{ inputs.all && 'all' || '' }}
         run: |
           python3 shared-scores/test_make_scores.py
-          mkdir -p ../out
-          curl -sSfL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/scores/scores.json" -o ../old.json || echo '{}' > ../old.json
-          python3 shared-scores/make_scores.py ../old.json ../out/scores.json
-          cp shared-scores/README-for-the-branch.md ../out/README.md
+          mkdir -p ../old ../out
+          # The last ones come from the branch itself, because the public address can be 5 minutes behind
+          there=0
+          git ls-remote --exit-code --heads origin scores > /dev/null || there=$?
+          if [ $there = 0 ]; then
+            git fetch -q --depth 1 origin scores
+            git archive FETCH_HEAD | tar -x -C ../old
+          elif [ $there != 2 ]; then
+            exit 1
+          fi
+          python3 shared-scores/make_scores.py ../old ../out $ALL
       - name: Save them
         run: |
           cd ../out
+          [ -f scores.json ] || { echo "Nothing new to save"; exit 0; }
+          cp "$GITHUB_WORKSPACE/shared-scores/README-for-the-branch.md" README.md
           git init -q -b scores
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scores.json README.md
+          git add scores.json pages.json README.md
           git commit -qm "Scores of $(date -u '+%Y-%m-%d %H:%M') UTC"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" scores
