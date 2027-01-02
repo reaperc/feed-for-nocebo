@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Download</b></a> &nbsp;&nbsp; <a href="#install">Install</a> &nbsp;&nbsp; <a href="#before-you-sign-in-to-google">Before you sign in</a>
+  <a href="../../releases/latest"><b>Download</b></a> &nbsp;&nbsp; <a href="#install">Install</a> &nbsp;&nbsp; <a href="#before-you-sign-in-to-google">Before you sign in</a> &nbsp;&nbsp; <a href="https://buymeacoffee.com/reaperc">Buy me a coffee</a>
 </p>
 
 > [!IMPORTANT]
@@ -326,6 +326,10 @@ If you try it on another phone, please open an [issue](../../issues) and say how
 - [Privacy](docs/privacy.md) explains each permission and lists everything the app connects to. There's no tracking, and the app has no server of its own.
 - [Known limits](docs/limits.md) covers what the app can't do.
 - [Build it yourself](docs/build.md) has the steps, and explains how the app connects to Nocebo.
+
+## Buy me a coffee
+
+Enjoying your feed? You can [buy me a coffee](https://buymeacoffee.com/reaperc). It's a nice way to say thanks, and the app works the same either way.
 
 ## License
 
