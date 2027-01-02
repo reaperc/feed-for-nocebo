@@ -10,7 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Download</b></a> &nbsp;&nbsp; <a href="#install">Install</a> &nbsp;&nbsp; <a href="#before-you-sign-in-to-google">Before you sign in</a> &nbsp;&nbsp; <a href="https://buymeacoffee.com/reaperc">Buy me a coffee</a>
+  <a href="../../releases/latest"><b>Download</b></a> &nbsp;&nbsp; <a href="#install">Install</a> &nbsp;&nbsp; <a href="#before-you-sign-in-to-google">Before you sign in</a>
+</p>
+
+<p align="center">
+  <a href="https://buymeacoffee.com/reaperc"><img src="docs/pictures/coffee.svg" width="340" alt="Buy me a coffee"></a>
 </p>
 
 > [!IMPORTANT]
